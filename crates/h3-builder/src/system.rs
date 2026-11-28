@@ -65,9 +65,20 @@ pub fn read_resources() -> Value {
     json!({"ram": {"used": used, "total": total}, "gpus": gpus, "gpu_status": status})
 }
 
-/// The custom nodes the Builder depends on: `(id, install name, folder names)`. The first folder is where a GitHub clone
-/// lands. Only these can be asked for by the browser, never an arbitrary path.
-const CUSTOM_NODES: [(&str, &str, &[&str]); 9] = [
+/// One pack: `(id, install name, folder names)`. The first folder is where a GitHub clone lands.
+type NodePack = (&'static str, &'static str, &'static [&'static str]);
+
+/// The VRGDG node pack itself, whose nodes this app's render graphs use. The pack's own status route does not list it (it is
+/// there when it answers), so the app lists it when it reads the folder itself.
+const VRGDG_PACK: NodePack = ("vrgdg", "comfyui-vrgamedevgirl", &["comfyui-vrgamedevgirl"]);
+
+/// Every pack this app can report and install. Only these can be asked for by the browser, never an arbitrary path.
+fn known_packs() -> impl Iterator<Item = &'static NodePack> {
+    CUSTOM_NODES.iter().chain(std::iter::once(&VRGDG_PACK))
+}
+
+/// The custom nodes the Builder depends on.
+const CUSTOM_NODES: [NodePack; 13] = [
     ("videohelpersuite", "comfyui-videohelpersuite", &["ComfyUI-VideoHelperSuite", "comfyui-videohelpersuite"]),
     ("kjnodes", "comfyui-kjnodes", &["ComfyUI-KJNodes", "comfyui-kjnodes"]),
     ("euler_flow_matching", "erosdiffusion-eulerflowmatchingdiscretescheduler", &["erosdiffusion-eulerflowmatchingdiscretescheduler", "ComfyUI-EulerDiscreteScheduler", "ComfyUI-EulerFlowMatchingDiscreteScheduler"]),
@@ -77,6 +88,11 @@ const CUSTOM_NODES: [(&str, &str, &[&str]); 9] = [
     ("mmh3_ultimate_upscale", "Comfyui-MMH3-UltimateUpscale", &["Comfyui-MMH3-UltimateUpscale"]),
     ("minimax_h3_audio_t8", "https://github.com/T8mars/comfyui-minimax-h3-audio-T8.git", &["minimax-h3-audio-t8", "comfyui-minimax-h3-audio-T8"]),
     ("minimax_h3_latent_upscaler", "https://github.com/LBH-123-AI/Comfyui_Minimax_h3_latent_Upscaler.git", &["Comfyui_Minimax_h3_latent_Upscaler"]),
+    ("minimax_h3_mod", "ComfyUI-MiniMaxH3Mod", &["ComfyUI-MiniMaxH3Mod", "comfyui-minimaxh3mod"]),
+    ("controlnet_aux", "comfyui_controlnet_aux", &["comfyui_controlnet_aux"]),
+    // The BExplains clone instructions use their own folder names, so those count as installed too.
+    ("bexplains_refpacks", "bexplains-refpacks", &["ComfyUI-RefPacks", "bexplains-refpacks", "BExplains_RefPacks"]),
+    ("bexplains_h3_refpacks", "bexplains-h3-refpacks", &["ComfyUI-MiniMax-H3-RefPacks", "bexplains-h3-refpacks", "BExplains_H3_RefPacks"]),
 ];
 
 /// The one Python library listed with the nodes (`nvidia_vfx` in `core/system_routes.py`): not a custom node, it is installed with pip from
@@ -111,8 +127,7 @@ fn is_built_in(id: &str, version: Option<&str>) -> bool {
 /// decides which packs ComfyUI has built in. `nvidia_vfx_installed` is whether ComfyUI's Python imports `nvvfx` (see [`nvidia_vfx_installed`]).
 pub fn custom_nodes_status(dir: Option<&Path>, comfyui_version: Option<&str>, manager_available: bool, nvidia_vfx_installed: bool) -> Value {
     let base: PathBuf = dir.map(Path::to_path_buf).unwrap_or_default();
-    let mut nodes: Vec<Value> = CUSTOM_NODES
-        .iter()
+    let mut nodes: Vec<Value> = known_packs()
         .map(|(id, install, folders)| {
             let found = folders.iter().map(|f| base.join(f)).find(|p| p.is_dir());
             let path = found.clone().unwrap_or_else(|| base.join(folders[0]));
@@ -356,7 +371,7 @@ pub fn install_custom_nodes(python: &Path, custom_nodes: &Path, ids: &[String], 
 }
 
 fn install_with(progress: &SharedProgress, python: &Path, custom_nodes: &Path, ids: &[String], comfyui_version: Option<&str>) -> Result<Vec<Value>, String> {
-    let requested: Vec<&str> = ids.iter().map(String::as_str).filter(|id| *id == NVIDIA_VFX.0 || CUSTOM_NODES.iter().any(|(known, _, _)| known == id)).collect();
+    let requested: Vec<&str> = ids.iter().map(String::as_str).filter(|id| *id == NVIDIA_VFX.0 || known_packs().any(|(known, _, _)| known == id)).collect();
     if requested.is_empty() {
         return Err("No recognized Video Builder custom nodes were selected.".into());
     }
@@ -380,7 +395,7 @@ fn install_with(progress: &SharedProgress, python: &Path, custom_nodes: &Path, i
             p.current = Some((id.to_string(), Instant::now()));
             p.line.clear();
         });
-        let (folder, outcome) = match CUSTOM_NODES.iter().find(|(known, _, _)| *known == id) {
+        let (folder, outcome) = match known_packs().find(|(known, _, _)| *known == id) {
             None => ("", install_nvidia_vfx(python, progress)),
             Some((_, install, folders)) => (
                 folders[0],
@@ -455,7 +470,7 @@ mod tests {
         let missing = custom_nodes_status(None, None, false, false);
         let row = missing["nodes"].as_array().unwrap().last().unwrap().clone();
         assert_eq!((row["id"].clone(), row["source"].clone(), row["install"].clone(), row["installed"].clone()), (json!("nvidia_vfx"), json!("pip"), json!("nvidia-vfx"), json!(false)));
-        assert_eq!(custom_nodes_status(None, None, false, true)["nodes"][9]["installed"], true);
+        assert_eq!(custom_nodes_status(None, None, false, true)["nodes"][14]["installed"], true);
     }
 
     #[test]
@@ -544,6 +559,16 @@ nvidia_vfx: pip install nvidia-vfx"), "{error}");
         let text = drain(Some(std::io::Cursor::new(b"0%|   |\r50%|## |\r100%|###|\nnext\n\n".to_vec())), sink).join().unwrap();
         assert_eq!(seen.lock().unwrap().clone(), vec!["100%|###|".to_string(), "next".to_string()]);
         assert!(text.contains("next"));
+    }
+
+    #[test]
+    fn the_vrgdg_pack_itself_is_listed_with_the_folder_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let row = |status: Value| status["nodes"].as_array().unwrap().iter().find(|n| n["id"] == "vrgdg").unwrap().clone();
+        let missing = row(custom_nodes_status(Some(dir.path()), None, true, false));
+        assert_eq!((missing["installed"].clone(), missing["source"].clone(), missing["install"].clone()), (json!(false), json!("registry"), json!("comfyui-vrgamedevgirl")));
+        std::fs::create_dir(dir.path().join("comfyui-vrgamedevgirl")).unwrap();
+        assert_eq!(row(custom_nodes_status(Some(dir.path()), None, true, false))["installed"], true);
     }
 
     #[test]

@@ -82,6 +82,13 @@ pub async fn refmod_dirs_of(cfg: &AppConfig) -> Vec<std::path::PathBuf> {
     refmod_dirs(client.folder_paths().await.as_ref())
 }
 
+/// [`refmod_dirs_of`] and [`models_dir_of`] from one question to ComfyUI: where RefPacks are read from and where a new one goes.
+pub async fn refpack_folders_of(cfg: &AppConfig) -> (Vec<std::path::PathBuf>, Option<std::path::PathBuf>) {
+    let client = ComfyClient::new(cfg.comfy_base());
+    let folder_paths = client.folder_paths().await;
+    (refmod_dirs(folder_paths.as_ref()), models_dir(folder_paths.as_ref()))
+}
+
 /// ComfyUI, ffmpeg and the folders, ready to run a render. Reads `/object_info` once, so build a new context per run.
 pub async fn connect(cfg: &AppConfig) -> Result<RunContext, String> {
     let tools = Tools::find(&cfg.ffmpeg_path, &cfg.ffprobe_path).map_err(|e| e.to_string())?;

@@ -115,6 +115,10 @@ impl GraphEnv for LiveEnv {
         crate::refmod_library::find_refmod(&self.refmod_dirs, name).map(|e| e.as_graph_entry())
     }
 
+    fn refpack_entry(&self, name: &str) -> Option<h3_core::refpack::PackEntry> {
+        crate::refpack_library::find_pack(&self.refmod_dirs, name).map(|p| p.entry)
+    }
+
     fn nvidia_vsr_available(&self) -> bool {
         self.nvidia_vsr
     }

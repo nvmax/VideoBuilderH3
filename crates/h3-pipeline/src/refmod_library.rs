@@ -115,7 +115,8 @@ pub fn read_entry(name: &str, path: &Path, directory: &Path) -> Option<LibraryEn
     entry(name, path, directory)
 }
 
-fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
+/// Every `.safetensors` file below `dir`, the folder's own files first, each level sorted.
+pub(crate) fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
     let Ok(read) = fs::read_dir(dir) else { return };
     let mut files: Vec<PathBuf> = Vec::new();
     let mut subdirs: Vec<PathBuf> = Vec::new();
@@ -137,7 +138,8 @@ fn walk(dir: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
-fn name_of(directory: &Path, path: &Path) -> String {
+/// A file's library name: its path below the RefMod folder without the extension.
+pub(crate) fn name_of(directory: &Path, path: &Path) -> String {
     let relative = path.strip_prefix(directory).unwrap_or(path).with_extension("");
     relative.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/")
 }

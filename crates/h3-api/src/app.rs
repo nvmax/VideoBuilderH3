@@ -158,6 +158,7 @@ pub fn router(state: Arc<AppState>) -> Router {
     crate::llm_jobs::register(&state);
     crate::story_jobs::register(&state);
     crate::render_files::register(&state);
+    crate::refpack_routes::register(&state);
     crate::lyric_jobs::register(&state);
     crate::video_routes::register(&state);
     crate::post_routes::register(&state);
@@ -258,6 +259,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/projects/{pid}/filters/set", post(crate::look_routes::set_filter))
         .route("/projects/{pid}/timeline/notes/{nid}", axum::routing::patch(crate::notes_routes::update_note).delete(crate::notes_routes::delete_note))
         .route("/refmods", get(crate::refmod_routes::list).post(crate::render_files::create))
+        .route("/refpacks", get(crate::refpack_routes::list).post(crate::refpack_routes::create))
         .route("/projects/{pid}/audio/stems", post(crate::render_files::stems))
         .route("/projects/{pid}/scenes/{sid}/minimax-references", get(crate::reference_routes::get).put(crate::reference_routes::put))
         .route("/post/luts", get(crate::post_routes::list_luts))
@@ -425,6 +427,7 @@ fn features() -> Value {
         "scene_numbers": "A scene is named by its id or by its number on the timeline (scene_id \"11\" is Scene 11).",
         "refmod_cards": "A character or location card renders from a saved RefMod with source \"refmod\" and refmod {name, strength} (reference_upsert). A RefMod render sends RefMods and audio only, never scene images.",
         "refmod_create": "POST /refmods makes a RefMod from pictures (tool refmod_create).",
+        "refpacks": "A RefPack is one saved file with a character, place or thing in named parts (GET /refpacks, tool refpack_create). A card uses it like a RefMod, refmod {name, parts}; PUT .../minimax-references with pack_parts chooses a scene's parts.",
         "audio_stems": "POST /projects/{pid}/audio/stems splits the song and writes a vocal-free track (tool audio_stems_split). Render a scene against it with audio_path in the render params.",
         "not_in_this_app": ["LTX video engine", "face fix", "film grain and color adjust on scenes", "LUT previews", "the Storyboard Builder's own copy of the project (storyboard.json)"],
     })
@@ -438,7 +441,7 @@ async fn meta() -> ApiResult {
             "app_version": env!("CARGO_PKG_VERSION"),
             "capabilities": [
                 "projects", "scenes", "assets", "modes", "models", "settings", "summary", "mutations", "references", "lyrics", "audio", "prompts", "images", "videos", "latents", "post",
-                "pipelines", "story", "refmods", "jobs", "events", "queue",
+                "pipelines", "story", "refmods", "refpacks", "jobs", "events", "queue",
             ],
             "features": features(),
         }),

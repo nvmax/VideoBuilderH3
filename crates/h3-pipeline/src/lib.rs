@@ -10,6 +10,7 @@ pub mod env;
 pub mod finish;
 pub mod minimax_prompts;
 pub mod refmod_library;
+pub mod refpack_library;
 pub mod render;
 pub mod image_prompts;
 pub mod pipeline_plan;

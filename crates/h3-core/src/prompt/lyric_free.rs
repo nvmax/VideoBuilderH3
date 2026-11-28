@@ -13,7 +13,7 @@ use super::plan::{apply_cut_style, cut_times};
 use super::rx::{find_all, group, is_match, rx, sub, sub_with};
 use crate::lyric_scenes::is_instrumental_lyric_text;
 use crate::pyval::{py_str, to_float, truthy, Obj};
-use crate::scene::ordered_reference_items;
+use crate::refmod::prompt_reference_items;
 use crate::settings::settings_for_scene;
 use crate::style::storyboard_cut_plan_for_duration;
 
@@ -223,7 +223,8 @@ pub fn scene_performers(session: &Obj, segment: &Obj, mode: &str) -> (String, La
     let mut ordered: Vec<Value> = session.get("segments").and_then(Value::as_array).cloned().unwrap_or_default();
     ordered.sort_by(|a, b| to_float(a.get("start").unwrap_or(&Value::Null)).unwrap_or(0.0).total_cmp(&to_float(b.get("start").unwrap_or(&Value::Null)).unwrap_or(0.0)));
     let index = ordered.iter().position(|s| s.get("id") == segment.get("id")).unwrap_or(0);
-    let items = ordered_reference_items(&Value::Object(session.clone()), segment, mode, index);
+    // The scene's references as the prompt writer sees them: RefMods in the RefMod pipeline, else the reference images.
+    let items = prompt_reference_items(&Value::Object(session.clone()), segment, mode, index, "input_audio").items;
     let mut labels = Labels::default();
     for item in reference_labels(&items) {
         if item.kind == "subject" {

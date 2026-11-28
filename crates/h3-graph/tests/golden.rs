@@ -33,6 +33,8 @@ struct FakeEnv {
     trim_call: RefCell<Option<Value>>,
     /// False for the `_no_rtx_vsr` cases: the generator ran them with the nvidia-vfx library missing.
     nvidia_vsr: bool,
+    /// A saved RefPack, for the test of the pack loader check.
+    pack: Option<h3_core::refpack::PackEntry>,
 }
 
 impl FakeEnv {
@@ -109,6 +111,51 @@ impl GraphEnv for FakeEnv {
     fn nvidia_vsr_available(&self) -> bool {
         self.nvidia_vsr
     }
+    fn refpack_entry(&self, name: &str) -> Option<h3_core::refpack::PackEntry> {
+        self.pack.clone().filter(|pack| pack.name == name)
+    }
+}
+
+/// A RefPack scene needs the node pack's scene loader: a ComfyUI without it is told to update the pack, one with it builds the graph.
+#[cfg(windows)]
+#[test]
+fn a_pack_scene_needs_the_pack_loader_node() {
+    let env_info = read(&fixtures().join("graph_env.json"));
+    let record = read(&fixtures().join("graphs").join("r2v_single_scene1.json"));
+    let header = json!({
+        "__metadata__": {
+            "refmod_meta": json!({"_format_version": 5, "kind": "bundle", "name": "Hero", "members": [{"kind": "image", "name": "face"}]}).to_string(),
+            "vrgdg_refpack": json!({"format": "vrgdg.refpack", "version": 1, "type": "character", "parts": [{"id": "face", "role": "identity", "members": [0]}]}).to_string(),
+        },
+        "ref_0": {"shape": [1, 24, 1, 4, 4]},
+    });
+    let mut env = FakeEnv {
+        root: env_info["fake_root"].as_str().unwrap().to_string(),
+        output_dir: env_info["output_dir"].as_str().unwrap().to_string(),
+        song_seconds: env_info["song_seconds"].as_f64().unwrap(),
+        models: env_info["models"].clone(),
+        object_info: read(&fixtures().join("object_info_h3.json")),
+        predecessor_frames: 169,
+        predecessor_padding: 9,
+        trim_call: RefCell::new(None),
+        nvidia_vsr: true,
+        pack: h3_core::refpack::pack_entry("packs/character/Hero", &header),
+    };
+    let settings = normalize_settings(Some(&record["settings_overrides"]));
+    let mut payload: Obj = build_render_payload(&settings, None).unwrap();
+    for (k, v) in record["scene"].as_object().unwrap() {
+        payload.insert(k.clone(), v.clone());
+    }
+    payload.insert("project_folder".into(), record["project_folder"].clone());
+    payload.insert("i2v_prompt".into(), json!("<Picture 1> sings."));
+    payload.insert("pipeline".into(), json!("refmod"));
+    payload.insert("refmod_references".into(), json!([{"name": "packs/character/Hero", "pack": true, "parts": ["face"], "labels": ["<Picture 1>"]}]));
+    let error = build(&env, workflow_key(&settings), &payload).expect_err("the loader node is missing");
+    assert_eq!(error.message, "This scene uses a RefPack, which needs the VRGDG node VRGDG_RefPackSceneLoader. Update the node pack (comfyui-vrgamedevgirl) in ComfyUI and restart ComfyUI.");
+    env.object_info["VRGDG_RefPackSceneLoader"] = json!({});
+    let built = build(&env, workflow_key(&settings), &payload).expect("the graph is built");
+    assert!(built["prompt"].as_object().unwrap().values().any(|n| n["class_type"] == "VRGDG_RefPackSceneLoader"));
+    assert_eq!(built["refmod"]["labels"], json!(["<Picture 1>", "<Audio 1>"]));
 }
 
 /// Where two JSON values first differ, as a path. Numbers compare by kind too (`1` is not `1.0`).
@@ -176,6 +223,7 @@ fn rust_graphs_equal_the_golden_graphs() {
             predecessor_padding: record["scene"]["predecessor_tail_padding"].as_i64().unwrap_or(9),
             trim_call: RefCell::new(None),
             nvidia_vsr: record.get("nvidia_vsr_available").and_then(Value::as_bool).unwrap_or(true),
+            pack: None,
         };
         let mut problem: Option<String> = None;
         let settings = normalize_settings(Some(&record["settings_overrides"]));

@@ -30,6 +30,13 @@ const LEFT_OUT: &[(&str, &str, &str)] = &[
     ("POST", "/projects/{project_id}/scenes/{scene_id}/post/adjust/preview", "adjust"),
     ("GET", "/post/adjust/presets", "adjust"),
     ("PUT", "/post/adjust/presets/{name}", "adjust"),
+    // The pack's thumbnail and video intro agent routes. The window's own Thumbnail dialog works.
+    ("GET", "/projects/{pid}/thumbnail", "thumbnail agent routes"),
+    ("PATCH", "/projects/{pid}/thumbnail", "thumbnail agent routes"),
+    ("POST", "/projects/{pid}/thumbnail/frame", "thumbnail agent routes"),
+    ("POST", "/projects/{pid}/thumbnail/generate", "thumbnail agent routes"),
+    ("POST", "/projects/{pid}/thumbnail/picture", "thumbnail agent routes"),
+    ("POST", "/projects/{pid}/thumbnail/prompt", "thumbnail agent routes"),
 ];
 
 fn left_out(method: &str, path: &str) -> bool {

@@ -78,6 +78,40 @@ fn number_or(value: Option<&Value>, default: f64) -> f64 {
     value.and_then(to_float).unwrap_or(default)
 }
 
+/// The pack part of a card's RefMod, cleaned, or `None`. Twin of `_card_pack_fields` and `cleanCardPack`.
+fn card_pack_fields(pack: Option<&Value>) -> Option<Value> {
+    let pack = pack?.as_object()?;
+    let parts = pack.get("parts")?.as_array()?;
+    // `max(0, int(float(value)))`, 0 when it is not a number.
+    let whole = |value: Option<&Value>| -> i64 { value.and_then(to_float).filter(|n| n.is_finite()).map_or(0, |n| (n.trunc() as i64).max(0)) };
+    let mut cleaned_parts = Vec::new();
+    for part in parts.iter().filter_map(Value::as_object) {
+        if text_or_empty(part.get("id")).trim().is_empty() {
+            continue;
+        }
+        let kind = text_or_empty(part.get("kind")).trim().to_string();
+        cleaned_parts.push(json!({
+            "id": text(part.get("id"), 80),
+            "role": text(part.get("role"), 40),
+            "label": text(part.get("label"), 120),
+            "description": text(part.get("description"), 1000),
+            "default": part.get("default") != Some(&Value::Bool(false)),
+            "kind": if matches!(kind.as_str(), "image" | "video" | "audio") { kind } else { "image".to_string() },
+            "count": whole(part.get("count")).max(1),
+            "tokens": whole(part.get("tokens")),
+        }));
+    }
+    let mut cleaned = json!({"type": text(pack.get("type"), 40), "parts": cleaned_parts});
+    if !text_or_empty(pack.get("notes")).trim().is_empty() {
+        cleaned["notes"] = json!(text(pack.get("notes"), 4000));
+    }
+    if let Some(on) = pack.get("on").and_then(Value::as_array) {
+        let on: Vec<String> = on.iter().filter(|item| !text_or_empty(Some(item)).trim().is_empty()).map(|item| text(Some(item), 80)).collect();
+        cleaned["on"] = json!(on);
+    }
+    Some(cleaned)
+}
+
 /// The RefMod part of a Reference Builder card (source, saved RefMod, type, clothing link), or nothing for other cards. Twin of
 /// `refmodCardFields` in `web/music_video_builder/refmod_labels.mjs`.
 pub fn refmod_card_fields(item: &Obj) -> Obj {
@@ -98,6 +132,12 @@ pub fn refmod_card_fields(item: &Obj) -> Obj {
             "strength": number_or(refmod.get("strength").or(Some(&json!(1.0))), 1.0).clamp(0.0, 1.0),
         }),
     );
+    if let Some(pack) = card_pack_fields(refmod.get("pack")) {
+        if let Some(saved) = fields.get_mut("refmod") {
+            saved["kind"] = json!("pack");
+            saved["pack"] = pack;
+        }
+    }
     let reference_type = text_or_empty(item.get("reference_type")).trim().to_string();
     if !reference_type.is_empty() {
         fields.insert("reference_type".into(), json!(text_s(&reference_type, 40)));

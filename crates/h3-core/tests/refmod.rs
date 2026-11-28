@@ -21,7 +21,7 @@ fn the_shared_cases_match() {
         let segment = case.get("scene").and_then(Value::as_object).unwrap_or(&empty);
         let subjects = scene_subject_cards(segment, objs(&case["subjects"]));
         let location = case.get("location").filter(|l| !l.is_null());
-        let mut items = compose_items(&subjects, &objs(&case["extras"]), location, &objs(&case["all_subjects"]), case["override"].as_object());
+        let mut items = compose_items(&subjects, &objs(&case["extras"]), location, &objs(&case["all_subjects"]), case["override"].as_object(), None);
         if case.get("scene_item_users").is_some_and(|u| u.as_object().is_some_and(|o| !o.is_empty())) {
             items = apply_scene_item_users(items, Some(&case["scene_item_users"]));
         }
@@ -94,7 +94,7 @@ fn a_no_character_scene_uses_no_character_refmod() {
 #[test]
 fn the_payload_lists_visual_mods_only() {
     let brad = card("s1", "Brad", "video", 0.5, "character");
-    let items = assign_labels(&compose_items(std::slice::from_ref(&brad), &[], None, std::slice::from_ref(&brad), None), true);
+    let items = assign_labels(&compose_items(std::slice::from_ref(&brad), &[], None, std::slice::from_ref(&brad), None, None), true);
     let payload = reference_payload(&items);
     assert_eq!((payload.len(), payload[0]["strength"].as_f64()), (1, Some(0.5)));
 }

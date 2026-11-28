@@ -30,7 +30,7 @@ fn rewired_graphs_match_the_pack() {
         let graph = read(&format!("graphs/{}.json", case["graph"].as_str().unwrap()));
         let mut prompt = graph["result"]["prompt"].as_object().unwrap().clone();
         let payload = case["payload"].as_object().unwrap();
-        match (apply_refmod_pipeline(&mut prompt, payload, &find), case["return"].get("error")) {
+        match (apply_refmod_pipeline(&mut prompt, payload, &find, &|_| None), case["return"].get("error")) {
             (Ok(summary), None) => {
                 assert_eq!(Value::Object(prompt.clone()), case["return"]["prompt"], "{label}: graph");
                 assert_eq!(summary, case["return"]["summary"], "{label}: summary");

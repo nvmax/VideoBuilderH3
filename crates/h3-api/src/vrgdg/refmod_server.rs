@@ -2,6 +2,9 @@
 //! what others shared, add one to the library, report one and take your own off. Port of `minimax/refmod_server.py`; the routes and
 //! replies are the same, so the RefMods Viewer works the same in the pack and here.
 //!
+//! RefPacks are shared the same way under the server's `/api/v1/refpacks`. The same routes here serve both: the library lists
+//! `refmods` and `refpacks`, sharing looks at what the name is, and the others take `kind: "pack"` for a RefPack.
+//!
 //! The browser never talks to the server. These routes do, so the file, the picture and the sign-in token stay on this computer. The server
 //! needs a sign-in (GitHub or Discord): `signin` gives the Viewer an address to open in the browser and `signin/poll` waits until the
 //! person has finished. Nothing secret ships with this code, the server keeps its own secrets and gives each person a personal token.
@@ -19,9 +22,11 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
-use h3_core::pyval::text_or_empty;
-use h3_pipeline::context::refmod_dirs_of;
+use h3_core::pyval::{text_or_empty, truthy, Obj};
+use h3_core::refpack::{pack_entry, pack_name, PackEntry};
+use h3_pipeline::context::{refmod_dirs_of, refpack_folders_of};
 use h3_pipeline::refmod_library::{find_refmod, list_refmods, read_entry, PREVIEW_SUFFIX};
+use h3_pipeline::refpack_library::{self as packs, LibraryPack};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio_stream::StreamExt;
@@ -33,6 +38,7 @@ use crate::app::AppState;
 pub const DEFAULT_SERVER_URL: &str = "https://aidigitalcreations.com";
 const SETTINGS_FILE: &str = "refmod_server.json";
 const MAX_UPLOAD_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_PACK_UPLOAD_BYTES: u64 = 128 * 1024 * 1024;
 const MAX_DOWNLOAD_BYTES: usize = 256 * 1024 * 1024;
 const MAX_PREVIEW_BYTES: usize = 8 * 1024 * 1024;
 const MAX_JSON_BYTES: usize = 16 * 1024 * 1024;
@@ -40,6 +46,8 @@ const LIST_LIMIT: u32 = 2000;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 /// Settings are read, changed and written whole, one request at a time.
 static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
+/// One RefPack at a time is given its name and saved, so two downloads never pick the same one.
+static PACK_DOWNLOAD_LOCK: Mutex<()> = Mutex::new(());
 /// The sign-in the Viewer started and has not finished, for each settings file. The secret the server gave for it stays here, not in
 /// the browser.
 static PENDING: Mutex<Option<HashMap<PathBuf, Pending>>> = Mutex::new(None);
@@ -289,14 +297,28 @@ impl Remote {
         self.reply(&body)
     }
 
-    async fn preview(&self, id: &str) -> Result<Vec<u8>, Fail> {
-        let body = self.send(self.get(&format!("/api/v1/refmods/{}/preview", check_id(id)?)), MAX_PREVIEW_BYTES).await?;
+    async fn preview(&self, id: &str, kind: &str) -> Result<Vec<u8>, Fail> {
+        let body = self.send(self.get(&format!("{}/{}/preview", shelf(kind), check_id(id)?)), MAX_PREVIEW_BYTES).await?;
         if body.starts_with(PNG_SIGNATURE) {
             Ok(body)
         } else {
             Err(Fail::new(StatusCode::BAD_GATEWAY, "The server sent a preview that is not a PNG picture."))
         }
     }
+}
+
+/// Where the server keeps what `kind` names: `"pack"` is a RefPack, anything else a RefMod.
+fn shelf(kind: &str) -> &'static str {
+    if kind == "pack" {
+        "/api/v1/refpacks"
+    } else {
+        "/api/v1/refmods"
+    }
+}
+
+/// The `kind` a request body names (`"pack"` for a RefPack).
+fn kind_of(payload: &Obj) -> String {
+    payload.get("kind").and_then(Value::as_str).unwrap_or("").to_string()
 }
 
 async fn settings_get(State(state): State<Arc<AppState>>) -> Response {
@@ -407,12 +429,23 @@ async fn signout(State(state): State<Arc<AppState>>) -> Response {
     into_response(result.map(Out::Fields))
 }
 
+/// The shared RefPacks. A server from before RefPacks has none.
+async fn server_packs(remote: &Remote) -> Result<Value, Fail> {
+    match remote.json(remote.get("/api/v1/refpacks").query(&[("limit", LIST_LIMIT)])).await {
+        Ok(reply) => Ok(reply.get("refpacks").filter(|v| truthy(v)).cloned().unwrap_or_else(|| json!([]))),
+        Err(fail) if fail.status == StatusCode::NOT_FOUND => Ok(json!([])),
+        Err(fail) => Err(fail),
+    }
+}
+
+/// The shared RefMods (with their types) and the shared RefPacks.
 async fn library(State(state): State<Arc<AppState>>) -> Response {
     let result: Result<Value, Fail> = async {
         let remote = Remote::open(&state)?;
         let reply = remote.json(remote.get("/api/v1/refmods").query(&[("limit", LIST_LIMIT)])).await?;
+        let refpacks = server_packs(&remote).await?;
         let account = public_settings(&read_settings(&remote.settings_path))["account"].clone();
-        Ok(json!({"url": remote.base, "account": account, "refmods": reply.get("refmods").cloned().unwrap_or(json!([])), "types": reply.get("types").cloned().unwrap_or(json!([]))}))
+        Ok(json!({"url": remote.base, "account": account, "refmods": reply.get("refmods").cloned().unwrap_or(json!([])), "types": reply.get("types").cloned().unwrap_or(json!([])), "refpacks": refpacks}))
     }
     .await;
     into_response(result.map(Out::Fields))
@@ -422,7 +455,7 @@ async fn preview(State(state): State<Arc<AppState>>, Query(query): Query<HashMap
     let result: Result<Vec<u8>, Fail> = async {
         let id = query.get("id").cloned().unwrap_or_default();
         check_id(&id)?;
-        Remote::open(&state)?.preview(&id).await
+        Remote::open(&state)?.preview(&id, query.get("kind").map_or("", String::as_str)).await
     }
     .await;
     match result {
@@ -432,6 +465,62 @@ async fn preview(State(state): State<Arc<AppState>>, Query(query): Query<HashMap
     }
 }
 
+/// The multipart form of one upload: the `.safetensors` file, the name it is shared under and the preview beside it, when there is
+/// one.
+async fn upload_form(path: &FsPath, name: String) -> Result<reqwest::multipart::Form, Fail> {
+    let preview_path = packs::preview_beside(path);
+    let source = path.to_path_buf();
+    let (file, preview) = tokio::task::spawn_blocking(move || {
+        let file = std::fs::read(&source).map_err(|e| e.to_string())?;
+        let preview = std::fs::metadata(&preview_path).ok().filter(|m| m.len() as usize <= MAX_PREVIEW_BYTES).and_then(|_| std::fs::read(&preview_path).ok());
+        Ok::<_, String>((file, preview))
+    })
+    .await
+    .map_err(|e| Fail::from(e.to_string()))??;
+    let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "refmod.safetensors".into());
+    let part = |bytes: Vec<u8>, name: String, mime: &str| reqwest::multipart::Part::bytes(bytes).file_name(name).mime_str(mime).map_err(|e| Fail::from(e.to_string()));
+    let mut form = reqwest::multipart::Form::new().part("file", part(file, file_name, "application/octet-stream")?).text("name", name);
+    if let Some(preview) = preview {
+        form = form.part("preview", part(preview, "preview.png".into(), "image/png")?);
+    }
+    Ok(form)
+}
+
+/// The reply of a share: what the server saved under `key` and how it took it.
+fn shared_answer(reply: &Value, key: &str) -> Value {
+    let mut answer = json!({
+        "duplicate": reply.get("duplicate").and_then(Value::as_bool).unwrap_or(false),
+        "replaced": reply.get("replaced").and_then(Value::as_bool).unwrap_or(false),
+        "status": reply.get("status").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("approved"),
+    });
+    answer[key] = reply.get(key).cloned().unwrap_or(Value::Null);
+    answer
+}
+
+async fn upload_pack(state: &AppState, pack: LibraryPack) -> Result<Value, Fail> {
+    let name = &pack.entry.name;
+    if !pack.entry.labelled {
+        return Err(Fail::from(format!(
+            "'{name}' is a RefMod bundle without RefPack information, as the RefMod pack's Bundle Save makes, so it cannot be shared. Open it with Edit RefPack, save it, and share the saved RefPack."
+        )));
+    }
+    if pack.size > MAX_PACK_UPLOAD_BYTES {
+        return Err(Fail::from(format!("'{name}' is larger than the {} MB the server takes.", MAX_PACK_UPLOAD_BYTES / (1024 * 1024))));
+    }
+    let form = upload_form(&pack.path, format!("{}/{}", pack.entry.pack_type, pack.entry.stem)).await?;
+    let remote = Remote::open(state)?;
+    let reply = remote.json(remote.post("/api/v1/refpacks").multipart(form)).await.map_err(|fail| {
+        if fail.status == StatusCode::NOT_FOUND {
+            Fail::new(StatusCode::NOT_FOUND, "This server does not take RefPacks yet.")
+        } else {
+            fail
+        }
+    })?;
+    eprintln!("[VRGDG-RS RefPack] Shared {name} with {}", remote.base);
+    Ok(shared_answer(&reply, "refpack"))
+}
+
+/// Sends one of your RefMods or RefPacks (and its preview) to the server. It is shared under the name of your account.
 async fn upload(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
     let payload = match body_object(&body) {
         Ok(payload) => payload,
@@ -440,35 +529,18 @@ async fn upload(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
     let result: Result<Value, Fail> = async {
         let name = text_or_empty(payload.get("name"));
         let dirs = refmod_dirs_of(&state.cfg).await;
+        if let Some(pack) = packs::find_pack(&dirs, &name) {
+            return upload_pack(&state, pack).await;
+        }
         let entry = find_refmod(&dirs, &name).ok_or_else(|| Fail::from(format!("No RefMod named '{name}'.")))?;
         if entry.size > MAX_UPLOAD_BYTES {
             return Err(Fail::from(format!("'{}' is larger than the {} MB the server takes.", entry.name, MAX_UPLOAD_BYTES / (1024 * 1024))));
         }
-        let preview_path = entry.path.with_extension("").with_extension(&PREVIEW_SUFFIX[1..]);
-        let path = entry.path.clone();
-        let (file, preview) = tokio::task::spawn_blocking(move || {
-            let file = std::fs::read(&path).map_err(|e| e.to_string())?;
-            let preview = std::fs::metadata(&preview_path).ok().filter(|m| m.len() as usize <= MAX_PREVIEW_BYTES).and_then(|_| std::fs::read(&preview_path).ok());
-            Ok::<_, String>((file, preview))
-        })
-        .await
-        .map_err(|e| Fail::from(e.to_string()))??;
-
+        let form = upload_form(&entry.path, entry.name.clone()).await?;
         let remote = Remote::open(&state)?;
-        let file_name = entry.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "refmod.safetensors".into());
-        let part = |bytes: Vec<u8>, name: String, mime: &str| reqwest::multipart::Part::bytes(bytes).file_name(name).mime_str(mime).map_err(|e| Fail::from(e.to_string()));
-        let mut form = reqwest::multipart::Form::new().part("file", part(file, file_name, "application/octet-stream")?).text("name", entry.name.clone());
-        if let Some(preview) = preview {
-            form = form.part("preview", part(preview, "preview.png".into(), "image/png")?);
-        }
         let reply = remote.json(remote.post("/api/v1/refmods").multipart(form)).await?;
         eprintln!("[VRGDG-RS RefMod] Shared {} with {}", entry.name, remote.base);
-        Ok(json!({
-            "refmod": reply.get("refmod").cloned().unwrap_or(Value::Null),
-            "duplicate": reply.get("duplicate").and_then(Value::as_bool).unwrap_or(false),
-            "replaced": reply.get("replaced").and_then(Value::as_bool).unwrap_or(false),
-            "status": reply.get("status").and_then(Value::as_str).unwrap_or("approved"),
-        }))
+        Ok(shared_answer(&reply, "refmod"))
     }
     .await;
     into_response(result.map(Out::Fields))
@@ -483,14 +555,14 @@ async fn delete(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
         let id = text_or_empty(payload.get("id"));
         check_id(&id)?;
         let remote = Remote::open(&state)?;
-        remote.json(remote.client.delete(format!("{}/api/v1/refmods/{id}", remote.base))).await?;
+        remote.json(remote.client.delete(format!("{}{}/{id}", remote.base, shelf(&kind_of(&payload))))).await?;
         Ok(json!({"id": id}))
     }
     .await;
     into_response(result.map(Out::Fields))
 }
 
-/// Tells the server a shared RefMod should not be there. The reason is cut to one short line.
+/// Tells the server a shared RefMod or RefPack should not be there. The reason is cut to one short line.
 async fn report(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
     let payload = match body_object(&body) {
         Ok(payload) => payload,
@@ -501,11 +573,73 @@ async fn report(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
         check_id(&id)?;
         let reason: String = text_or_empty(payload.get("reason")).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(200).collect();
         let remote = Remote::open(&state)?;
-        remote.json(remote.post(&format!("/api/v1/refmods/{id}/report")).json(&json!({"reason": reason}))).await?;
+        remote.json(remote.post(&format!("{}/{id}/report", shelf(&kind_of(&payload)))).json(&json!({"reason": reason}))).await?;
         Ok(json!({"id": id}))
     }
     .await;
     into_response(result.map(Out::Fields))
+}
+
+/// `pack_entry` of a file that is still in memory, or `None` when it is not a usable RefPack.
+fn pack_from_bytes(name: &str, payload: &[u8]) -> Option<PackEntry> {
+    let length = u64::from_le_bytes(payload.get(..8)?.try_into().ok()?);
+    let header = payload.get(8..)?.get(..usize::try_from(length).ok()?)?;
+    pack_entry(name, &serde_json::from_slice(header).ok()?)
+}
+
+/// Whether any RefMod folder has a file or a preview of this library name.
+fn name_is_taken(root: &FsPath, dirs: &[PathBuf], name: &str) -> bool {
+    std::iter::once(root)
+        .chain(dirs.iter().map(PathBuf::as_path))
+        .any(|directory| [".safetensors", PREVIEW_SUFFIX].iter().any(|suffix| directory.join(format!("{name}{suffix}")).exists()))
+}
+
+/// Saves a downloaded RefPack as `packs/<type>/<name>`. Nothing of yours is overwritten: a taken name gets `(2)`, `(3)` and so on.
+fn save_pack(dirs: &[PathBuf], models: Option<&FsPath>, entry: &PackEntry, digest: &str, payload: &[u8], preview: Option<&[u8]>) -> Result<Value, Fail> {
+    let _guard = PACK_DOWNLOAD_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    for existing in packs::list_packs(dirs, "") {
+        if existing.size == payload.len() as u64 && std::fs::read(&existing.path).is_ok_and(|bytes| sha256_hex(&bytes) == digest) {
+            return Ok(json!({"name": existing.entry.name, "already": true, "renamed": false}));
+        }
+    }
+    let root = packs::writable_root(dirs, models).ok_or_else(|| Fail::from("ComfyUI did not say where it keeps RefMods. Is ComfyUI running?"))?;
+    let (stem, pack_type) = (entry.stem.as_str(), entry.pack_type.as_str());
+    let (mut chosen, mut number) = (stem.to_string(), 2);
+    while name_is_taken(&root, dirs, &pack_name(pack_type, &chosen)) {
+        chosen = format!("{stem} ({number})");
+        number += 1;
+    }
+    let name = pack_name(pack_type, &chosen);
+    let target = packs::pack_path(&root, pack_type, &chosen);
+    let write = |path: &FsPath, bytes: &[u8]| h3_project::atomic_write_bytes(path, bytes).map_err(|e| Fail::from(e.to_string()));
+    write(&target, payload)?;
+    if let Some(preview) = preview {
+        write(&packs::preview_beside(&target), preview)?;
+    }
+    eprintln!("[VRGDG-RS RefPack] Added {name}");
+    Ok(json!({"name": name, "already": false, "renamed": chosen != stem}))
+}
+
+/// Adds a shared RefPack to your library, checked against its id and the pack rules.
+async fn download_pack(state: &AppState, id: &str) -> Result<Value, Fail> {
+    let remote = Remote::open(state)?;
+    let reply = remote.json(remote.get(&format!("/api/v1/refpacks/{id}"))).await?;
+    let Some(meta) = reply.get("refpack").filter(|v| v.is_object()) else {
+        return Err(Fail::new(StatusCode::BAD_GATEWAY, "That address did not answer like a RefMod server."));
+    };
+    let stem = clean_stem(&text_or_empty(meta.get("stem")));
+    let file = remote.send(remote.get(&format!("/api/v1/refpacks/{id}/file")), MAX_DOWNLOAD_BYTES).await?;
+    let digest = sha256_hex(&file);
+    if !digest.starts_with(id) {
+        return Err(Fail::new(StatusCode::BAD_GATEWAY, "The file from the server is damaged. Try again."));
+    }
+    // The folder follows the type written in the file, which is checked here, not what the server says about it.
+    let Some(entry) = pack_from_bytes(&stem, &file) else { return Err(Fail::new(StatusCode::BAD_GATEWAY, "The file from the server is not a RefPack.")) };
+    let preview = if meta.get("has_preview").is_some_and(truthy) { remote.preview(id, "pack").await.ok() } else { None };
+    let (dirs, models) = refpack_folders_of(&state.cfg).await;
+    tokio::task::spawn_blocking(move || save_pack(&dirs, models.as_deref(), &entry, &digest, &file, preview.as_deref()))
+        .await
+        .unwrap_or_else(|e| Err(Fail::new(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())))
 }
 
 /// Where a RefMod added from the server is saved: the first RefMod folder that is not the MiniMaxH3Mod pack's own.
@@ -566,6 +700,9 @@ async fn download(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
     let result: Result<Value, Fail> = async {
         let id = text_or_empty(payload.get("id"));
         check_id(&id)?;
+        if kind_of(&payload) == "pack" {
+            return download_pack(&state, &id).await;
+        }
         let remote = Remote::open(&state)?;
         let reply = remote.json(remote.get(&format!("/api/v1/refmods/{id}"))).await?;
         let meta = reply.get("refmod").cloned().unwrap_or(Value::Null);
@@ -576,7 +713,7 @@ async fn download(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
         if !digest.starts_with(&id) {
             return Err(Fail::new(StatusCode::BAD_GATEWAY, "The file from the server is damaged. Try again."));
         }
-        let preview = if meta.get("has_preview").and_then(Value::as_bool).unwrap_or(false) { remote.preview(&id).await.ok() } else { None };
+        let preview = if meta.get("has_preview").and_then(Value::as_bool).unwrap_or(false) { remote.preview(&id, "").await.ok() } else { None };
         let dirs = refmod_dirs_of(&state.cfg).await;
         tokio::task::spawn_blocking(move || save_download(&dirs, &kind, &stem, &digest, &file, preview.as_deref()))
             .await

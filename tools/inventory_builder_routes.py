@@ -17,7 +17,8 @@ from pathlib import Path
 
 ROUTE_FILES = [
     "builder/routes.py", "builder/video_editor.py", "runner/routes.py", "core/system_routes.py", "minimax/refmod_library.py",
-    "minimax/refmod_picker.py", "minimax/refmod_studio.py", "post_process/lut_video_tools.py", "post_process/face_fix.py",
+    "minimax/refmod_picker.py", "minimax/refmod_studio.py", "minimax/refpack_library.py", "minimax/refpack_nodes.py",
+    "post_process/lut_video_tools.py", "post_process/face_fix.py",
     "prompt_creator/nodes.py", "storyboard/nodes.py", "browser/nodes.py",
 ]
 DECORATOR = re.compile(r"@(?:\w+\.)*routes\.(get|post|put|delete|patch)\(\s*f?[\"'](/vrgdg/[^\"']+)[\"']")

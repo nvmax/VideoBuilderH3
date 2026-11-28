@@ -295,6 +295,11 @@ pub fn scene_card_context(card: &Value) -> Value {
         let image = dict(map.get("image"));
         let mut described = map.clone();
         described.insert("image".into(), json!({"path": text(image.get("path")), "name": text(image.get("name")), "has_inline_image": image.get("data").is_some_and(truthy)}));
+        // A RefPack's part list names parts the scene may not send, and describes clips in words. The writer is told what the
+        // scene's parts are separately.
+        if let Some(refmod) = described.get_mut("refmod").and_then(Value::as_object_mut) {
+            refmod.shift_remove("pack");
+        }
         Value::Object(described)
     };
     let refs: Vec<Value> = map.get("subject_refs").and_then(Value::as_array).into_iter().flatten().filter(|r| r.is_object()).map(describe).collect();

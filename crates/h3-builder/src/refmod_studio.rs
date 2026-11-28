@@ -411,6 +411,8 @@ pub fn describe_instructions() -> Vec<(&'static str, String)> {
     let clothing = format!("These images all show the same outfit or garment. Write one concise description of the clothing only: garment types, cut and fit, colours, patterns, fabrics and materials, trims, logos, footwear, jewelry and other accessories. If a person is wearing it, do not describe the person: no face, hair, skin, body, age or pose. If an image shows only the clothing, describe it directly. Ignore backgrounds, lighting and camera angle.{ENDING}");
     vec![
         ("identity", format!("These images all show the same character or subject. Write one concise description of the subject that stays true across every image: age and build, face and hair, skin or fur colour, clothing and accessories, and any distinctive marks. Ignore backgrounds, poses, lighting and camera angle.{ENDING}")),
+        // A RefPack character's own description: its outfits are separate parts, so clothing must stay out of it.
+        ("face_and_hair", format!("These images all show the same person. Write one concise description of this person's face and hair only: apparent age, skin tone, face shape, eyes, eyebrows, nose, lips, jaw, facial hair, and hair colour, length, texture and style, plus any freckles, moles, scars, face or neck tattoos, piercings, earrings, glasses and makeup. Leave out anything that is not there instead of saying it is absent. Say nothing about clothing: no garments, collars, hats, footwear or outfit, not even in passing. Ignore the body, backgrounds, poses, lighting and camera angle.{ENDING}")),
         ("clothing", clothing.clone()),
         ("background", format!("These images all show the same place or environment. Write one concise description of the setting: the type of location, architecture or landscape features, layout, key objects and props, materials and textures, colours, time of day, weather and atmosphere. Do not describe people or characters. Ignore camera angle.{ENDING}")),
         ("style", format!("These images all share one visual style. Write one concise description of the style itself, not of what the images show: the medium and technique (for example cartoon, 3D render, watercolor, pencil sketch, photograph, pixel art, black and white), colour palette, line quality, shading and texture, lighting mood, level of detail, and the era or genre it belongs to. Word it so it could be applied to any subject, and do not name the specific characters, objects or places in the images.{ENDING}")),
@@ -425,10 +427,10 @@ pub fn describe_instructions() -> Vec<(&'static str, String)> {
     ]
 }
 
-/// `_pick_images_to_describe`: up to `max_images` pictures, spread across the list. Identity always keeps its first three close-ups.
+/// `_pick_images_to_describe`: up to `max_images` pictures, spread across the list. A person always keeps the first three close-ups.
 fn pick_images(images: &[DynamicImage], concept_type: &str, max_images: usize) -> Vec<DynamicImage> {
     let count = max_images.min(images.len());
-    let lead: Vec<DynamicImage> = if concept_type == "identity" && count >= 3 { images[..3].to_vec() } else { Vec::new() };
+    let lead: Vec<DynamicImage> = if matches!(concept_type, "identity" | "face_and_hair") && count >= 3 { images[..3].to_vec() } else { Vec::new() };
     let rest = &images[lead.len()..];
     let room = count - lead.len();
     if rest.is_empty() {

@@ -11,6 +11,7 @@ Generated from the pack (read-only) by the scripts in `../tools`. Do not edit by
 | `project/` | File system cases for the project layer: JSON text, session saves and revisions, renumbering, latent dirty flags, per take latents, the rename journal. Each holds the folder tree before and after. | `make_project_fixtures.py` |
 | `media/` | Clip operations (trim, collect, final frame, color match, stitch) on synthetic ffmpeg clips, with what ffprobe reports and a hash of the decoded audio. Needs ffmpeg and ffprobe on PATH to regenerate. | `make_media_fixtures.py` |
 | `pipeline/` | Stitch layouts, recording a clip on its scene, continuity a render used. | `make_pipeline_fixtures.py` |
+| `refpack/` | RefPack headers, create requests, scenes and prompts with pack cards, the library and BExplains listings, rewired graphs and the agent API's scene views and bindings. | `make_refpack_fixtures.py` |
 | `cases/` | The pack's own case files, copied unchanged. | `make_all.py` |
 | `object_info_h3.json` | `/object_info` entries for the H3 node classes. | `capture_object_info.py` |
 | `session_shape.json` | Key paths and value types of 20 real sessions. No values. | `session_shape.py` |

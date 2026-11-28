@@ -290,6 +290,7 @@ fn subject_voice(speaking: &Value, old: &Value, payload: &Obj) -> Result<(Value,
 
 /// Bind or release a saved RefMod on a card. The route has already checked the RefMod against the library, so a `refmod` here is complete: name, folder, type,
 /// kind, tokens and frames. A strength that is not sent stays the card's when it is the same RefMod, else 1. `source: "image"` takes the RefMod off.
+/// A RefPack's `refmod` also has its `pack`: the parts the card uses are the ones sent, else the card's own choice for the same pack, else the defaults.
 fn bind_refmod(card: &mut Value, payload: &Obj) {
     let Some(source) = payload.get("source").and_then(Value::as_str) else { return };
     let Some(map) = card.as_object_mut() else { return };
@@ -299,12 +300,44 @@ fn bind_refmod(card: &mut Value, payload: &Obj) {
         return;
     }
     let Some(picked) = payload.get("refmod").and_then(Value::as_object) else { return };
-    let kept = map.get("refmod").filter(|saved| saved.get("name") == picked.get("name")).and_then(|saved| saved.get("strength")).and_then(to_float);
+    let saved = map.get("refmod").filter(|saved| saved.get("name") == picked.get("name"));
+    let kept = saved.and_then(|saved| saved.get("strength")).and_then(to_float);
     let strength = picked.get("strength").and_then(to_float).or(kept).unwrap_or(1.0);
-    let mut refmod = picked.clone();
+    let kept_parts = saved.and_then(|saved| saved.get("pack")).and_then(|pack| pack.get("on")).and_then(Value::as_array).cloned();
+    let mut refmod: Obj = picked.iter().filter(|(key, _)| key.as_str() != "pack").map(|(key, value)| (key.clone(), value.clone())).collect();
     refmod.insert("strength".into(), json!(strength));
+    if let Some(mut pack) = picked.get("pack").and_then(Value::as_object).cloned() {
+        let parts: Vec<Value> = pack.get("parts").and_then(Value::as_array).cloned().unwrap_or_default();
+        if !pack.contains_key("on") {
+            if let Some(kept) = kept_parts {
+                let on: Vec<Value> = parts.iter().filter_map(|part| part.get("id")).filter(|id| kept.contains(id)).cloned().collect();
+                pack.insert("on".into(), Value::Array(on));
+            }
+        }
+        let on = pack.get("on").and_then(Value::as_array);
+        let tokens: i64 = parts
+            .iter()
+            .filter(|part| match on {
+                Some(on) => part.get("id").is_some_and(|id| on.contains(id)),
+                None => part.get("default").is_some_and(truthy),
+            })
+            .filter_map(|part| part.get("tokens").and_then(Value::as_i64))
+            .sum();
+        refmod.insert("tokens".into(), json!(tokens));
+        refmod.insert("pack".into(), Value::Object(pack));
+    }
     map.insert("source".into(), json!("refmod"));
     map.insert("refmod".into(), Value::Object(refmod));
+}
+
+/// The card's reference type a new character card takes from the RefPack bound to it, unless the save names one.
+fn pack_card_type(payload: &Obj) -> Option<&'static str> {
+    if payload.get("source").and_then(Value::as_str) != Some("refmod") || payload.get("reference_type").is_some_and(truthy) {
+        return None;
+    }
+    let refmod = payload.get("refmod")?;
+    refmod.get("pack").filter(|pack| pack.is_object())?;
+    h3_core::refpack::pack_reference_type(refmod.get("type").and_then(Value::as_str)?)
 }
 
 /// Create or update a character or location card. Only the fields sent change. Existing cards keep their other keys.
@@ -357,6 +390,10 @@ pub fn upsert_reference(project: &Path, kind: &str, card_id: &str, payload: &Obj
         None => {
             let mut card = card;
             bind_refmod(&mut card, payload);
+            // A new card takes the type its pack was made as.
+            if let Some(reference_type) = pack_card_type(payload).filter(|_| is_subject) {
+                card["reference_type"] = json!(reference_type);
+            }
             list.push(card.clone());
             card
         }
@@ -594,6 +631,24 @@ pub fn set_scene_fields(project: &Path, scene_id: &str, fields: &Obj, now: &Stam
     let idx = find_scene(&segs, scene_id).ok_or_else(|| OpError::SceneNotFound(scene_id.to_string()))?;
     for (key, value) in fields {
         set(&mut segs[idx], key, value.clone());
+    }
+    edit.put_segments(segs);
+    let revision = edit.save(now)?;
+    Ok(json!({"scene_id": scene_id, "revision": revision}))
+}
+
+/// Save which parts the RefPack cards of one scene send (`segment["scene_pack_parts"]`, `{card id: [part ids]}`). No choice left
+/// removes the key, so the scene follows its cards again. The caller checks the ids against the packs.
+pub fn set_scene_pack_parts(project: &Path, scene_id: &str, choices: &Obj, if_match: Option<i64>, now: &Stamp) -> OpResult {
+    let mut edit = open(project, if_match)?;
+    let mut segs = edit.segments();
+    let idx = find_scene(&segs, scene_id).ok_or_else(|| OpError::SceneNotFound(scene_id.to_string()))?;
+    if choices.is_empty() {
+        if let Some(segment) = segs[idx].as_object_mut() {
+            segment.shift_remove("scene_pack_parts");
+        }
+    } else {
+        set(&mut segs[idx], "scene_pack_parts", Value::Object(choices.clone()));
     }
     edit.put_segments(segs);
     let revision = edit.save(now)?;

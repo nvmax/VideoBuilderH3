@@ -16,6 +16,7 @@ mod post_process;
 mod projects;
 pub(crate) mod refmod;
 pub(crate) mod refmod_server;
+pub(crate) mod refpack;
 mod runner;
 mod seedance;
 mod settings;
@@ -58,6 +59,7 @@ pub fn router() -> Router<Arc<AppState>> {
     let router = post_process::routes(router);
     let router = refmod::routes(router);
     let router = refmod_server::routes(router);
+    let router = refpack::routes(router);
     let router = runner::routes(router);
     let router = seedance::routes(router);
     let router = settings::routes(router);

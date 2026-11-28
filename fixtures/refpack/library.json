@@ -1,0 +1,780 @@
+{
+ "files": {
+  "one": {
+   "packs/character/Gabriel": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"hero face\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"identity\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"coat 1\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"clothing\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"coat 2\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"clothing\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"coat 3\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"clothing\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"suit\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"clothing\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"walk\\\", \\\"kind\\\": \\\"video\\\", \\\"concept_type\\\": \\\"pose_motion\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"voice\\\", \\\"kind\\\": \\\"audio\\\", \\\"concept_type\\\": \\\"voice\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"name\\\": \\\"Gabriel\\\", \\\"type\\\": \\\"character\\\", \\\"description\\\": \\\"The singer.\\\", \\\"prompt_notes\\\": \\\"Keep the beanie on.\\\", \\\"parts\\\": [{\\\"id\\\": \\\"face\\\", \\\"role\\\": \\\"identity\\\", \\\"label\\\": \\\"Face\\\", \\\"description\\\": \\\"A tall man with a beard.\\\", \\\"default\\\": true, \\\"members\\\": [0]}, {\\\"id\\\": \\\"coat\\\", \\\"role\\\": \\\"outfit\\\", \\\"label\\\": \\\"Warm coat\\\", \\\"description\\\": \\\"Black wool coat.\\\", \\\"default\\\": true, \\\"members\\\": [1, 2, 3]}, {\\\"id\\\": \\\"suit\\\", \\\"role\\\": \\\"outfit\\\", \\\"label\\\": \\\"Suit\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": false, \\\"members\\\": [4]}, {\\\"id\\\": \\\"walk\\\", \\\"role\\\": \\\"motion\\\", \\\"label\\\": \\\"Walk\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": false, \\\"members\\\": [5]}, {\\\"id\\\": \\\"voice\\\", \\\"role\\\": \\\"voice\\\", \\\"label\\\": \\\"Voice\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": false, \\\"members\\\": [6]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_1\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_2\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_3\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_4\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_5\": {\"dtype\": \"F16\", \"shape\": [1, 24, 7, 4, 6], \"data_offsets\": [0, 2]}, \"ref_6\": {\"dtype\": \"F16\", \"shape\": [1, 32, 2, 10], \"data_offsets\": [0, 2]}}",
+   "packs/outfit/Coat": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"a\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"identity\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"type\\\": \\\"outfit\\\", \\\"parts\\\": [{\\\"id\\\": \\\"coat\\\", \\\"role\\\": \\\"outfit\\\", \\\"label\\\": \\\"Coat\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [0]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}}",
+   "mine/plain": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"a\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"identity\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"v\\\", \\\"kind\\\": \\\"audio\\\", \\\"concept_type\\\": \\\"voice\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_1\": {\"dtype\": \"F16\", \"shape\": [1, 32, 2, 10], \"data_offsets\": [0, 2]}}",
+   "packs/character/broken": "not json",
+   "packs/character/bad": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"a\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"identity\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"parts\\\": [{\\\"id\\\": \\\"a\\\", \\\"role\\\": \\\"identity\\\", \\\"label\\\": \\\"A\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [9]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}}",
+   "identity/hero": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"kind\\\": \\\"image\\\", \\\"latent_h\\\": 4, \\\"latent_w\\\": 4}\"}}",
+   "graph_presets/skipped": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"a\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"identity\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"type\\\": \\\"outfit\\\", \\\"parts\\\": [{\\\"id\\\": \\\"a\\\", \\\"role\\\": \\\"outfit\\\", \\\"label\\\": \\\"A\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [0]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}}",
+   "Zeta": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"a\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"identity\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"type\\\": \\\"object\\\", \\\"name\\\": \\\"Zed\\\", \\\"parts\\\": [{\\\"id\\\": \\\"a\\\", \\\"role\\\": \\\"object\\\", \\\"label\\\": \\\"A\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [0]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}}"
+  },
+  "two": {
+   "packs/outfit/Coat": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"a\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"identity\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"type\\\": \\\"outfit\\\", \\\"name\\\": \\\"Second\\\", \\\"parts\\\": [{\\\"id\\\": \\\"coat\\\", \\\"role\\\": \\\"outfit\\\", \\\"label\\\": \\\"Coat\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [0]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}}",
+   "packs/voice/Deep": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"v\\\", \\\"kind\\\": \\\"audio\\\", \\\"concept_type\\\": \\\"generic\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"type\\\": \\\"voice\\\", \\\"parts\\\": [{\\\"id\\\": \\\"v\\\", \\\"role\\\": \\\"voice\\\", \\\"label\\\": \\\"V\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [0]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 32, 2, 10], \"data_offsets\": [0, 2]}}"
+  }
+ },
+ "previews": [
+  "packs/character/Gabriel",
+  "mine/plain"
+ ],
+ "finds": [
+  "packs/character/Gabriel",
+  "packs\\outfit\\Coat",
+  " Zeta ",
+  "identity/hero",
+  "packs/character/broken",
+  "../outside",
+  "/abs",
+  "C:x",
+  "",
+  "packs/missing",
+  "packs/voice/Deep"
+ ],
+ "answers": {
+  "list": [
+   {
+    "name": "mine/plain",
+    "stem": "plain",
+    "pack_type": "character",
+    "labelled": false,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "identity",
+      "label": "a",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "v",
+      "role": "voice",
+      "label": "v",
+      "description": "",
+      "default": true,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       1
+      ]
+     }
+    ],
+    "features": [
+     "face and body",
+     "voice"
+    ],
+    "members": 2,
+    "tokens": 26,
+    "all_tokens": 26,
+    "size": 522,
+    "has_preview": true
+   },
+   {
+    "name": "packs/character/Gabriel",
+    "stem": "Gabriel",
+    "pack_type": "character",
+    "labelled": true,
+    "title": "Gabriel",
+    "description": "The singer.",
+    "prompt_notes": "Keep the beanie on.",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "A tall man with a beard.",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Warm coat",
+      "description": "Black wool coat.",
+      "default": true,
+      "kind": "image",
+      "count": 3,
+      "tokens": 18,
+      "members": [
+       1,
+       2,
+       3
+      ]
+     },
+     {
+      "id": "suit",
+      "role": "outfit",
+      "label": "Suit",
+      "description": "",
+      "default": false,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       4
+      ]
+     },
+     {
+      "id": "walk",
+      "role": "motion",
+      "label": "Walk",
+      "description": "",
+      "default": false,
+      "kind": "video",
+      "count": 1,
+      "tokens": 42,
+      "members": [
+       5
+      ],
+      "frames": 22
+     },
+     {
+      "id": "voice",
+      "role": "voice",
+      "label": "Voice",
+      "description": "",
+      "default": false,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       6
+      ]
+     }
+    ],
+    "features": [
+     "face and body",
+     "outfits",
+     "motion",
+     "voice"
+    ],
+    "members": 7,
+    "tokens": 24,
+    "all_tokens": 92,
+    "size": 2421,
+    "has_preview": true
+   },
+   {
+    "name": "packs/outfit/Coat",
+    "stem": "Coat",
+    "pack_type": "outfit",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "outfits"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6,
+    "size": 556,
+    "has_preview": false
+   },
+   {
+    "name": "packs/voice/Deep",
+    "stem": "Deep",
+    "pack_type": "voice",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "v",
+      "role": "voice",
+      "label": "V",
+      "description": "",
+      "default": true,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "voice"
+    ],
+    "members": 1,
+    "tokens": 20,
+    "all_tokens": 20,
+    "size": 545,
+    "has_preview": false
+   },
+   {
+    "name": "Zeta",
+    "stem": "Zeta",
+    "pack_type": "object",
+    "labelled": true,
+    "title": "Zed",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "object",
+      "label": "A",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "object"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6,
+    "size": 569,
+    "has_preview": false
+   }
+  ],
+  "types": {
+   "outfit": [
+    {
+     "name": "packs/outfit/Coat",
+     "stem": "Coat",
+     "pack_type": "outfit",
+     "labelled": true,
+     "title": "bundle-name",
+     "description": "",
+     "prompt_notes": "",
+     "parts": [
+      {
+       "id": "coat",
+       "role": "outfit",
+       "label": "Coat",
+       "description": "",
+       "default": true,
+       "kind": "image",
+       "count": 1,
+       "tokens": 6,
+       "members": [
+        0
+       ]
+      }
+     ],
+     "features": [
+      "outfits"
+     ],
+     "members": 1,
+     "tokens": 6,
+     "all_tokens": 6,
+     "size": 556,
+     "has_preview": false
+    }
+   ],
+   "character": [
+    {
+     "name": "mine/plain",
+     "stem": "plain",
+     "pack_type": "character",
+     "labelled": false,
+     "title": "bundle-name",
+     "description": "",
+     "prompt_notes": "",
+     "parts": [
+      {
+       "id": "a",
+       "role": "identity",
+       "label": "a",
+       "description": "",
+       "default": true,
+       "kind": "image",
+       "count": 1,
+       "tokens": 6,
+       "members": [
+        0
+       ]
+      },
+      {
+       "id": "v",
+       "role": "voice",
+       "label": "v",
+       "description": "",
+       "default": true,
+       "kind": "audio",
+       "count": 1,
+       "tokens": 20,
+       "members": [
+        1
+       ]
+      }
+     ],
+     "features": [
+      "face and body",
+      "voice"
+     ],
+     "members": 2,
+     "tokens": 26,
+     "all_tokens": 26,
+     "size": 522,
+     "has_preview": true
+    },
+    {
+     "name": "packs/character/Gabriel",
+     "stem": "Gabriel",
+     "pack_type": "character",
+     "labelled": true,
+     "title": "Gabriel",
+     "description": "The singer.",
+     "prompt_notes": "Keep the beanie on.",
+     "parts": [
+      {
+       "id": "face",
+       "role": "identity",
+       "label": "Face",
+       "description": "A tall man with a beard.",
+       "default": true,
+       "kind": "image",
+       "count": 1,
+       "tokens": 6,
+       "members": [
+        0
+       ]
+      },
+      {
+       "id": "coat",
+       "role": "outfit",
+       "label": "Warm coat",
+       "description": "Black wool coat.",
+       "default": true,
+       "kind": "image",
+       "count": 3,
+       "tokens": 18,
+       "members": [
+        1,
+        2,
+        3
+       ]
+      },
+      {
+       "id": "suit",
+       "role": "outfit",
+       "label": "Suit",
+       "description": "",
+       "default": false,
+       "kind": "image",
+       "count": 1,
+       "tokens": 6,
+       "members": [
+        4
+       ]
+      },
+      {
+       "id": "walk",
+       "role": "motion",
+       "label": "Walk",
+       "description": "",
+       "default": false,
+       "kind": "video",
+       "count": 1,
+       "tokens": 42,
+       "members": [
+        5
+       ],
+       "frames": 22
+      },
+      {
+       "id": "voice",
+       "role": "voice",
+       "label": "Voice",
+       "description": "",
+       "default": false,
+       "kind": "audio",
+       "count": 1,
+       "tokens": 20,
+       "members": [
+        6
+       ]
+      }
+     ],
+     "features": [
+      "face and body",
+      "outfits",
+      "motion",
+      "voice"
+     ],
+     "members": 7,
+     "tokens": 24,
+     "all_tokens": 92,
+     "size": 2421,
+     "has_preview": true
+    }
+   ],
+   "voice": [
+    {
+     "name": "packs/voice/Deep",
+     "stem": "Deep",
+     "pack_type": "voice",
+     "labelled": true,
+     "title": "bundle-name",
+     "description": "",
+     "prompt_notes": "",
+     "parts": [
+      {
+       "id": "v",
+       "role": "voice",
+       "label": "V",
+       "description": "",
+       "default": true,
+       "kind": "audio",
+       "count": 1,
+       "tokens": 20,
+       "members": [
+        0
+       ]
+      }
+     ],
+     "features": [
+      "voice"
+     ],
+     "members": 1,
+     "tokens": 20,
+     "all_tokens": 20,
+     "size": 545,
+     "has_preview": false
+    }
+   ],
+   "object": [
+    {
+     "name": "Zeta",
+     "stem": "Zeta",
+     "pack_type": "object",
+     "labelled": true,
+     "title": "Zed",
+     "description": "",
+     "prompt_notes": "",
+     "parts": [
+      {
+       "id": "a",
+       "role": "object",
+       "label": "A",
+       "description": "",
+       "default": true,
+       "kind": "image",
+       "count": 1,
+       "tokens": 6,
+       "members": [
+        0
+       ]
+      }
+     ],
+     "features": [
+      "object"
+     ],
+     "members": 1,
+     "tokens": 6,
+     "all_tokens": 6,
+     "size": 569,
+     "has_preview": false
+    }
+   ],
+   "nope": []
+  },
+  "find": {
+   "packs/character/Gabriel": {
+    "name": "packs/character/Gabriel",
+    "stem": "Gabriel",
+    "pack_type": "character",
+    "labelled": true,
+    "title": "Gabriel",
+    "description": "The singer.",
+    "prompt_notes": "Keep the beanie on.",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "A tall man with a beard.",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Warm coat",
+      "description": "Black wool coat.",
+      "default": true,
+      "kind": "image",
+      "count": 3,
+      "tokens": 18,
+      "members": [
+       1,
+       2,
+       3
+      ]
+     },
+     {
+      "id": "suit",
+      "role": "outfit",
+      "label": "Suit",
+      "description": "",
+      "default": false,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       4
+      ]
+     },
+     {
+      "id": "walk",
+      "role": "motion",
+      "label": "Walk",
+      "description": "",
+      "default": false,
+      "kind": "video",
+      "count": 1,
+      "tokens": 42,
+      "members": [
+       5
+      ],
+      "frames": 22
+     },
+     {
+      "id": "voice",
+      "role": "voice",
+      "label": "Voice",
+      "description": "",
+      "default": false,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       6
+      ]
+     }
+    ],
+    "features": [
+     "face and body",
+     "outfits",
+     "motion",
+     "voice"
+    ],
+    "members": 7,
+    "tokens": 24,
+    "all_tokens": 92,
+    "size": 2421,
+    "has_preview": true
+   },
+   "packs\\outfit\\Coat": {
+    "name": "packs/outfit/Coat",
+    "stem": "Coat",
+    "pack_type": "outfit",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "outfits"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6,
+    "size": 556,
+    "has_preview": false
+   },
+   " Zeta ": {
+    "name": "Zeta",
+    "stem": "Zeta",
+    "pack_type": "object",
+    "labelled": true,
+    "title": "Zed",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "object",
+      "label": "A",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "object"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6,
+    "size": 569,
+    "has_preview": false
+   },
+   "identity/hero": null,
+   "packs/character/broken": null,
+   "../outside": null,
+   "/abs": null,
+   "C:x": null,
+   "": null,
+   "packs/missing": null,
+   "packs/voice/Deep": {
+    "name": "packs/voice/Deep",
+    "stem": "Deep",
+    "pack_type": "voice",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "v",
+      "role": "voice",
+      "label": "V",
+      "description": "",
+      "default": true,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "voice"
+    ],
+    "members": 1,
+    "tokens": 20,
+    "all_tokens": 20,
+    "size": 545,
+    "has_preview": false
+   }
+  },
+  "bexplains": [
+   {
+    "file": "solo.safetensors",
+    "bundle": false,
+    "groups": [
+     {
+      "index": 0,
+      "name": "Solo",
+      "role": "identity",
+      "kind": "image",
+      "count": 2
+     }
+    ]
+   },
+   {
+    "file": "sub/all.references.safetensors",
+    "bundle": true,
+    "groups": [
+     {
+      "index": 0,
+      "name": "Face",
+      "role": "identity",
+      "kind": "image",
+      "count": 1
+     },
+     {
+      "index": 1,
+      "name": "Part",
+      "role": "object",
+      "kind": "image",
+      "count": 2
+     },
+     {
+      "index": 2,
+      "name": "Voice",
+      "role": "voice",
+      "kind": "audio",
+      "count": 1
+     },
+     {
+      "index": 3,
+      "name": "Move",
+      "role": "motion",
+      "kind": "video",
+      "count": 1
+     }
+    ]
+   },
+   {
+    "file": "Upper.safetensors",
+    "bundle": false,
+    "groups": [
+     {
+      "index": 0,
+      "name": "Part",
+      "role": "motion",
+      "kind": "video",
+      "count": 1
+     }
+    ]
+   }
+  ]
+ },
+ "bexplains_files": {
+  "solo": "{\"__metadata__\": {\"bexplains_refpack\": \"{\\\"name\\\": \\\"Solo\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"latent\\\"}, {\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"flat\\\"}]}\"}, \"latent\": {\"shape\": [1, 24, 1, 4, 4]}, \"flat\": {\"shape\": [1, 24, 4, 4]}, \"clip\": {\"shape\": [1, 24, 7, 4, 4]}, \"sound\": {\"shape\": [1, 32, 2, 5]}, \"odd\": {\"shape\": [1, 24, 1, 3, 4]}}",
+  "sub/all.references": "{\"__metadata__\": {\"bexplains_references\": \"{\\\"references\\\": {\\\"groups\\\": [{\\\"role\\\": \\\"subject\\\", \\\"name\\\": \\\"Face\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"latent\\\"}]}, {\\\"role\\\": \\\"item\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"flat\\\"}, {\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"latent\\\"}]}, {\\\"role\\\": \\\"audio\\\", \\\"name\\\": \\\"Voice\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"audio\\\", \\\"audio_latent_key\\\": \\\"sound\\\"}]}, {\\\"role\\\": \\\"mystery\\\", \\\"name\\\": \\\"Move\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"video\\\", \\\"latent_key\\\": \\\"clip\\\"}]}, {\\\"role\\\": \\\"outfit\\\", \\\"name\\\": \\\"Broken\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"latent\\\"}, {\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"missing\\\"}]}, {\\\"role\\\": \\\"outfit\\\", \\\"name\\\": \\\"Odd\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"image\\\", \\\"latent_key\\\": \\\"odd\\\"}]}, {\\\"role\\\": \\\"outfit\\\", \\\"name\\\": \\\"Empty\\\", \\\"entries\\\": []}, \\\"not a group\\\", {\\\"role\\\": \\\"style\\\", \\\"name\\\": \\\"Text\\\", \\\"entries\\\": [{\\\"kind\\\": \\\"text\\\", \\\"latent_key\\\": \\\"latent\\\"}]}]}}\"}, \"latent\": {\"shape\": [1, 24, 1, 4, 4]}, \"flat\": {\"shape\": [1, 24, 4, 4]}, \"clip\": {\"shape\": [1, 24, 7, 4, 4]}, \"sound\": {\"shape\": [1, 32, 2, 5]}, \"odd\": {\"shape\": [1, 24, 1, 3, 4]}}",
+  "Upper": "{\"__metadata__\": {\"bexplains_refpack\": \"{\\\"name\\\": null, \\\"entries\\\": [{\\\"kind\\\": \\\"video\\\", \\\"latent_key\\\": \\\"clip\\\"}]}\"}, \"latent\": {\"shape\": [1, 24, 1, 4, 4]}, \"flat\": {\"shape\": [1, 24, 4, 4]}, \"clip\": {\"shape\": [1, 24, 7, 4, 4]}, \"sound\": {\"shape\": [1, 32, 2, 5]}, \"odd\": {\"shape\": [1, 24, 1, 3, 4]}}",
+  "empty.references": "{\"__metadata__\": {\"bexplains_references\": \"{\\\"references\\\": {\\\"groups\\\": []}}\"}, \"latent\": {\"shape\": [1, 24, 1, 4, 4]}, \"flat\": {\"shape\": [1, 24, 4, 4]}, \"clip\": {\"shape\": [1, 24, 7, 4, 4]}, \"sound\": {\"shape\": [1, 32, 2, 5]}, \"odd\": {\"shape\": [1, 24, 1, 3, 4]}}",
+  "bad_entries": "{\"__metadata__\": {\"bexplains_references\": \"{\\\"references\\\": {\\\"groups\\\": [{\\\"role\\\": \\\"outfit\\\", \\\"entries\\\": [\\\"x\\\"]}]}}\"}, \"latent\": {\"shape\": [1, 24, 1, 4, 4]}, \"flat\": {\"shape\": [1, 24, 4, 4]}, \"clip\": {\"shape\": [1, 24, 7, 4, 4]}, \"sound\": {\"shape\": [1, 32, 2, 5]}, \"odd\": {\"shape\": [1, 24, 1, 3, 4]}}",
+  "refmod": "{\"__metadata__\": {\"refmod_meta\": \"{}\"}}",
+  "broken": "not json"
+ }
+}

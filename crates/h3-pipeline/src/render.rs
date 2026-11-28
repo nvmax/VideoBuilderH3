@@ -232,10 +232,15 @@ pub fn prepare_scene_render(env: &dyn GraphEnv, loaded: &LoadedSession, scene_re
     let configured_images: Option<Vec<Value>> = p.get("image_paths").and_then(Value::as_array).cloned();
     let configured_videos: Option<Vec<Value>> = p.get("video_references").and_then(Value::as_array).cloned();
     let render_pass = settings.get("render_pass").and_then(Value::as_str).unwrap_or("single").to_string();
+    // The scene's RefMod references, labelled, when the project renders from RefMods and RefPacks.
+    let mut refmod_items: Vec<Obj> = Vec::new();
     if refmod {
         // The RefMod pipeline renders from saved RefMods in scene order, with no images.
         let items: Vec<Obj> = h3_core::refmod::refmod_items_for_scene(&session, &segment, index).into_iter().filter(|i| i.get("strength").and_then(Value::as_f64).unwrap_or(0.0) > 0.0).collect();
-        let items = h3_core::refmod::assign_labels(&items, false);
+        // The scene audio is <Audio 1> in the render, so a RefPack's voice is numbered after it.
+        let audio_mode = p.get("audio_mode").filter(|v| truthy(v)).or_else(|| settings.get("audio_mode").filter(|v| truthy(v)));
+        let scene_audio = text_or_empty(audio_mode) != "built_in_audio";
+        let items = h3_core::refmod::assign_labels_after(&items, false, scene_audio);
         if items.is_empty() {
             return Err(RenderError::Invalid(format!("Scene {scene_number} needs at least one RefMod. Pick a RefMod on a Reference Builder card and map it to the scene.")));
         }
@@ -247,6 +252,7 @@ pub fn prepare_scene_render(env: &dyn GraphEnv, loaded: &LoadedSession, scene_re
         payload.insert("continuity_mode".into(), json!(if canonical_continuity_mode(Some(&json!(continuity))) == Some(MASKED) { MASKED } else { "off" }));
         payload.insert("image_paths".into(), json!([]));
         payload.insert("video_references".into(), json!([]));
+        refmod_items = items;
     }
     // The RefMod pipeline sends no images, so it has no Reference Builder pictures to look for or check (the pack does the same in
     // `agent_api/orchestrator/video_orchestrator.py`). Its payload was filled above.
@@ -303,7 +309,7 @@ pub fn prepare_scene_render(env: &dyn GraphEnv, loaded: &LoadedSession, scene_re
     }
 
     // The Video Builder renders the saved MiniMax prompt, falling back to the video prompt.
-    let prompt_text = ["prompt"]
+    let mut prompt_text = ["prompt"]
         .iter()
         .filter_map(|k| p.get(*k))
         .find(|v| truthy(v))
@@ -312,6 +318,10 @@ pub fn prepare_scene_render(env: &dyn GraphEnv, loaded: &LoadedSession, scene_re
         .unwrap_or_default();
     if prompt_text.is_empty() {
         return Err(RenderError::Invalid(format!("Scene {scene_number} needs a MiniMax H3 prompt before it can render.")));
+    }
+    if !refmod_items.is_empty() {
+        // Like the Video Builder at render time: every reference's own label is in the prompt that is sent.
+        prompt_text = h3_core::refmod::attach_refmod_labels(&prompt_text, &refmod_items);
     }
     for key in ["i2v_prompt", "t2v_prompt", "prompt"] {
         payload.insert(key.into(), json!(prompt_text));

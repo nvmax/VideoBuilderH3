@@ -1970,10 +1970,11 @@
    "path": "/vrgdg/video_builder/custom_nodes/status",
    "handler": "custom_nodes_status",
    "file": "core/system_routes.py",
-   "line": 547,
+   "line": 552,
    "doc": "",
    "callers": [
-    "dialogs.mjs"
+    "dialogs.mjs",
+    "startup_node_check.mjs"
    ]
   },
   {
@@ -1981,10 +1982,11 @@
    "path": "/vrgdg/video_builder/custom_nodes/install",
    "handler": "custom_nodes_install",
    "file": "core/system_routes.py",
-   "line": 552,
+   "line": 557,
    "doc": "",
    "callers": [
-    "dialogs.mjs"
+    "dialogs.mjs",
+    "startup_node_check.mjs"
    ]
   },
   {
@@ -1992,7 +1994,7 @@
    "path": "/vrgdg/video_builder/models/status",
    "handler": "models_status",
    "file": "core/system_routes.py",
-   "line": 571,
+   "line": 576,
    "doc": "Allowlisted downloadable models (the Models dialog's DMAD Models tab): installed or not, and download progress.",
    "callers": [
     "catalog_models_tab.mjs",
@@ -2005,7 +2007,7 @@
    "path": "/vrgdg/video_builder/models/install",
    "handler": "models_install",
    "file": "core/system_routes.py",
-   "line": 578,
+   "line": 583,
    "doc": "Start downloading allowlisted models into ComfyUI's model folders. Poll ``models/status`` for progress.",
    "callers": [
     "catalog_models_tab.mjs",
@@ -2018,7 +2020,7 @@
    "path": "/vrgdg/video_builder/models/cancel",
    "handler": "models_cancel",
    "file": "core/system_routes.py",
-   "line": 589,
+   "line": 594,
    "doc": "Stop running model downloads.",
    "callers": [
     "catalog_models_tab.mjs",
@@ -2031,7 +2033,7 @@
    "path": "/vrgdg/video_builder/models/hf_token",
    "handler": "models_hf_token_save",
    "file": "core/system_routes.py",
-   "line": 599,
+   "line": 604,
    "doc": "Save the Hugging Face token the installer downloads with (``api_key``; an empty string clears it). No reply carries the token.",
    "callers": [
     "hf_token_box.mjs"
@@ -2042,7 +2044,7 @@
    "path": "/vrgdg/video_builder/models/hf_token/test",
    "handler": "models_hf_token_test",
    "file": "core/system_routes.py",
-   "line": 612,
+   "line": 617,
    "doc": "Ask Hugging Face whose token this is: the one in ``api_key`` when it is sent, else the saved one.",
    "callers": [
     "hf_token_box.mjs"
@@ -2053,7 +2055,7 @@
    "path": "/vrgdg/video_builder/comfyui/restart",
    "handler": "comfyui_restart",
    "file": "core/system_routes.py",
-   "line": 673,
+   "line": 678,
    "doc": "Restart ComfyUI through ComfyUI-Manager (the Video Builder's Restart ComfyUI button). The restart usually cuts this answer short, so the",
    "callers": [
     "comfy_restart.mjs"
@@ -2064,7 +2066,7 @@
    "path": "/vrgdg/refmod/library",
    "handler": "vrgdg_refmod_library",
    "file": "minimax/refmod_library.py",
-   "line": 144,
+   "line": 156,
    "doc": "",
    "callers": [
     "refmod_card.mjs"
@@ -2075,7 +2077,7 @@
    "path": "/vrgdg/refmod/delete",
    "handler": "vrgdg_refmod_delete",
    "file": "minimax/refmod_library.py",
-   "line": 153,
+   "line": 168,
    "doc": "",
    "callers": [
     "refmods_viewer.mjs"
@@ -2086,11 +2088,12 @@
    "path": "/vrgdg/refmod/preview",
    "handler": "vrgdg_refmod_preview",
    "file": "minimax/refmod_library.py",
-   "line": 164,
+   "line": 179,
    "doc": "",
    "callers": [
     "references.mjs",
-    "refmod_card.mjs"
+    "refmod_card.mjs",
+    "refpack_studio_picker.mjs"
    ]
   },
   {
@@ -2098,7 +2101,7 @@
    "path": "/vrgdg/refmod/pick_images",
    "handler": "vrgdg_refmod_pick_images",
    "file": "minimax/refmod_picker.py",
-   "line": 258,
+   "line": 268,
    "doc": "",
    "callers": [
     "VRGDG_RefModImagePicker.js",
@@ -2110,7 +2113,7 @@
    "path": "/vrgdg/refmod/describe_prompts",
    "handler": "vrgdg_refmod_describe_prompts",
    "file": "minimax/refmod_picker.py",
-   "line": 267,
+   "line": 277,
    "doc": "",
    "callers": [
     "refmods_studio.mjs"
@@ -2121,7 +2124,7 @@
    "path": "/vrgdg/refmod/upload_image",
    "handler": "vrgdg_refmod_upload_image",
    "file": "minimax/refmod_picker.py",
-   "line": 271,
+   "line": 281,
    "doc": "",
    "callers": [
     "refmod_card.mjs",
@@ -2133,10 +2136,11 @@
    "path": "/vrgdg/refmod/describe",
    "handler": "vrgdg_refmod_describe",
    "file": "minimax/refmod_picker.py",
-   "line": 286,
+   "line": 296,
    "doc": "",
    "callers": [
-    "refmods_studio.mjs"
+    "refmods_studio.mjs",
+    "refpack_studio.mjs"
    ]
   },
   {
@@ -2159,6 +2163,81 @@
    "doc": "",
    "callers": [
     "refmods_studio.mjs"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/vrgdg/refpack/library",
+   "handler": "vrgdg_refpack_library",
+   "file": "minimax/refpack_library.py",
+   "line": 124,
+   "doc": "",
+   "callers": []
+  },
+  {
+   "method": "POST",
+   "path": "/vrgdg/refpack/delete",
+   "handler": "vrgdg_refpack_delete",
+   "file": "minimax/refpack_library.py",
+   "line": 132,
+   "doc": "",
+   "callers": [
+    "refmods_viewer.mjs"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/vrgdg/refpack/preview",
+   "handler": "vrgdg_refpack_preview",
+   "file": "minimax/refpack_library.py",
+   "line": 143,
+   "doc": "",
+   "callers": [
+    "refpack_studio_picker.mjs"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/vrgdg/refpack/upload",
+   "handler": "vrgdg_refpack_upload",
+   "file": "minimax/refpack_nodes.py",
+   "line": 214,
+   "doc": "Receive one file for RefPack Studio, written to disk as it arrives.",
+   "callers": [
+    "refpack_studio.mjs"
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/vrgdg/refpack/bexplains",
+   "handler": "vrgdg_refpack_bexplains",
+   "file": "minimax/refpack_nodes.py",
+   "line": 245,
+   "doc": "",
+   "callers": [
+    "refpack_studio.mjs"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/vrgdg/refpack/export_bexplains",
+   "handler": "vrgdg_refpack_export_bexplains",
+   "file": "minimax/refpack_nodes.py",
+   "line": 253,
+   "doc": "",
+   "callers": [
+    "refmods_viewer.mjs"
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/vrgdg/refpack/create",
+   "handler": "vrgdg_refpack_create",
+   "file": "minimax/refpack_nodes.py",
+   "line": 265,
+   "doc": "",
+   "callers": [
+    "refpack_studio.mjs"
    ]
   },
   {

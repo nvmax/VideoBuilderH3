@@ -61,6 +61,10 @@ pub trait GraphEnv {
     fn refmod_entry(&self, _name: &str) -> Option<crate::refmod::RefmodEntry> {
         None
     }
+    /// A saved RefPack by name, for the RefMod pipeline. `None` when there is no such pack.
+    fn refpack_entry(&self, _name: &str) -> Option<h3_core::refpack::PackEntry> {
+        None
+    }
     /// ComfyUI's input folder, where pictures a graph loads are put. Empty when it is not known.
     fn input_dir(&self) -> String {
         String::new()

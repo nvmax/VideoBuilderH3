@@ -1,0 +1,3916 @@
+{
+ "entries": {
+  "labelled": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"hero face\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"coat 1\", \"kind\": \"image\", \"concept_type\": \"clothing\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"coat 2\", \"kind\": \"image\", \"concept_type\": \"clothing\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"coat 3\", \"kind\": \"image\", \"concept_type\": \"clothing\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"suit\", \"kind\": \"image\", \"concept_type\": \"clothing\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"walk\", \"kind\": \"video\", \"concept_type\": \"pose_motion\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"voice\", \"kind\": \"audio\", \"concept_type\": \"voice\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"name\": \"Gabriel\", \"type\": \"character\", \"description\": \"The singer.\", \"prompt_notes\": \"Keep the beanie on.\", \"parts\": [{\"id\": \"face\", \"role\": \"identity\", \"label\": \"Face\", \"description\": \"A tall man with a beard.\", \"default\": true, \"members\": [0]}, {\"id\": \"coat\", \"role\": \"outfit\", \"label\": \"Warm coat\", \"description\": \"Black wool coat.\", \"default\": true, \"members\": [1, 2, 3]}, {\"id\": \"suit\", \"role\": \"outfit\", \"label\": \"Suit\", \"description\": \"\", \"default\": false, \"members\": [4]}, {\"id\": \"walk\", \"role\": \"motion\", \"label\": \"Walk\", \"description\": \"\", \"default\": false, \"members\": [5]}, {\"id\": \"voice\", \"role\": \"voice\", \"label\": \"Voice\", \"description\": \"\", \"default\": false, \"members\": [6]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_1": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_2": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_3": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_4": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_5": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      7,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_6": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      32,
+      2,
+      10
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/labelled",
+    "stem": "labelled",
+    "pack_type": "character",
+    "labelled": true,
+    "title": "Gabriel",
+    "description": "The singer.",
+    "prompt_notes": "Keep the beanie on.",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "A tall man with a beard.",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Warm coat",
+      "description": "Black wool coat.",
+      "default": true,
+      "kind": "image",
+      "count": 3,
+      "tokens": 18,
+      "members": [
+       1,
+       2,
+       3
+      ]
+     },
+     {
+      "id": "suit",
+      "role": "outfit",
+      "label": "Suit",
+      "description": "",
+      "default": false,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       4
+      ]
+     },
+     {
+      "id": "walk",
+      "role": "motion",
+      "label": "Walk",
+      "description": "",
+      "default": false,
+      "kind": "video",
+      "count": 1,
+      "tokens": 42,
+      "members": [
+       5
+      ],
+      "frames": 22
+     },
+     {
+      "id": "voice",
+      "role": "voice",
+      "label": "Voice",
+      "description": "",
+      "default": false,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       6
+      ]
+     }
+    ],
+    "features": [
+     "face and body",
+     "outfits",
+     "motion",
+     "voice"
+    ],
+    "members": 7,
+    "tokens": 24,
+    "all_tokens": 92
+   }
+  },
+  "plain_bundle": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"face\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"jacket\", \"kind\": \"image\", \"concept_type\": \"clothing_men\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"\", \"kind\": \"image\", \"concept_type\": \"clothing_women\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"speech\", \"kind\": \"audio\", \"concept_type\": \"singing\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"dance\", \"kind\": \"video\", \"concept_type\": \"pose_motion\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"odd\", \"kind\": \"image\", \"concept_type\": \"voice\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"street\", \"kind\": \"image\", \"concept_type\": \"background\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"grain\", \"kind\": \"video\", \"concept_type\": \"style\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"face\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_1": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_2": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_3": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      32,
+      2,
+      10
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_4": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      7,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_5": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_6": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_7": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      7,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_8": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/plain_bundle",
+    "stem": "plain_bundle",
+    "pack_type": "character",
+    "labelled": false,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "face",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "jacket",
+      "role": "outfit",
+      "label": "jacket",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       1
+      ]
+     },
+     {
+      "id": "outfits",
+      "role": "outfit",
+      "label": "Outfits",
+      "description": "",
+      "default": false,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       2
+      ]
+     },
+     {
+      "id": "speech",
+      "role": "voice",
+      "label": "speech",
+      "description": "",
+      "default": true,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       3
+      ]
+     },
+     {
+      "id": "dance",
+      "role": "motion",
+      "label": "dance",
+      "description": "",
+      "default": true,
+      "kind": "video",
+      "count": 1,
+      "tokens": 42,
+      "members": [
+       4
+      ],
+      "frames": 22
+     },
+     {
+      "id": "odd",
+      "role": "object",
+      "label": "odd",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       5
+      ]
+     },
+     {
+      "id": "street",
+      "role": "location",
+      "label": "street",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       6
+      ]
+     },
+     {
+      "id": "grain",
+      "role": "style",
+      "label": "grain",
+      "description": "",
+      "default": true,
+      "kind": "video",
+      "count": 1,
+      "tokens": 42,
+      "members": [
+       7
+      ]
+     },
+     {
+      "id": "face-2",
+      "role": "identity",
+      "label": "face",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       8
+      ]
+     }
+    ],
+    "features": [
+     "face and body",
+     "outfits",
+     "location",
+     "style",
+     "object",
+     "motion",
+     "voice"
+    ],
+    "members": 9,
+    "tokens": 134,
+    "all_tokens": 140
+   }
+  },
+  "plain_audio_concept_unknown": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"n\", \"kind\": \"audio\", \"concept_type\": \"nonsense\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      32,
+      2,
+      10
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/plain_audio_concept_unknown",
+    "stem": "plain_audio_concept_unknown",
+    "pack_type": "voice",
+    "labelled": false,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "n",
+      "role": "voice",
+      "label": "n",
+      "description": "",
+      "default": true,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "voice"
+    ],
+    "members": 1,
+    "tokens": 20,
+    "all_tokens": 20
+   }
+  },
+  "bad_pack_version": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 99, \"name\": \"Gabriel\", \"type\": \"character\", \"description\": \"The singer.\", \"prompt_notes\": \"Keep the beanie on.\", \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "bad_pack_format": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"other\", \"version\": 1, \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "member_out_of_range": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"type\": \"character\", \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [99]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "member_not_int": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"type\": \"character\", \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"members\": [\"0\"]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "mixed_kinds": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"b\", \"kind\": \"video\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0, 1]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_1": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      7,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "role_cannot_hold_kind": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [{\"id\": \"a\", \"role\": \"voice\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "duplicate_ids": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}, {\"id\": \"a\", \"role\": \"outfit\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [1]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_1": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "missing_ids_and_labels": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [{\"role\": \"identity\", \"members\": [0]}, {\"role\": \"identity\", \"members\": [1], \"default\": false}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_1": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/missing_ids_and_labels",
+    "stem": "missing_ids_and_labels",
+    "pack_type": "character",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "identity",
+      "role": "identity",
+      "label": "Face and body",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "identity-2",
+      "role": "identity",
+      "label": "Face and body",
+      "description": "",
+      "default": false,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       1
+      ]
+     }
+    ],
+    "features": [
+     "face and body"
+    ],
+    "members": 2,
+    "tokens": 6,
+    "all_tokens": 12
+   }
+  },
+  "unknown_type": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"type\": \"planet\", \"parts\": [{\"id\": \"a\", \"role\": \"outfit\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/unknown_type",
+    "stem": "unknown_type",
+    "pack_type": "outfit",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "outfit",
+      "label": "A",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "outfits"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6
+   }
+  },
+  "object_from_first_part": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [{\"id\": \"a\", \"role\": \"object\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/object_from_first_part",
+    "stem": "object_from_first_part",
+    "pack_type": "object",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "object",
+      "label": "A",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "object"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6
+   }
+  },
+  "pack_header_not_json_is_plain": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "not json"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/pack_header_not_json_is_plain",
+    "stem": "pack_header_not_json_is_plain",
+    "pack_type": "character",
+    "labelled": false,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "identity",
+      "label": "a",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "face and body"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6
+   }
+  },
+  "no_parts": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": []}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "parts_not_a_list": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": {\"a\": 1}}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "part_not_an_object": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [\"a\"]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "unknown_role": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [{\"id\": \"a\", \"role\": \"planet\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "format_version_four": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 4, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "not_a_bundle": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"image\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "no_members": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": []}"
+    }
+   },
+   "entry": null
+  },
+  "still_with_frames": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      2,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "odd_height": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      5,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "audio_shape": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"audio\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      32,
+      3,
+      10
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "missing_tensor": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}"
+    }
+   },
+   "entry": null
+  },
+  "unknown_kind": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"text\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": null
+  },
+  "thirty_three_parts": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"m0\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m1\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m2\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m3\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m4\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m5\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m6\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m7\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m8\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m9\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m10\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m11\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m12\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m13\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m14\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m15\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m16\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m17\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m18\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m19\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m20\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m21\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m22\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m23\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m24\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m25\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m26\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m27\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m28\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m29\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m30\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m31\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}, {\"name\": \"m32\", \"kind\": \"image\", \"concept_type\": \"generic\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"parts\": [{\"id\": \"p0\", \"role\": \"object\", \"label\": \"P0\", \"description\": \"\", \"default\": true, \"members\": [0]}, {\"id\": \"p1\", \"role\": \"object\", \"label\": \"P1\", \"description\": \"\", \"default\": true, \"members\": [1]}, {\"id\": \"p2\", \"role\": \"object\", \"label\": \"P2\", \"description\": \"\", \"default\": true, \"members\": [2]}, {\"id\": \"p3\", \"role\": \"object\", \"label\": \"P3\", \"description\": \"\", \"default\": true, \"members\": [3]}, {\"id\": \"p4\", \"role\": \"object\", \"label\": \"P4\", \"description\": \"\", \"default\": true, \"members\": [4]}, {\"id\": \"p5\", \"role\": \"object\", \"label\": \"P5\", \"description\": \"\", \"default\": true, \"members\": [5]}, {\"id\": \"p6\", \"role\": \"object\", \"label\": \"P6\", \"description\": \"\", \"default\": true, \"members\": [6]}, {\"id\": \"p7\", \"role\": \"object\", \"label\": \"P7\", \"description\": \"\", \"default\": true, \"members\": [7]}, {\"id\": \"p8\", \"role\": \"object\", \"label\": \"P8\", \"description\": \"\", \"default\": true, \"members\": [8]}, {\"id\": \"p9\", \"role\": \"object\", \"label\": \"P9\", \"description\": \"\", \"default\": true, \"members\": [9]}, {\"id\": \"p10\", \"role\": \"object\", \"label\": \"P10\", \"description\": \"\", \"default\": true, \"members\": [10]}, {\"id\": \"p11\", \"role\": \"object\", \"label\": \"P11\", \"description\": \"\", \"default\": true, \"members\": [11]}, {\"id\": \"p12\", \"role\": \"object\", \"label\": \"P12\", \"description\": \"\", \"default\": true, \"members\": [12]}, {\"id\": \"p13\", \"role\": \"object\", \"label\": \"P13\", \"description\": \"\", \"default\": true, \"members\": [13]}, {\"id\": \"p14\", \"role\": \"object\", \"label\": \"P14\", \"description\": \"\", \"default\": true, \"members\": [14]}, {\"id\": \"p15\", \"role\": \"object\", \"label\": \"P15\", \"description\": \"\", \"default\": true, \"members\": [15]}, {\"id\": \"p16\", \"role\": \"object\", \"label\": \"P16\", \"description\": \"\", \"default\": true, \"members\": [16]}, {\"id\": \"p17\", \"role\": \"object\", \"label\": \"P17\", \"description\": \"\", \"default\": true, \"members\": [17]}, {\"id\": \"p18\", \"role\": \"object\", \"label\": \"P18\", \"description\": \"\", \"default\": true, \"members\": [18]}, {\"id\": \"p19\", \"role\": \"object\", \"label\": \"P19\", \"description\": \"\", \"default\": true, \"members\": [19]}, {\"id\": \"p20\", \"role\": \"object\", \"label\": \"P20\", \"description\": \"\", \"default\": true, \"members\": [20]}, {\"id\": \"p21\", \"role\": \"object\", \"label\": \"P21\", \"description\": \"\", \"default\": true, \"members\": [21]}, {\"id\": \"p22\", \"role\": \"object\", \"label\": \"P22\", \"description\": \"\", \"default\": true, \"members\": [22]}, {\"id\": \"p23\", \"role\": \"object\", \"label\": \"P23\", \"description\": \"\", \"default\": true, \"members\": [23]}, {\"id\": \"p24\", \"role\": \"object\", \"label\": \"P24\", \"description\": \"\", \"default\": true, \"members\": [24]}, {\"id\": \"p25\", \"role\": \"object\", \"label\": \"P25\", \"description\": \"\", \"default\": true, \"members\": [25]}, {\"id\": \"p26\", \"role\": \"object\", \"label\": \"P26\", \"description\": \"\", \"default\": true, \"members\": [26]}, {\"id\": \"p27\", \"role\": \"object\", \"label\": \"P27\", \"description\": \"\", \"default\": true, \"members\": [27]}, {\"id\": \"p28\", \"role\": \"object\", \"label\": \"P28\", \"description\": \"\", \"default\": true, \"members\": [28]}, {\"id\": \"p29\", \"role\": \"object\", \"label\": \"P29\", \"description\": \"\", \"default\": true, \"members\": [29]}, {\"id\": \"p30\", \"role\": \"object\", \"label\": \"P30\", \"description\": \"\", \"default\": true, \"members\": [30]}, {\"id\": \"p31\", \"role\": \"object\", \"label\": \"P31\", \"description\": \"\", \"default\": true, \"members\": [31]}, {\"id\": \"p32\", \"role\": \"object\", \"label\": \"P32\", \"description\": \"\", \"default\": true, \"members\": [32]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_1": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_2": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_3": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_4": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_5": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_6": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_7": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_8": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_9": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_10": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_11": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_12": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_13": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_14": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_15": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_16": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_17": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_18": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_19": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_20": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_21": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_22": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_23": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_24": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_25": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_26": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_27": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_28": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_29": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_30": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_31": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    },
+    "ref_32": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/thirty_three_parts",
+    "stem": "thirty_three_parts",
+    "pack_type": "object",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "p0",
+      "role": "object",
+      "label": "P0",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "p1",
+      "role": "object",
+      "label": "P1",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       1
+      ]
+     },
+     {
+      "id": "p2",
+      "role": "object",
+      "label": "P2",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       2
+      ]
+     },
+     {
+      "id": "p3",
+      "role": "object",
+      "label": "P3",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       3
+      ]
+     },
+     {
+      "id": "p4",
+      "role": "object",
+      "label": "P4",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       4
+      ]
+     },
+     {
+      "id": "p5",
+      "role": "object",
+      "label": "P5",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       5
+      ]
+     },
+     {
+      "id": "p6",
+      "role": "object",
+      "label": "P6",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       6
+      ]
+     },
+     {
+      "id": "p7",
+      "role": "object",
+      "label": "P7",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       7
+      ]
+     },
+     {
+      "id": "p8",
+      "role": "object",
+      "label": "P8",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       8
+      ]
+     },
+     {
+      "id": "p9",
+      "role": "object",
+      "label": "P9",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       9
+      ]
+     },
+     {
+      "id": "p10",
+      "role": "object",
+      "label": "P10",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       10
+      ]
+     },
+     {
+      "id": "p11",
+      "role": "object",
+      "label": "P11",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       11
+      ]
+     },
+     {
+      "id": "p12",
+      "role": "object",
+      "label": "P12",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       12
+      ]
+     },
+     {
+      "id": "p13",
+      "role": "object",
+      "label": "P13",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       13
+      ]
+     },
+     {
+      "id": "p14",
+      "role": "object",
+      "label": "P14",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       14
+      ]
+     },
+     {
+      "id": "p15",
+      "role": "object",
+      "label": "P15",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       15
+      ]
+     },
+     {
+      "id": "p16",
+      "role": "object",
+      "label": "P16",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       16
+      ]
+     },
+     {
+      "id": "p17",
+      "role": "object",
+      "label": "P17",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       17
+      ]
+     },
+     {
+      "id": "p18",
+      "role": "object",
+      "label": "P18",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       18
+      ]
+     },
+     {
+      "id": "p19",
+      "role": "object",
+      "label": "P19",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       19
+      ]
+     },
+     {
+      "id": "p20",
+      "role": "object",
+      "label": "P20",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       20
+      ]
+     },
+     {
+      "id": "p21",
+      "role": "object",
+      "label": "P21",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       21
+      ]
+     },
+     {
+      "id": "p22",
+      "role": "object",
+      "label": "P22",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       22
+      ]
+     },
+     {
+      "id": "p23",
+      "role": "object",
+      "label": "P23",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       23
+      ]
+     },
+     {
+      "id": "p24",
+      "role": "object",
+      "label": "P24",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       24
+      ]
+     },
+     {
+      "id": "p25",
+      "role": "object",
+      "label": "P25",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       25
+      ]
+     },
+     {
+      "id": "p26",
+      "role": "object",
+      "label": "P26",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       26
+      ]
+     },
+     {
+      "id": "p27",
+      "role": "object",
+      "label": "P27",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       27
+      ]
+     },
+     {
+      "id": "p28",
+      "role": "object",
+      "label": "P28",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       28
+      ]
+     },
+     {
+      "id": "p29",
+      "role": "object",
+      "label": "P29",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       29
+      ]
+     },
+     {
+      "id": "p30",
+      "role": "object",
+      "label": "P30",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       30
+      ]
+     },
+     {
+      "id": "p31",
+      "role": "object",
+      "label": "P31",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       31
+      ]
+     }
+    ],
+    "features": [
+     "object"
+    ],
+    "members": 33,
+    "tokens": 192,
+    "all_tokens": 192
+   }
+  },
+  "title_from_bundle": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"bundle-name\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"type\": \"character\", \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/title_from_bundle",
+    "stem": "title_from_bundle",
+    "pack_type": "character",
+    "labelled": true,
+    "title": "bundle-name",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "identity",
+      "label": "A",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "face and body"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6
+   }
+  },
+  "title_from_stem": {
+   "header": {
+    "__metadata__": {
+     "refmod_meta": "{\"_format_version\": 5, \"kind\": \"bundle\", \"name\": \"\", \"members\": [{\"name\": \"a\", \"kind\": \"image\", \"concept_type\": \"identity\", \"description\": \"\", \"_format_version\": 4}]}",
+     "vrgdg_refpack": "{\"format\": \"vrgdg.refpack\", \"version\": 1, \"type\": \"character\", \"parts\": [{\"id\": \"a\", \"role\": \"identity\", \"label\": \"A\", \"description\": \"\", \"default\": true, \"members\": [0]}]}"
+    },
+    "ref_0": {
+     "dtype": "F16",
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ],
+     "data_offsets": [
+      0,
+      2
+     ]
+    }
+   },
+   "entry": {
+    "name": "packs/character/title_from_stem",
+    "stem": "title_from_stem",
+    "pack_type": "character",
+    "labelled": true,
+    "title": "title_from_stem",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "a",
+      "role": "identity",
+      "label": "A",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "face and body"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6
+   }
+  },
+  "no_metadata": {
+   "header": {
+    "ref_0": {
+     "shape": [
+      1,
+      24,
+      1,
+      4,
+      6
+     ]
+    }
+   },
+   "entry": null
+  }
+ },
+ "specs": [
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "  a/b:c*d?e\"f<g>h|i .  ",
+    "type": " Character ",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ],
+    "overwrite": 1,
+    "quality": "high",
+    "prompt_notes": "n"
+   },
+   "result": {
+    "name": "a_b_c_d_e_f_g_h_i",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "n",
+    "overwrite": true,
+    "quality": "high",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "label": "Coat",
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "label": "Coat",
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "label": "Coat",
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ],
+      "default": true
+     },
+     {
+      "role": "voice",
+      "sources": [
+       {
+        "audio": "a.wav",
+        "start": "1.5",
+        "seconds": 4
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     },
+     {
+      "id": "coat-2",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": false,
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     },
+     {
+      "id": "coat-3",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     },
+     {
+      "id": "voice",
+      "role": "voice",
+      "label": "Voice",
+      "description": "",
+      "default": false,
+      "sources": [
+       {
+        "audio": "a.wav",
+        "start": 1.5,
+        "seconds": 4.0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "label": "Coat",
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ],
+      "default": "no"
+     },
+     {
+      "role": "outfit",
+      "label": "Coat",
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     },
+     {
+      "id": "coat-2",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": false,
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "label": "Coat",
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ],
+      "default": false
+     },
+     {
+      "role": "outfit",
+      "label": "Coat",
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ],
+      "default": null
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": false,
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     },
+     {
+      "id": "coat-2",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "clothing_men/coat"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ],
+      "id": "My Face!!"
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ],
+      "id": "my-face"
+     },
+     {
+      "role": "identity",
+      "sources": [
+       {
+        "refmod": "x"
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "my-face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "id": "my-face-2",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "id": "face-and-body",
+      "role": "identity",
+      "label": "Face and body",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "x"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "object",
+      "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "sources": [
+       {
+        "image": "a.png",
+        "crop": [
+         0,
+         0,
+         1,
+         1
+        ]
+       },
+       {
+        "pack": "packs/object/Cup",
+        "part": "cup"
+       },
+       {
+        "bexplains": "a.safetensors",
+        "group": 2
+       },
+       {
+        "bexplains": "b.safetensors"
+       },
+       {
+        "video": "c.mp4"
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "role": "object",
+      "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "default": true,
+      "sources": [
+       {
+        "image": "a.png",
+        "crop": [
+         0,
+         0,
+         1,
+         1
+        ]
+       },
+       {
+        "pack": "packs/object/Cup",
+        "part": "cup"
+       },
+       {
+        "bexplains": "a.safetensors",
+        "group": 2
+       },
+       {
+        "bexplains": "b.safetensors",
+        "group": 0
+       },
+       {
+        "video": "c.mp4"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "motion",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "motion",
+      "sources": [
+       {
+        "video": "walk.mp4"
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "motion",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "motion",
+      "role": "motion",
+      "label": "Motion",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "video": "walk.mp4"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "voice",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "voice",
+      "sources": [
+       {
+        "audio": "a.wav",
+        "start": "1.5",
+        "seconds": 4
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "voice",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "voice",
+      "role": "voice",
+      "label": "Voice",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "audio": "a.wav",
+        "start": 1.5,
+        "seconds": 4.0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": [],
+   "error": "The RefPack request must be an object."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "thing",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Pack type must be one of: character, creature, location, outfit, style, object, prop, vehicle, motion, voice."
+  },
+  {
+   "request": {
+    "name": "  ",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Enter a name for the RefPack."
+  },
+  {
+   "request": {
+    "name": "....",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Enter a name for the RefPack."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": []
+   },
+   "error": "Add at least one part to the RefPack."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": "face"
+   },
+   "error": "Add at least one part to the RefPack."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "A RefPack can hold at most 32 parts."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     "face"
+    ]
+   },
+   "error": "Part 1 is not an object."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "planet",
+      "sources": [
+       {
+        "refmod": "a"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 1: role must be one of: identity, outfit, location, style, object, motion, voice."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "sources": []
+     }
+    ]
+   },
+   "error": "Part 'Face and body' needs at least one source."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Me"
+     }
+    ]
+   },
+   "error": "Part 'Me' needs at least one source."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "voice",
+      "sources": [
+       {
+        "audio": "a.wav",
+        "start": "1.5",
+        "seconds": 4
+       }
+      ]
+     }
+    ]
+   },
+   "error": "A character pack needs at least one 'identity' part."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "sources": [
+       {
+        "audio": "a.wav"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Outfits': a outfit part cannot use audio files."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "voice",
+      "sources": [
+       {
+        "image": "a.png"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Voice': a voice part cannot use image files."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "motion",
+      "sources": [
+       {
+        "image": "a.png"
+       }
+      ]
+     }
+    ]
+   },
+   "result": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "prompt_notes": "",
+    "overwrite": false,
+    "quality": "",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "id": "motion",
+      "role": "motion",
+      "label": "Motion",
+      "description": "",
+      "default": false,
+      "sources": [
+       {
+        "image": "a.png"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "sources": [
+       "a"
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Outfits': every source must be an object."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "sources": [
+       {
+        "pack": "p"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Outfits': name the part to copy from pack 'p'."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "sources": [
+       {
+        "bexplains": "a",
+        "group": -1
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Outfits': the BExplains group must be a whole number."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "sources": [
+       {
+        "bexplains": "a",
+        "group": 1.5
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Outfits': the BExplains group must be a whole number."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "sources": [
+       {
+        "bexplains": "a",
+        "group": true
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Outfits': the BExplains group must be a whole number."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "voice",
+      "sources": [
+       {
+        "audio": "a.wav",
+        "start": "later"
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Voice': audio start must be a number."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "voice",
+      "sources": [
+       {
+        "audio": "a.wav",
+        "seconds": 0
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Voice': audio seconds is out of range."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "voice",
+      "sources": [
+       {
+        "audio": "a.wav",
+        "start": 40000
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Voice': audio start is out of range."
+  },
+  {
+   "request": {
+    "name": "Hero",
+    "type": "character",
+    "description": "The singer.",
+    "parts": [
+     {
+      "role": "identity",
+      "label": "Face",
+      "sources": [
+       {
+        "refmod": "identity/hero"
+       }
+      ]
+     },
+     {
+      "role": "outfit",
+      "sources": [
+       {
+        "nothing": 1
+       }
+      ]
+     }
+    ]
+   },
+   "error": "Part 'Outfits': a source needs a refmod, pack, bexplains file, image, video or audio."
+  }
+ ],
+ "names": [
+  {
+   "name": "Hero",
+   "result": "Hero"
+  },
+  {
+   "name": "a/b\\c",
+   "result": "a_b_c"
+  },
+  {
+   "name": " .. x .. ",
+   "result": "x"
+  },
+  {
+   "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "result": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "name": "  ",
+   "error": "Enter a name for the RefPack."
+  },
+  {
+   "name": "...",
+   "error": "Enter a name for the RefPack."
+  },
+  {
+   "name": "a\u0000b",
+   "result": "a_b"
+  },
+  {
+   "name": "été",
+   "result": "été"
+  }
+ ],
+ "ids": [
+  {
+   "label": "Face",
+   "taken": [],
+   "id": "face"
+  },
+  {
+   "label": "Face",
+   "taken": [
+    "face"
+   ],
+   "id": "face-2"
+  },
+  {
+   "label": "Face",
+   "taken": [
+    "face",
+    "face-2"
+   ],
+   "id": "face-3"
+  },
+  {
+   "label": "  Warm Coat! ",
+   "taken": [],
+   "id": "warm-coat"
+  },
+  {
+   "label": "été",
+   "taken": [],
+   "id": "t"
+  },
+  {
+   "label": "!!!",
+   "taken": [],
+   "id": "part"
+  },
+  {
+   "label": "!!!",
+   "taken": [
+    "part"
+   ],
+   "id": "part-2"
+  },
+  {
+   "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "taken": [],
+   "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "label": "A--B__C",
+   "taken": [],
+   "id": "a-b-c"
+  }
+ ],
+ "choices": [
+  {
+   "wanted": null,
+   "result": [
+    "face",
+    "coat"
+   ]
+  },
+  {
+   "wanted": [],
+   "result": []
+  },
+  {
+   "wanted": [
+    "voice",
+    "face"
+   ],
+   "result": [
+    "face",
+    "voice"
+   ]
+  },
+  {
+   "wanted": [
+    "face",
+    "coat",
+    "suit",
+    "walk",
+    "voice"
+   ],
+   "result": [
+    "face",
+    "coat",
+    "suit",
+    "walk",
+    "voice"
+   ]
+  },
+  {
+   "wanted": [
+    "hat"
+   ],
+   "error": "RefPack 'packs/character/Gabriel' has no part named hat."
+  },
+  {
+   "wanted": [
+    "face",
+    "hat",
+    "cap"
+   ],
+   "error": "RefPack 'packs/character/Gabriel' has no part named hat, cap."
+  }
+ ],
+ "guides": [
+  {
+   "header": "labelled",
+   "name": "packs/character/Gabriel",
+   "labels": null,
+   "guide": "Gabriel is a character RefPack.\nThe singer.\n- Face (part id \"face\", identity): 1 picture. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\" Details: A tall man with a beard.\n- Warm coat (part id \"coat\", outfit): 3 pictures. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\" Details: Black wool coat.\n- Suit (part id \"suit\", outfit): 1 picture, off by default. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\"\n- Walk (part id \"walk\", motion): 1 video, off by default. Movement only. Say once who performs it. Describe that person from their own pictures, never from the video. Example: \"<Picture 1> (Mara) performs the movement shown in <Video 1>.\"\n- Voice (part id \"voice\", voice): 1 audio clip, off by default. How the character sounds. Say once whose voice it is. It is not the soundtrack: never ask for its words or music to be played. Example: \"<Picture 1> (Mara) has the voice heard in <Audio 2>.\"\nAuthor's notes: Keep the beanie on."
+  },
+  {
+   "header": "labelled",
+   "name": "packs/character/Gabriel",
+   "labels": {},
+   "guide": "Gabriel is a character RefPack.\nThe singer.\nAuthor's notes: Keep the beanie on."
+  },
+  {
+   "header": "labelled",
+   "name": "packs/character/Gabriel",
+   "labels": {
+    "face": [
+     "<Picture 1>"
+    ],
+    "coat": [
+     "<Picture 2>",
+     "<Picture 3>",
+     "<Picture 4>"
+    ],
+    "voice": [
+     "<Audio 2>"
+    ]
+   },
+   "guide": "Gabriel is a character RefPack.\nThe singer.\n- Face (part id \"face\", identity): <Picture 1>. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\" This character's label is <Picture 1>. Details: A tall man with a beard.\n- Warm coat (part id \"coat\", outfit): <Picture 2>, <Picture 3> and <Picture 4>. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\" Details: Black wool coat.\n- Voice (part id \"voice\", voice): <Audio 2>. How the character sounds. Say once whose voice it is. It is not the soundtrack: never ask for its words or music to be played. Example: \"<Picture 1> (Mara) has the voice heard in <Audio 2>.\"\nAuthor's notes: Keep the beanie on."
+  },
+  {
+   "header": "labelled",
+   "name": "packs/character/Gabriel",
+   "labels": {
+    "face": [
+     "<Picture 1>"
+    ],
+    "coat": []
+   },
+   "guide": "Gabriel is a character RefPack.\nThe singer.\n- Face (part id \"face\", identity): <Picture 1>. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\" This character's label is <Picture 1>. Details: A tall man with a beard.\nAuthor's notes: Keep the beanie on."
+  },
+  {
+   "header": "labelled",
+   "name": "packs/character/Gabriel",
+   "labels": {
+    "walk": [
+     "<Video 1>"
+    ]
+   },
+   "guide": "Gabriel is a character RefPack.\nThe singer.\n- Walk (part id \"walk\", motion): <Video 1>. Movement only. Say once who performs it. Describe that person from their own pictures, never from the video. Example: \"<Picture 1> (Mara) performs the movement shown in <Video 1>.\"\nAuthor's notes: Keep the beanie on."
+  },
+  {
+   "header": "plain_bundle",
+   "name": "mine/plain",
+   "labels": null,
+   "guide": "bundle-name is a character RefPack.\n- face (part id \"face\", identity): 1 picture. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\"\n- jacket (part id \"jacket\", outfit): 1 picture. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\"\n- Outfits (part id \"outfits\", outfit): 1 picture, off by default. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\"\n- speech (part id \"speech\", voice): 1 audio clip. How the character sounds. Say once whose voice it is. It is not the soundtrack: never ask for its words or music to be played. Example: \"<Picture 1> (Mara) has the voice heard in <Audio 2>.\"\n- dance (part id \"dance\", motion): 1 video. Movement only. Say once who performs it. Describe that person from their own pictures, never from the video. Example: \"<Picture 1> (Mara) performs the movement shown in <Video 1>.\"\n- odd (part id \"odd\", object): 1 picture. A thing in the scene. Say who holds, uses or stands beside it. It never acts on its own. Example: \"<Picture 1> (Mara) lifts <Picture 2> (Mara's Lantern) to see ahead.\"\n- street (part id \"street\", location): 1 picture. The setting. Place the action inside it. The scene decides the camera and framing, and it is never a person. Example: \"<Picture 1> (Mara) waits under the lamps of <Picture 2> (Old station).\"\n- grain (part id \"grain\", style): 1 video. A look only: colours, light, medium and texture for the whole scene. It adds no people, objects or places. Example: \"The whole shot is rendered in the style of <Picture 2> (Neon noir).\"\n- face (part id \"face-2\", identity): 1 picture. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\""
+  }
+ ]
+}

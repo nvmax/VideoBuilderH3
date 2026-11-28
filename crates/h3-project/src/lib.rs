@@ -32,7 +32,7 @@ pub mod timeline_notes;
 pub mod looks_project;
 pub mod transition_project;
 
-pub use atomic::{atomic_write_json, atomic_write_text};
+pub use atomic::{atomic_write_bytes, atomic_write_json, atomic_write_text};
 pub use config::AppConfig;
 pub use layout::Stamp;
 pub use session::{load_builder_session, load_session, persist_session, save_session, save_session_with, LoadedSession, SaveHooks, SaveInput, SaveOutcome};

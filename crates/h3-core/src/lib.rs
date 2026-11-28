@@ -10,6 +10,7 @@ pub mod prompt;
 pub mod pyjson;
 pub mod pyval;
 pub mod refmod;
+pub mod refpack;
 pub mod resolution;
 pub mod scene;
 pub mod scene_card;

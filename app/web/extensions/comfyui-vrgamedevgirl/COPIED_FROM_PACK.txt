@@ -1,5 +1,5 @@
 ﻿Copied unchanged from the pack's web folder by tools\sync_builder_ui.ps1.
-Pack commit: 9c6fa98
+Pack commit: 327a16a
 Do not edit these files. Change app\web\host\* (the ComfyUI stand-in), tools\builder_ui_patches.json or rerun the script.
 Changes made to the copies by tools\builder_ui_patches.json:
   music_video_builder/builder.mjs: A new project is a MiniMax H3 project. The app makes H3 videos only. A saved project that says it is LTX still opens as LTX.
@@ -31,7 +31,7 @@ Changes made to the copies by tools\builder_ui_patches.json:
   music_video_builder/timeline_events.mjs: Smooth player: the audio element's timeupdate comes about four times a second, which saw a scene cut up to 250 ms late and moved the playhead in steps. The update now runs every display frame, and timeupdate stays as the slow tick that restarts the loop.
   music_video_builder/timeline_events.mjs: Smooth player: playing the project audio starts the per-frame loop.
   music_video_builder/timeline_events.mjs: Smooth player: playing a scene's own audio starts the per-frame loop.
-  music_video_builder/timeline_events.mjs: Smooth player: a scene's own audio ticks keep the per-frame loop alive.
+  music_video_builder/timeline_events.mjs: Smooth player: a scene's own audio ticks keep the per-frame loop alive, and the loop reads that audio's position on every frame. Read on timeupdate alone, it was up to 250 ms old and the player sent the picture back to it again and again.
   music_video_builder/selection_preview.mjs: Smooth player: the clip's key is set before its address, so the player can tell it is the clip it loaded ahead. The address cannot say: a scene without a cache bust gets a new time stamp in it each time.
   music_video_builder/timeline_view.mjs: The scene cards in the left pane (and the insert cards) are sized with width:100% plus padding and a border, so they stick out of the pane and make it scroll sideways. Border-box sizing keeps them inside, as they are in ComfyUI.
   music_video_builder/left_panel.mjs: Beat Calibration offers an internal beat calibration: the beats of the project's own audio, found by the app's beat tracker, without CapCut.

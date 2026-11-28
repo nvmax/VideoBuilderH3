@@ -353,12 +353,21 @@ pub fn build_single(env: &dyn GraphEnv, payload: &Obj) -> Result<Obj> {
     })))
 }
 
-/// Rewire the built graph to the RefMod pipeline when the render asks for it. `null` otherwise.
+/// Rewire the built graph to the RefMod pipeline when the render asks for it. `null` otherwise. A scene that uses a RefPack needs the
+/// pack's scene loader node, so a ComfyUI with an older node pack is told to update it before anything is queued.
 fn apply_refmod_if_requested(env: &dyn GraphEnv, prompt: &mut Obj, payload: &Obj) -> Result<Value> {
-    if crate::refmod::refmod_requested(payload) {
-        return crate::refmod::apply_refmod_pipeline(prompt, payload, &|name| env.refmod_entry(name));
+    if !crate::refmod::refmod_requested(payload) {
+        return Ok(Value::Null);
     }
-    Ok(Value::Null)
+    let summary = crate::refmod::apply_refmod_pipeline(prompt, payload, &|name| env.refmod_entry(name), &|name| env.refpack_entry(name))?;
+    let uses_pack_loader = prompt.values().any(|node| node.get("class_type").and_then(Value::as_str) == Some(crate::refmod::PACK_LOADER_CLASS));
+    if uses_pack_loader && env.node_info(crate::refmod::PACK_LOADER_CLASS).is_none() {
+        return Err(GraphError::new(format!(
+            "This scene uses a RefPack, which needs the VRGDG node {}. Update the node pack (comfyui-vrgamedevgirl) in ComfyUI and restart ComfyUI.",
+            crate::refmod::PACK_LOADER_CLASS
+        )));
+    }
+    Ok(summary)
 }
 
 // -- native audio -------------------------------------------------------------------------------------------------------------

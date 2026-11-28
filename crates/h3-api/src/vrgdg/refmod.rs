@@ -10,14 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::body::{Body, Bytes};
+use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Multipart, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post as axum_post};
 use axum::Router;
-use tower::ServiceExt;
-use tower_http::services::ServeFile;
 use h3_builder::prompt_writers::RunnerLlm;
 use h3_builder::refmod_studio::{self as studio, Request};
 use h3_comfy::queue::extract_texts;
@@ -26,9 +24,11 @@ use h3_core::pyval::{text_or_empty, Obj};
 use h3_llm::runner::runner_kind;
 use h3_pipeline::context::refmod_dirs_of;
 use h3_pipeline::refmod_library::{find_refmod, list_refmods, PREVIEW_SUFFIX};
+use h3_pipeline::refpack_library::{list_packs, preview_path as pack_preview_path, LibraryPack};
 use serde_json::{json, Value};
 
 use super::llm::base_config;
+use super::refpack::serve_preview;
 use super::{body_object, failure, into_response, Fail, Out};
 use crate::app::AppState;
 
@@ -66,8 +66,17 @@ fn nanos() -> u128 {
 async fn library(State(state): State<Arc<AppState>>, Query(query): Query<HashMap<String, String>>) -> Response {
     let dirs = refmod_dirs_of(&state.cfg).await;
     let folder = query.get("folder").cloned().unwrap_or_default();
-    let entries = tokio::task::spawn_blocking(move || list_refmods(&dirs, &folder)).await.unwrap_or_default();
-    into_response(Ok(Out::Fields(json!({"refmods": entries.iter().map(|e| e.public()).collect::<Vec<_>>()}))))
+    // RefPacks come with the unfiltered list, so the pickers need one request. A folder asks for RefMods only.
+    let (entries, packs) = tokio::task::spawn_blocking(move || {
+        let packs = if folder.is_empty() { list_packs(&dirs, "") } else { Vec::new() };
+        (list_refmods(&dirs, &folder), packs)
+    })
+    .await
+    .unwrap_or_default();
+    into_response(Ok(Out::Fields(json!({
+        "refmods": entries.iter().map(|e| e.public()).collect::<Vec<_>>(),
+        "refpacks": packs.iter().map(LibraryPack::public).collect::<Vec<_>>(),
+    }))))
 }
 
 async fn delete(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
@@ -86,23 +95,13 @@ async fn delete(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
 async fn preview(State(state): State<Arc<AppState>>, Query(query): Query<HashMap<String, String>>, headers: HeaderMap) -> Response {
     let dirs = refmod_dirs_of(&state.cfg).await;
     let name = query.get("name").cloned().unwrap_or_default();
-    let path = studio::preview_path(&dirs, &name).filter(|p| p.is_file());
-    let Some(path) = path else { return failure(StatusCode::NOT_FOUND, "No preview for this RefMod.") };
-    let mut request = axum::http::Request::builder().method("GET").uri("/").body(Body::empty()).unwrap_or_default();
-    if let Some(value) = headers.get(header::IF_MODIFIED_SINCE) {
-        request.headers_mut().insert(header::IF_MODIFIED_SINCE, value.clone());
-    }
-    match ServeFile::new(&path).oneshot(request).await {
-        Ok(response) => {
-            let mut response = response.into_response();
-            if response.status() == StatusCode::NOT_FOUND {
-                return failure(StatusCode::NOT_FOUND, "No preview for this RefMod.");
-            }
-            response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-            response
-        }
-        Err(e) => failure(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
-    }
+    // A RefPack's preview is served here too, so a card or progress window needs only its name.
+    let path = tokio::task::spawn_blocking(move || studio::preview_path(&dirs, &name).or_else(|| pack_preview_path(&dirs, &name))).await.ok().flatten();
+    let reply = match path {
+        Some(path) => serve_preview(&path, &headers).await,
+        None => None,
+    };
+    reply.unwrap_or_else(|| failure(StatusCode::NOT_FOUND, "No preview for this RefMod."))
 }
 
 async fn pick_images() -> Response {

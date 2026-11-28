@@ -129,8 +129,9 @@ async fn without_the_pack_the_folder_is_read_here_and_the_note_says_why_nothing_
     assert!(note.contains("could not find the Python that runs ComfyUI"), "{note}");
     // The folder scan still tells what is installed.
     assert_eq!((node(&status, "kjnodes")["installed"].clone(), node(&status, "gguf")["installed"].clone()), (json!(true), json!(false)));
-    // Nine nodes and the RTX Video Super Resolution library, which is installed with pip.
-    assert_eq!(status["nodes"].as_array().unwrap().len(), 10);
+    // Thirteen nodes, the VRGDG pack itself and the RTX Video Super Resolution library, which is installed with pip.
+    assert_eq!(status["nodes"].as_array().unwrap().len(), 15);
+    assert_eq!(node(&status, "vrgdg")["installed"], false);
     let vfx = node(&status, "nvidia_vfx");
     assert_eq!((vfx["source"].clone(), vfx["installed"].clone()), (json!("pip"), json!(false)));
 }

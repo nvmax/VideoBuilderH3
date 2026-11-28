@@ -8,6 +8,7 @@ use super::cues::{cue_shot_contract, CueRow};
 use super::frame::{character_budget, RefLabel};
 use super::lyrics::lyric_chunks;
 use super::plan::{cut_plan_instruction, performance_craft_instruction, shot_plan};
+use super::reference_prompting::subject_labels_line;
 use super::rx::{rx, sub};
 use super::text::{literal_scene_instruction, motion_energy_text, scene_timing_instruction};
 use crate::pyval::{fmt_g, round_to, take_chars, text_or_empty, Obj};
@@ -56,6 +57,9 @@ pub struct ShotTaskArgs {
     pub performance_mode: String,
     /// The scene's speaker assignments, each with `speaker_name`, `text` and an optional `type`.
     pub dialogue: Vec<Obj>,
+    /// Set for a RefMod scene: how its clothing, things, RefPack parts and styles are used (`reference_prompting::writer_blocks`).
+    /// The task then lists only the subject labels, without renderer picture assignments.
+    pub reference_blocks: Option<Vec<String>>,
 }
 
 impl Default for ShotTaskArgs {
@@ -93,6 +97,7 @@ impl Default for ShotTaskArgs {
             cues: None,
             performance_mode: "singing".to_string(),
             dialogue: Vec::new(),
+            reference_blocks: None,
         }
     }
 }
@@ -238,6 +243,7 @@ pub fn build_shot_task(a: &ShotTaskArgs) -> String {
         ));
         parts.push(lines.join("\n"));
     }
+    parts.extend(a.reference_blocks.iter().flatten().filter(|block| !block.is_empty()).cloned());
     parts.push(format!(
         "Camera speed: {}/10{}.",
         fmt_g(a.camera_speed),
@@ -331,7 +337,10 @@ pub fn build_shot_task(a: &ShotTaskArgs) -> String {
     if !a.storyboard_context.trim().is_empty() {
         parts.push(format!("Storyboard Builder context:\n{}", a.storyboard_context.trim()));
     }
-    if !a.labels.is_empty() {
+    if a.reference_blocks.is_some() && !a.labels.is_empty() {
+        // A RefMod's real label depends on what it holds, so the writer only gets the subject labels.
+        parts.push(subject_labels_line(&a.labels.iter().map(|l| l.label.clone()).collect::<Vec<_>>()));
+    } else if !a.labels.is_empty() {
         let pictures = a.labels.iter().map(|l| l.picture.clone()).collect::<Vec<_>>().join(", ");
         parts.push(format!("Available renderer reference labels: {pictures}. Do not define labels in the shot text."));
         let lines = a

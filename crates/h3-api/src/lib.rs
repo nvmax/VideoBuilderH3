@@ -23,6 +23,7 @@ pub mod open_project;
 pub mod pipeline_jobs;
 pub mod post_routes;
 pub mod refmod_routes;
+pub mod refpack_routes;
 pub mod render_files;
 pub mod reference_cards;
 pub mod reference_routes;

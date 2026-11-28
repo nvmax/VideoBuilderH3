@@ -169,6 +169,10 @@
  },
  {
   "method": "GET",
+  "path": "/projects/{pid}/thumbnail"
+ },
+ {
+  "method": "GET",
   "path": "/projects/{pid}/timeline/notes"
  },
  {
@@ -209,6 +213,10 @@
  },
  {
   "method": "GET",
+  "path": "/refpacks"
+ },
+ {
+  "method": "GET",
   "path": "/settings/minimax-h3/schema"
  },
  {
@@ -226,6 +234,10 @@
  {
   "method": "PATCH",
   "path": "/projects/{pid}/speaking-audio/defaults"
+ },
+ {
+  "method": "PATCH",
+  "path": "/projects/{pid}/thumbnail"
  },
  {
   "method": "PATCH",
@@ -329,6 +341,10 @@
  },
  {
   "method": "POST",
+  "path": "/projects/{pid}/references/{kind}/{rid}/image/generate"
+ },
+ {
+  "method": "POST",
   "path": "/projects/{pid}/scenes"
  },
  {
@@ -394,6 +410,22 @@
  {
   "method": "POST",
   "path": "/projects/{pid}/story/{step}"
+ },
+ {
+  "method": "POST",
+  "path": "/projects/{pid}/thumbnail/frame"
+ },
+ {
+  "method": "POST",
+  "path": "/projects/{pid}/thumbnail/generate"
+ },
+ {
+  "method": "POST",
+  "path": "/projects/{pid}/thumbnail/picture"
+ },
+ {
+  "method": "POST",
+  "path": "/projects/{pid}/thumbnail/prompt"
  },
  {
   "method": "POST",
@@ -562,6 +594,10 @@
  {
   "method": "POST",
   "path": "/refmods"
+ },
+ {
+  "method": "POST",
+  "path": "/refpacks"
  },
  {
   "method": "PUT",

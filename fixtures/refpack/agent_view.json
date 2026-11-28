@@ -1,0 +1,1675 @@
+{
+ "files": {
+  "packs/character/Gabriel": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"face\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"generic\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"coat 1\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"generic\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"coat 2\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"generic\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}, {\\\"name\\\": \\\"voice\\\", \\\"kind\\\": \\\"audio\\\", \\\"concept_type\\\": \\\"generic\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"name\\\": \\\"Gabriel\\\", \\\"type\\\": \\\"character\\\", \\\"description\\\": \\\"The singer.\\\", \\\"prompt_notes\\\": \\\"Keep the beanie on.\\\", \\\"parts\\\": [{\\\"id\\\": \\\"face\\\", \\\"role\\\": \\\"identity\\\", \\\"label\\\": \\\"Face\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [0]}, {\\\"id\\\": \\\"coat\\\", \\\"role\\\": \\\"outfit\\\", \\\"label\\\": \\\"Coat\\\", \\\"description\\\": \\\"Black coat.\\\", \\\"default\\\": true, \\\"members\\\": [1, 2]}, {\\\"id\\\": \\\"voice\\\", \\\"role\\\": \\\"voice\\\", \\\"label\\\": \\\"Voice\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": false, \\\"members\\\": [3]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_1\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_2\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}, \"ref_3\": {\"dtype\": \"F16\", \"shape\": [1, 32, 2, 10], \"data_offsets\": [0, 2]}}",
+  "packs/location/Stage": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"_format_version\\\": 5, \\\"kind\\\": \\\"bundle\\\", \\\"name\\\": \\\"bundle-name\\\", \\\"members\\\": [{\\\"name\\\": \\\"wide\\\", \\\"kind\\\": \\\"image\\\", \\\"concept_type\\\": \\\"generic\\\", \\\"description\\\": \\\"\\\", \\\"_format_version\\\": 4}]}\", \"vrgdg_refpack\": \"{\\\"format\\\": \\\"vrgdg.refpack\\\", \\\"version\\\": 1, \\\"name\\\": \\\"Stage\\\", \\\"type\\\": \\\"location\\\", \\\"parts\\\": [{\\\"id\\\": \\\"wide\\\", \\\"role\\\": \\\"location\\\", \\\"label\\\": \\\"Wide\\\", \\\"description\\\": \\\"\\\", \\\"default\\\": true, \\\"members\\\": [0]}]}\"}, \"ref_0\": {\"dtype\": \"F16\", \"shape\": [1, 24, 1, 4, 6], \"data_offsets\": [0, 2]}}",
+  "background/Street": "{\"__metadata__\": {\"refmod_meta\": \"{\\\"kind\\\": \\\"video\\\", \\\"latent_t\\\": 3, \\\"latent_h\\\": 8, \\\"latent_w\\\": 8, \\\"concept_type\\\": \\\"background\\\"}\"}}"
+ },
+ "listing": {
+  "refpacks": [
+   {
+    "name": "packs/character/Gabriel",
+    "stem": "Gabriel",
+    "pack_type": "character",
+    "labelled": true,
+    "title": "Gabriel",
+    "description": "The singer.",
+    "prompt_notes": "Keep the beanie on.",
+    "parts": [
+     {
+      "id": "face",
+      "role": "identity",
+      "label": "Face",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     },
+     {
+      "id": "coat",
+      "role": "outfit",
+      "label": "Coat",
+      "description": "Black coat.",
+      "default": true,
+      "kind": "image",
+      "count": 2,
+      "tokens": 12,
+      "members": [
+       1,
+       2
+      ]
+     },
+     {
+      "id": "voice",
+      "role": "voice",
+      "label": "Voice",
+      "description": "",
+      "default": false,
+      "kind": "audio",
+      "count": 1,
+      "tokens": 20,
+      "members": [
+       3
+      ]
+     }
+    ],
+    "features": [
+     "face and body",
+     "outfits",
+     "voice"
+    ],
+    "members": 4,
+    "tokens": 18,
+    "all_tokens": 38,
+    "size": 1525,
+    "has_preview": false,
+    "prompt_guide": "Gabriel is a character RefPack.\nThe singer.\n- Face (part id \"face\", identity): 1 picture. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\"\n- Coat (part id \"coat\", outfit): 2 pictures. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\" Details: Black coat.\n- Voice (part id \"voice\", voice): 1 audio clip, off by default. How the character sounds. Say once whose voice it is. It is not the soundtrack: never ask for its words or music to be played. Example: \"<Picture 1> (Mara) has the voice heard in <Audio 2>.\"\nAuthor's notes: Keep the beanie on."
+   },
+   {
+    "name": "packs/location/Stage",
+    "stem": "Stage",
+    "pack_type": "location",
+    "labelled": true,
+    "title": "Stage",
+    "description": "",
+    "prompt_notes": "",
+    "parts": [
+     {
+      "id": "wide",
+      "role": "location",
+      "label": "Wide",
+      "description": "",
+      "default": true,
+      "kind": "image",
+      "count": 1,
+      "tokens": 6,
+      "members": [
+       0
+      ]
+     }
+    ],
+    "features": [
+     "location"
+    ],
+    "members": 1,
+    "tokens": 6,
+    "all_tokens": 6,
+    "size": 583,
+    "has_preview": false,
+    "prompt_guide": "Stage is a location RefPack.\n- Wide (part id \"wide\", location): 1 picture. The setting. Place the action inside it. The scene decides the camera and framing, and it is never a person. Example: \"<Picture 1> (Mara) waits under the lamps of <Picture 2> (Old station).\""
+   }
+  ],
+  "types": [
+   "character",
+   "creature",
+   "location",
+   "outfit",
+   "style",
+   "object",
+   "prop",
+   "vehicle",
+   "motion",
+   "voice"
+  ],
+  "roles": {
+   "identity": [
+    "image",
+    "video"
+   ],
+   "outfit": [
+    "image",
+    "video"
+   ],
+   "location": [
+    "image",
+    "video"
+   ],
+   "style": [
+    "image",
+    "video"
+   ],
+   "object": [
+    "image",
+    "video"
+   ],
+   "motion": [
+    "video"
+   ],
+   "voice": [
+    "audio"
+   ]
+  }
+ },
+ "bindings": [
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "strength": 0.8
+    }
+   },
+   "existing": {},
+   "binding": {
+    "source": "refmod",
+    "reference_type": "character",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "folder": "packs",
+     "type": "character",
+     "kind": "pack",
+     "tokens": 18,
+     "frames": 4,
+     "strength": 0.8,
+     "pack": {
+      "type": "character",
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "description": "",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "description": "Black coat.",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "description": "",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "notes": "Keep the beanie on."
+     }
+    }
+   }
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "parts": [
+      "voice",
+      "face"
+     ]
+    }
+   },
+   "existing": {},
+   "binding": {
+    "source": "refmod",
+    "reference_type": "character",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "folder": "packs",
+     "type": "character",
+     "kind": "pack",
+     "tokens": 26,
+     "frames": 4,
+     "strength": 1.0,
+     "pack": {
+      "type": "character",
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "description": "",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "description": "Black coat.",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "description": "",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "notes": "Keep the beanie on.",
+      "on": [
+       "face",
+       "voice"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Gabriel"
+    }
+   },
+   "existing": {
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "strength": 0.4,
+     "pack": {
+      "on": [
+       "voice",
+       "gone",
+       "face"
+      ]
+     }
+    }
+   },
+   "binding": {
+    "source": "refmod",
+    "reference_type": "character",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "folder": "packs",
+     "type": "character",
+     "kind": "pack",
+     "tokens": 26,
+     "frames": 4,
+     "strength": 0.4,
+     "pack": {
+      "type": "character",
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "description": "",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "description": "Black coat.",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "description": "",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "notes": "Keep the beanie on.",
+      "on": [
+       "face",
+       "voice"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Gabriel"
+    }
+   },
+   "existing": {
+    "refmod": {
+     "name": "packs/character/Other",
+     "strength": 0.4,
+     "pack": {
+      "on": [
+       "voice"
+      ]
+     }
+    }
+   },
+   "binding": {
+    "source": "refmod",
+    "reference_type": "character",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "folder": "packs",
+     "type": "character",
+     "kind": "pack",
+     "tokens": 18,
+     "frames": 4,
+     "strength": 1.0,
+     "pack": {
+      "type": "character",
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "description": "",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "description": "Black coat.",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "description": "",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "notes": "Keep the beanie on."
+     }
+    }
+   }
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": "packs/location/Stage"
+   },
+   "existing": {},
+   "binding": {
+    "source": "refmod",
+    "reference_type": "environment",
+    "refmod": {
+     "name": "packs/location/Stage",
+     "folder": "packs",
+     "type": "location",
+     "kind": "pack",
+     "tokens": 6,
+     "frames": 1,
+     "strength": 1.0,
+     "pack": {
+      "type": "location",
+      "parts": [
+       {
+        "id": "wide",
+        "role": "location",
+        "label": "Wide",
+        "description": "",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "parts": []
+    }
+   },
+   "existing": {},
+   "binding": {
+    "source": "refmod",
+    "reference_type": "character",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "folder": "packs",
+     "type": "character",
+     "kind": "pack",
+     "tokens": 0,
+     "frames": 4,
+     "strength": 1.0,
+     "pack": {
+      "type": "character",
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "description": "",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "description": "Black coat.",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "description": "",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "notes": "Keep the beanie on.",
+      "on": []
+     }
+    }
+   }
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "parts": [
+      "hat",
+      "cap"
+     ]
+    }
+   },
+   "existing": {},
+   "error": "RefPack 'packs/character/Gabriel' has no part hat, cap. Its parts: face, coat, voice."
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Gabriel",
+     "parts": "face"
+    }
+   },
+   "existing": {},
+   "error": "refmod.parts must be a list of part ids."
+  },
+  {
+   "payload": {
+    "source": "refmod",
+    "refmod": {
+     "name": "packs/character/Nobody"
+    }
+   },
+   "existing": {},
+   "error": "RefMod 'packs/character/Nobody' is not in models/refmods. Pick one from GET /refmods or GET /refpacks: background/Street, packs/character/Gabriel, packs/location/Stage."
+  }
+ ],
+ "session": {
+  "video_engine": "minimax_h3",
+  "minimax_h3_settings": {
+   "pipeline": "refmod",
+   "video_mode": "reference_to_video",
+   "audio_mode": "input_audio"
+  },
+  "flux_reference_builder": {
+   "use_subject_reference": true,
+   "use_location_references": true,
+   "subject_count": 2,
+   "subjects": [
+    {
+     "id": "gabriel",
+     "name": "Gabriel",
+     "reference_type": "character",
+     "source": "refmod",
+     "refmod": {
+      "name": "packs/character/Gabriel",
+      "folder": "packs",
+      "type": "character",
+      "kind": "pack",
+      "tokens": 18,
+      "frames": 4,
+      "strength": 1.0,
+      "pack": {
+       "type": "character",
+       "parts": [
+        {
+         "id": "face",
+         "role": "identity",
+         "label": "Face",
+         "description": "",
+         "default": true,
+         "kind": "image",
+         "count": 1,
+         "tokens": 6
+        },
+        {
+         "id": "coat",
+         "role": "outfit",
+         "label": "Coat",
+         "description": "Black coat.",
+         "default": true,
+         "kind": "image",
+         "count": 2,
+         "tokens": 12
+        },
+        {
+         "id": "voice",
+         "role": "voice",
+         "label": "Voice",
+         "description": "",
+         "default": false,
+         "kind": "audio",
+         "count": 1,
+         "tokens": 20
+        }
+       ],
+       "notes": "Keep the beanie on."
+      }
+     }
+    },
+    {
+     "id": "ghost",
+     "name": "Ghost",
+     "reference_type": "character",
+     "source": "refmod",
+     "refmod": {
+      "name": "packs/character/Gone",
+      "folder": "packs",
+      "type": "character",
+      "kind": "pack",
+      "tokens": 18,
+      "frames": 4,
+      "strength": 1.0,
+      "pack": {
+       "type": "character",
+       "parts": [
+        {
+         "id": "face",
+         "role": "identity",
+         "label": "Face",
+         "description": "",
+         "default": true,
+         "kind": "image",
+         "count": 1,
+         "tokens": 6
+        },
+        {
+         "id": "coat",
+         "role": "outfit",
+         "label": "Coat",
+         "description": "Black coat.",
+         "default": true,
+         "kind": "image",
+         "count": 2,
+         "tokens": 12
+        },
+        {
+         "id": "voice",
+         "role": "voice",
+         "label": "Voice",
+         "description": "",
+         "default": false,
+         "kind": "audio",
+         "count": 1,
+         "tokens": 20
+        }
+       ],
+       "notes": "Keep the beanie on."
+      }
+     }
+    }
+   ],
+   "locations": [
+    {
+     "id": "stage",
+     "name": "Stage",
+     "source": "refmod",
+     "refmod": {
+      "name": "packs/location/Stage",
+      "folder": "packs",
+      "type": "location",
+      "kind": "pack",
+      "tokens": 6,
+      "frames": 1,
+      "strength": 1.0,
+      "pack": {
+       "type": "location",
+       "parts": [
+        {
+         "id": "wide",
+         "role": "location",
+         "label": "Wide",
+         "description": "",
+         "default": true,
+         "kind": "image",
+         "count": 1,
+         "tokens": 6
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": "street",
+     "name": "Street",
+     "source": "refmod",
+     "refmod": {
+      "name": "background/Street",
+      "kind": "image",
+      "tokens": 1,
+      "strength": 1.0
+     }
+    }
+   ],
+   "subject_scene_map": {
+    "seg_0": [
+     "gabriel"
+    ],
+    "seg_1": [
+     "gabriel",
+     "ghost"
+    ],
+    "seg_2": []
+   },
+   "scene_map": {
+    "seg_0": "stage",
+    "seg_1": "street"
+   }
+  },
+  "segments": [
+   {
+    "id": "seg_0",
+    "start": 0.0,
+    "end": 4.0
+   },
+   {
+    "id": "seg_1",
+    "start": 4.0,
+    "end": 8.0,
+    "scene_pack_parts": {
+     "gabriel": [
+      "voice",
+      "coat"
+     ]
+    }
+   },
+   {
+    "id": "seg_2",
+    "start": 8.0,
+    "end": 12.0,
+    "no_character_present": true
+   }
+  ]
+ },
+ "views": [
+  {
+   "scene": 0,
+   "audio_mode": "input_audio",
+   "view": {
+    "pipeline": "refmod",
+    "scene_id": "seg_0",
+    "scene_number": 1,
+    "video_mode": "reference_to_video",
+    "audio_mode": "input_audio",
+    "items": [
+     {
+      "label": "<Picture 1>",
+      "key": "subject:gabriel",
+      "card_id": "gabriel",
+      "name": "Gabriel",
+      "category": "character",
+      "reference_type": "character",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 6,
+      "wears": "",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "image",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "face"
+       ]
+      },
+      "labels": [
+       "<Picture 1>"
+      ],
+      "parts": [
+       "face"
+      ]
+     },
+     {
+      "label": "<Picture 2>",
+      "key": "subject:gabriel#coat",
+      "card_id": "gabriel#coat",
+      "name": "Gabriel's Coat",
+      "category": "clothing",
+      "reference_type": "outfit",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 12,
+      "wears": "gabriel",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "image",
+       "frames": 2,
+       "canvas": null,
+       "parts": [
+        "coat"
+       ]
+      },
+      "labels": [
+       "<Picture 2>",
+       "<Picture 3>"
+      ],
+      "parts": [
+       "coat"
+      ]
+     },
+     {
+      "label": "<Picture 4>",
+      "key": "location:stage",
+      "card_id": "stage",
+      "name": "Stage",
+      "category": "background",
+      "reference_type": "environment",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 6,
+      "wears": "",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/location/Stage",
+       "found": true,
+       "kind": "image",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "wide"
+       ]
+      },
+      "labels": [
+       "<Picture 4>"
+      ],
+      "parts": [
+       "wide"
+      ]
+     },
+     {
+      "label": "<Audio 1>",
+      "key": "audio:scene",
+      "card_id": "",
+      "name": "Scene audio",
+      "category": "audio",
+      "reference_type": "audio",
+      "kind": "audio",
+      "strength": 1.0,
+      "tokens": 0,
+      "wears": "",
+      "source": {
+       "type": "scene_audio",
+       "refmod": "",
+       "found": true,
+       "kind": "audio",
+       "frames": null,
+       "canvas": null
+      }
+     }
+    ],
+    "labels": [
+     "<Picture 1>",
+     "<Picture 2>",
+     "<Picture 4>",
+     "<Audio 1>"
+    ],
+    "tokens": {
+     "total": 24,
+     "limit": 8192,
+     "over_limit": false,
+     "imbalance": null
+    },
+    "warnings": [],
+    "editable": false,
+    "refpacks": [
+     {
+      "card_id": "gabriel",
+      "card_name": "Gabriel",
+      "refpack": "packs/character/Gabriel",
+      "found": true,
+      "parts_on": [
+       "face",
+       "coat"
+      ],
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "prompt_guide": "Gabriel is a character RefPack.\nThe singer.\n- Face (part id \"face\", identity): <Picture 1>. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\" This character's label is <Picture 1>.\n- Coat (part id \"coat\", outfit): <Picture 2> and <Picture 3>. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\" Details: Black coat.\nAuthor's notes: Keep the beanie on."
+     },
+     {
+      "card_id": "stage",
+      "card_name": "Stage",
+      "refpack": "packs/location/Stage",
+      "found": true,
+      "parts_on": [
+       "wide"
+      ],
+      "parts": [
+       {
+        "id": "wide",
+        "role": "location",
+        "label": "Wide",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       }
+      ],
+      "prompt_guide": "Stage is a location RefPack.\n- Wide (part id \"wide\", location): <Picture 4>. The setting. Place the action inside it. The scene decides the camera and framing, and it is never a person. Example: \"<Picture 1> (Mara) waits under the lamps of <Picture 2> (Old station).\""
+     }
+    ],
+    "scene_pack_parts": {},
+    "how_to_choose_parts": "PUT this path with {\"pack_parts\": {card_id: [part ids]}}; null removes a scene choice."
+   }
+  },
+  {
+   "scene": 0,
+   "audio_mode": "built_in_audio",
+   "view": {
+    "pipeline": "refmod",
+    "scene_id": "seg_0",
+    "scene_number": 1,
+    "video_mode": "reference_to_video",
+    "audio_mode": "built_in_audio",
+    "items": [
+     {
+      "label": "<Picture 1>",
+      "key": "subject:gabriel",
+      "card_id": "gabriel",
+      "name": "Gabriel",
+      "category": "character",
+      "reference_type": "character",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 6,
+      "wears": "",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "image",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "face"
+       ]
+      },
+      "labels": [
+       "<Picture 1>"
+      ],
+      "parts": [
+       "face"
+      ]
+     },
+     {
+      "label": "<Picture 2>",
+      "key": "subject:gabriel#coat",
+      "card_id": "gabriel#coat",
+      "name": "Gabriel's Coat",
+      "category": "clothing",
+      "reference_type": "outfit",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 12,
+      "wears": "gabriel",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "image",
+       "frames": 2,
+       "canvas": null,
+       "parts": [
+        "coat"
+       ]
+      },
+      "labels": [
+       "<Picture 2>",
+       "<Picture 3>"
+      ],
+      "parts": [
+       "coat"
+      ]
+     },
+     {
+      "label": "<Picture 4>",
+      "key": "location:stage",
+      "card_id": "stage",
+      "name": "Stage",
+      "category": "background",
+      "reference_type": "environment",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 6,
+      "wears": "",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/location/Stage",
+       "found": true,
+       "kind": "image",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "wide"
+       ]
+      },
+      "labels": [
+       "<Picture 4>"
+      ],
+      "parts": [
+       "wide"
+      ]
+     }
+    ],
+    "labels": [
+     "<Picture 1>",
+     "<Picture 2>",
+     "<Picture 4>"
+    ],
+    "tokens": {
+     "total": 24,
+     "limit": 8192,
+     "over_limit": false,
+     "imbalance": null
+    },
+    "warnings": [],
+    "editable": false,
+    "refpacks": [
+     {
+      "card_id": "gabriel",
+      "card_name": "Gabriel",
+      "refpack": "packs/character/Gabriel",
+      "found": true,
+      "parts_on": [
+       "face",
+       "coat"
+      ],
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "prompt_guide": "Gabriel is a character RefPack.\nThe singer.\n- Face (part id \"face\", identity): <Picture 1>. Who the character is. Name them with their label and give them their own actions. The pictures supply face, hair and body only: the scene decides pose, framing and background. Example: \"<Picture 1> (Mara) walks toward the camera and looks up.\" This character's label is <Picture 1>.\n- Coat (part id \"coat\", outfit): <Picture 2> and <Picture 3>. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\" Details: Black coat.\nAuthor's notes: Keep the beanie on."
+     },
+     {
+      "card_id": "stage",
+      "card_name": "Stage",
+      "refpack": "packs/location/Stage",
+      "found": true,
+      "parts_on": [
+       "wide"
+      ],
+      "parts": [
+       {
+        "id": "wide",
+        "role": "location",
+        "label": "Wide",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       }
+      ],
+      "prompt_guide": "Stage is a location RefPack.\n- Wide (part id \"wide\", location): <Picture 4>. The setting. Place the action inside it. The scene decides the camera and framing, and it is never a person. Example: \"<Picture 1> (Mara) waits under the lamps of <Picture 2> (Old station).\""
+     }
+    ],
+    "scene_pack_parts": {},
+    "how_to_choose_parts": "PUT this path with {\"pack_parts\": {card_id: [part ids]}}; null removes a scene choice."
+   }
+  },
+  {
+   "scene": 1,
+   "audio_mode": "input_audio",
+   "view": {
+    "pipeline": "refmod",
+    "scene_id": "seg_1",
+    "scene_number": 2,
+    "video_mode": "reference_to_video",
+    "audio_mode": "input_audio",
+    "items": [
+     {
+      "label": "<Picture 1>",
+      "key": "subject:ghost",
+      "card_id": "ghost",
+      "name": "Ghost",
+      "category": "character",
+      "reference_type": "character",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 6,
+      "wears": "",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gone",
+       "found": false,
+       "kind": "image",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "face"
+       ]
+      },
+      "labels": [
+       "<Picture 1>"
+      ],
+      "parts": [
+       "face"
+      ]
+     },
+     {
+      "label": "<Picture 2>",
+      "key": "subject:ghost#coat",
+      "card_id": "ghost#coat",
+      "name": "Ghost's Coat",
+      "category": "clothing",
+      "reference_type": "outfit",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 12,
+      "wears": "ghost",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gone",
+       "found": false,
+       "kind": "image",
+       "frames": 2,
+       "canvas": null,
+       "parts": [
+        "coat"
+       ]
+      },
+      "labels": [
+       "<Picture 2>",
+       "<Picture 3>"
+      ],
+      "parts": [
+       "coat"
+      ]
+     },
+     {
+      "label": "<Picture 4>",
+      "key": "subject:gabriel#coat",
+      "card_id": "gabriel#coat",
+      "name": "Gabriel's Coat",
+      "category": "clothing",
+      "reference_type": "outfit",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 12,
+      "wears": "gabriel",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "image",
+       "frames": 2,
+       "canvas": null,
+       "parts": [
+        "coat"
+       ]
+      },
+      "labels": [
+       "<Picture 4>",
+       "<Picture 5>"
+      ],
+      "parts": [
+       "coat"
+      ]
+     },
+     {
+      "label": "<Video 1>",
+      "key": "location:street",
+      "card_id": "street",
+      "name": "Street",
+      "category": "background",
+      "reference_type": "environment",
+      "kind": "video",
+      "strength": 1.0,
+      "tokens": 48,
+      "wears": "",
+      "source": {
+       "type": "refmod",
+       "refmod": "background/Street",
+       "found": true,
+       "kind": "video",
+       "frames": 3,
+       "canvas": [
+        128,
+        128
+       ]
+      }
+     },
+     {
+      "label": "<Audio 2>",
+      "key": "subject:gabriel#voice",
+      "card_id": "gabriel#voice",
+      "name": "Gabriel's Voice",
+      "category": "voice",
+      "reference_type": "other",
+      "kind": "audio",
+      "strength": 1.0,
+      "tokens": 20,
+      "wears": "gabriel",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "audio",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "voice"
+       ]
+      },
+      "labels": [
+       "<Audio 2>"
+      ],
+      "parts": [
+       "voice"
+      ]
+     },
+     {
+      "label": "<Audio 1>",
+      "key": "audio:scene",
+      "card_id": "",
+      "name": "Scene audio",
+      "category": "audio",
+      "reference_type": "audio",
+      "kind": "audio",
+      "strength": 1.0,
+      "tokens": 0,
+      "wears": "",
+      "source": {
+       "type": "scene_audio",
+       "refmod": "",
+       "found": true,
+       "kind": "audio",
+       "frames": null,
+       "canvas": null
+      }
+     }
+    ],
+    "labels": [
+     "<Picture 1>",
+     "<Picture 2>",
+     "<Picture 4>",
+     "<Video 1>",
+     "<Audio 2>",
+     "<Audio 1>"
+    ],
+    "tokens": {
+     "total": 98,
+     "limit": 8192,
+     "over_limit": false,
+     "imbalance": null
+    },
+    "warnings": [
+     "RefPack 'packs/character/Gone' (Ghost) is not saved; the render will stop on it.",
+     "RefPack 'packs/character/Gone' (Ghost's Coat) is not saved; the render will stop on it."
+    ],
+    "editable": false,
+    "refpacks": [
+     {
+      "card_id": "gabriel",
+      "card_name": "Gabriel",
+      "refpack": "packs/character/Gabriel",
+      "found": true,
+      "parts_on": [
+       "coat",
+       "voice"
+      ],
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "prompt_guide": "Gabriel is a character RefPack.\nThe singer.\n- Coat (part id \"coat\", outfit): <Picture 4> and <Picture 5>. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\" Details: Black coat.\n- Voice (part id \"voice\", voice): <Audio 2>. How the character sounds. Say once whose voice it is. It is not the soundtrack: never ask for its words or music to be played. Example: \"<Picture 1> (Mara) has the voice heard in <Audio 2>.\"\nAuthor's notes: Keep the beanie on."
+     },
+     {
+      "card_id": "ghost",
+      "card_name": "Ghost",
+      "refpack": "packs/character/Gone",
+      "found": false,
+      "parts_on": [
+       "face",
+       "coat"
+      ]
+     }
+    ],
+    "scene_pack_parts": {
+     "gabriel": [
+      "voice",
+      "coat"
+     ]
+    },
+    "how_to_choose_parts": "PUT this path with {\"pack_parts\": {card_id: [part ids]}}; null removes a scene choice."
+   }
+  },
+  {
+   "scene": 1,
+   "audio_mode": "built_in_audio",
+   "view": {
+    "pipeline": "refmod",
+    "scene_id": "seg_1",
+    "scene_number": 2,
+    "video_mode": "reference_to_video",
+    "audio_mode": "built_in_audio",
+    "items": [
+     {
+      "label": "<Picture 1>",
+      "key": "subject:ghost",
+      "card_id": "ghost",
+      "name": "Ghost",
+      "category": "character",
+      "reference_type": "character",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 6,
+      "wears": "",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gone",
+       "found": false,
+       "kind": "image",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "face"
+       ]
+      },
+      "labels": [
+       "<Picture 1>"
+      ],
+      "parts": [
+       "face"
+      ]
+     },
+     {
+      "label": "<Picture 2>",
+      "key": "subject:ghost#coat",
+      "card_id": "ghost#coat",
+      "name": "Ghost's Coat",
+      "category": "clothing",
+      "reference_type": "outfit",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 12,
+      "wears": "ghost",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gone",
+       "found": false,
+       "kind": "image",
+       "frames": 2,
+       "canvas": null,
+       "parts": [
+        "coat"
+       ]
+      },
+      "labels": [
+       "<Picture 2>",
+       "<Picture 3>"
+      ],
+      "parts": [
+       "coat"
+      ]
+     },
+     {
+      "label": "<Picture 4>",
+      "key": "subject:gabriel#coat",
+      "card_id": "gabriel#coat",
+      "name": "Gabriel's Coat",
+      "category": "clothing",
+      "reference_type": "outfit",
+      "kind": "image",
+      "strength": 1.0,
+      "tokens": 12,
+      "wears": "gabriel",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "image",
+       "frames": 2,
+       "canvas": null,
+       "parts": [
+        "coat"
+       ]
+      },
+      "labels": [
+       "<Picture 4>",
+       "<Picture 5>"
+      ],
+      "parts": [
+       "coat"
+      ]
+     },
+     {
+      "label": "<Video 1>",
+      "key": "location:street",
+      "card_id": "street",
+      "name": "Street",
+      "category": "background",
+      "reference_type": "environment",
+      "kind": "video",
+      "strength": 1.0,
+      "tokens": 48,
+      "wears": "",
+      "source": {
+       "type": "refmod",
+       "refmod": "background/Street",
+       "found": true,
+       "kind": "video",
+       "frames": 3,
+       "canvas": [
+        128,
+        128
+       ]
+      }
+     },
+     {
+      "label": "<Audio 1>",
+      "key": "subject:gabriel#voice",
+      "card_id": "gabriel#voice",
+      "name": "Gabriel's Voice",
+      "category": "voice",
+      "reference_type": "other",
+      "kind": "audio",
+      "strength": 1.0,
+      "tokens": 20,
+      "wears": "gabriel",
+      "source": {
+       "type": "refpack",
+       "refmod": "packs/character/Gabriel",
+       "found": true,
+       "kind": "audio",
+       "frames": 1,
+       "canvas": null,
+       "parts": [
+        "voice"
+       ]
+      },
+      "labels": [
+       "<Audio 1>"
+      ],
+      "parts": [
+       "voice"
+      ]
+     }
+    ],
+    "labels": [
+     "<Picture 1>",
+     "<Picture 2>",
+     "<Picture 4>",
+     "<Video 1>",
+     "<Audio 1>"
+    ],
+    "tokens": {
+     "total": 98,
+     "limit": 8192,
+     "over_limit": false,
+     "imbalance": null
+    },
+    "warnings": [
+     "RefPack 'packs/character/Gone' (Ghost) is not saved; the render will stop on it.",
+     "RefPack 'packs/character/Gone' (Ghost's Coat) is not saved; the render will stop on it."
+    ],
+    "editable": false,
+    "refpacks": [
+     {
+      "card_id": "gabriel",
+      "card_name": "Gabriel",
+      "refpack": "packs/character/Gabriel",
+      "found": true,
+      "parts_on": [
+       "coat",
+       "voice"
+      ],
+      "parts": [
+       {
+        "id": "face",
+        "role": "identity",
+        "label": "Face",
+        "default": true,
+        "kind": "image",
+        "count": 1,
+        "tokens": 6
+       },
+       {
+        "id": "coat",
+        "role": "outfit",
+        "label": "Coat",
+        "default": true,
+        "kind": "image",
+        "count": 2,
+        "tokens": 12
+       },
+       {
+        "id": "voice",
+        "role": "voice",
+        "label": "Voice",
+        "default": false,
+        "kind": "audio",
+        "count": 1,
+        "tokens": 20
+       }
+      ],
+      "prompt_guide": "Gabriel is a character RefPack.\nThe singer.\n- Coat (part id \"coat\", outfit): <Picture 4> and <Picture 5>. Clothes, never a person. Write the character wearing it in every shot they appear in, or with several outfits on, one at a time, changing where the scene says. It has no face, action or place of its own. Example: \"<Picture 1> (Mara), wearing <Picture 2> (Mara's Red coat), crosses the street.\" Details: Black coat.\n- Voice (part id \"voice\", voice): <Audio 1>. How the character sounds. Say once whose voice it is. It is not the soundtrack: never ask for its words or music to be played. Example: \"<Picture 1> (Mara) has the voice heard in <Audio 2>.\"\nAuthor's notes: Keep the beanie on."
+     },
+     {
+      "card_id": "ghost",
+      "card_name": "Ghost",
+      "refpack": "packs/character/Gone",
+      "found": false,
+      "parts_on": [
+       "face",
+       "coat"
+      ]
+     }
+    ],
+    "scene_pack_parts": {
+     "gabriel": [
+      "voice",
+      "coat"
+     ]
+    },
+    "how_to_choose_parts": "PUT this path with {\"pack_parts\": {card_id: [part ids]}}; null removes a scene choice."
+   }
+  },
+  {
+   "scene": 2,
+   "audio_mode": "input_audio",
+   "view": {
+    "pipeline": "refmod",
+    "scene_id": "seg_2",
+    "scene_number": 3,
+    "video_mode": "reference_to_video",
+    "audio_mode": "input_audio",
+    "items": [
+     {
+      "label": "<Audio 1>",
+      "key": "audio:scene",
+      "card_id": "",
+      "name": "Scene audio",
+      "category": "audio",
+      "reference_type": "audio",
+      "kind": "audio",
+      "strength": 1.0,
+      "tokens": 0,
+      "wears": "",
+      "source": {
+       "type": "scene_audio",
+       "refmod": "",
+       "found": true,
+       "kind": "audio",
+       "frames": null,
+       "canvas": null
+      }
+     }
+    ],
+    "labels": [
+     "<Audio 1>"
+    ],
+    "tokens": {
+     "total": 0,
+     "limit": 8192,
+     "over_limit": false,
+     "imbalance": null
+    },
+    "warnings": [
+     "No RefMod is mapped to this scene; the render needs at least one."
+    ],
+    "editable": false
+   }
+  },
+  {
+   "scene": 2,
+   "audio_mode": "built_in_audio",
+   "view": {
+    "pipeline": "refmod",
+    "scene_id": "seg_2",
+    "scene_number": 3,
+    "video_mode": "reference_to_video",
+    "audio_mode": "built_in_audio",
+    "items": [],
+    "labels": [],
+    "tokens": {
+     "total": 0,
+     "limit": 8192,
+     "over_limit": false,
+     "imbalance": null
+    },
+    "warnings": [
+     "No RefMod is mapped to this scene; the render needs at least one."
+    ],
+    "editable": false
+   }
+  }
+ ]
+}

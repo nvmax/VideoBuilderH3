@@ -22,6 +22,13 @@ PARAM = re.compile(r"\{[^}]+\}")
 
 # Named tools the app does not offer, or offers with other words. The key is the tool name.
 DROP = {"api_request"}
+# The pack's thumbnail and video intro agent routes are not built in this app yet (LEFT_OUT in route_coverage.rs).
+DROP |= {"thumbnail_get", "thumbnail_update", "thumbnail_set_picture", "thumbnail_frame", "thumbnail_prompt", "thumbnail_generate"}
+# So this app's stitch adds no intro video or thumbnail, and says nothing about them.
+INTRO_SENTENCES = (
+    r" A full stitch \(no `scene_ids`\) then puts.*?`intro: false` leaves both out\.",
+    r" A full stitch puts the project's intro video.*?\(false leaves the intro video and thumbnail out\)\.",
+)
 SETTINGS_GROUPS = (
     "`settings` is grouped: {\"minimax_h3\": {...}, \"project\": {...}}. `project` holds video_engine, video_type (singing, speaking, no_lip_sync or story), "
     "timing_frozen, auto_save_enabled, omit_lyrics_from_video_prompts, automatic_memory_cleanup and scene_render_wait_hours. Only the keys you send change."
@@ -79,6 +86,8 @@ def served_endpoints(pack: Path):
 
 def adjust(path: str, text: str) -> str:
     """The pack's wording for this app: no Storyboard cards, and the ElevenLabs key may come from App Settings."""
+    for sentence in INTRO_SENTENCES:
+        text = re.sub(sentence, "", text, flags=re.S)
     text = text.replace(
         "The change is saved on the timeline scene and on its Storyboard card, the way the Builder saves an edit, and appears in the open Video Builder and Storyboard.",
         "The change is saved on the timeline scene and appears in the open Video Builder.")
@@ -115,7 +124,7 @@ def reword(name: str, tool: dict) -> dict:
     elif name == "lyrics_transcribe":
         text = "Time the project's lyrics against its song (same as lyrics_align). Runs as a job: use job_wait."
     elif name == "stitch_final":
-        text += OVERLAY_NOTE + TRANSITION_NOTE
+        text += " `params` may hold scene_ids, audio, audio_path, overlays and output_prefix." + OVERLAY_NOTE + TRANSITION_NOTE
     elif name == "latents_status_rebuild":
         text = "Check the latent status of the scenes, list the dirty ones, rebuild the dirty chain, or delete a scene's latent."
     elif name == "audio_analyze":
@@ -222,6 +231,7 @@ def main() -> int:
     handwritten = {name: tool for name, tool in named.items() if not name.startswith("api_")}
     covered = endpoints_module.covered_by_handwritten_tools()
     all_endpoints = endpoints_module.load_endpoints() + app_extras()
+    all_endpoints = [dict(e, body_keys=[k for k in e["body_keys"] if k != "intro"]) if e["path"].endswith("/stitch") else e for e in all_endpoints]
     uncovered = [e for e in all_endpoints if not endpoints_module._is_covered(e, covered)]
     names = endpoints_module._unique_names(uncovered, set(handwritten))
 
@@ -279,6 +289,12 @@ def main() -> int:
             paths[short] = kept
     for extra in app_extras():
         paths.setdefault(extra["path"], {})[extra["method"].lower()] = extra_operation(extra)
+    for path, operations in paths.items():
+        for operation in operations.values() if path.endswith("/stitch") else ():
+            operation.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema", {}).get("properties", {}).pop("intro", None)
+            for key in ("description", "summary"):
+                if key in operation:
+                    operation[key] = adjust("", operation[key])
     spec["paths"] = paths
     spec["servers"] = [{"url": "http://127.0.0.1:8190/api/v1"}]
     spec["info"] = dict(spec.get("info", {}), title="VRGDG H3 Studio API")

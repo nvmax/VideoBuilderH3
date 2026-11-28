@@ -4,15 +4,23 @@
 //! inputs of the Reference to Video node are removed, and the guiders read their conditioning from *Text Encode with
 //! RefMods*, which shows every saved RefMod to the text encoder with a numbered label (`<Video 1>`, `<Picture 1>`,
 //! `<Audio 1>`). The scene audio becomes an audio RefMod so `<Audio 1>` still exists.
+//!
+//! A scene that uses a RefPack loads all its references through *VRGDG RefPack Scene Loader* instead, which can take chosen
+//! members of a pack. Its voice references come out separately and are joined after the scene audio, so the scene audio stays
+//! `<Audio 1>`. A scene with plain RefMods only builds the graph it always has.
 
+use h3_core::pyjson::dumps_inline;
 use h3_core::pyval::{py_str, text_or_empty, to_float, truthy, Obj};
 use h3_core::refmod::{assign_labels, token_report};
+use h3_core::refpack::{selected_parts, PackEntry};
 use serde_json::{json, Value};
 
 use crate::env::{GraphError, Result};
 
 pub const LOADER_SLOTS: usize = 8;
 pub const MAX_REFERENCES: usize = h3_core::scene::MAX_SCENE_REFERENCES;
+/// The pack's node that loads whole RefMods and chosen pack members, picture and video references and voices on separate outputs.
+pub const PACK_LOADER_CLASS: &str = "VRGDG_RefPackSceneLoader";
 const REFERENCE_INPUT_PREFIXES: [&str; 4] = ["ref_images.", "ref_videos.", "ref_video_audios.", "ref_audios."];
 
 /// What the RefMod library knows about one saved RefMod.
@@ -43,9 +51,25 @@ struct Checked {
     display_name: String,
     category: String,
     prompt_label: String,
+    /// What a reference made from a pack holds. `None` for a whole RefMod.
+    pack: Option<PackReference>,
 }
 
-fn validate_references(payload: &Obj, find: &dyn Fn(&str) -> Option<RefmodEntry>) -> Result<Vec<Checked>> {
+#[derive(Clone)]
+struct PackReference {
+    /// The members of the pack file the reference loads.
+    members: Vec<usize>,
+    parts: Vec<String>,
+    /// The labels the prompt was written with, one per member.
+    prompt_labels: Vec<String>,
+}
+
+/// `str(reference.get(key) or "")`.
+fn reference_text(reference: &Obj, key: &str) -> String {
+    reference.get(key).filter(|v| truthy(v)).map(|v| py_str(Some(v))).unwrap_or_default()
+}
+
+fn validate_references(payload: &Obj, find: &dyn Fn(&str) -> Option<RefmodEntry>, find_pack: &dyn Fn(&str) -> Option<PackEntry>) -> Result<Vec<Checked>> {
     let Some(references) = payload.get("refmod_references").and_then(Value::as_array).filter(|a| !a.is_empty()) else {
         return Err(GraphError::new("The RefMod pipeline needs at least one RefMod reference for this scene."));
     };
@@ -56,8 +80,12 @@ fn validate_references(payload: &Obj, find: &dyn Fn(&str) -> Option<RefmodEntry>
     for (index, reference) in references.iter().enumerate() {
         let position = index + 1;
         let Some(reference) = reference.as_object() else { return Err(GraphError::new(format!("RefMod reference {position} is not an object."))) };
-        let name = Some(py_str(reference.get("name").filter(|v| truthy(v)))).filter(|n| n != "None").map(|n| n.trim().to_string()).unwrap_or_default();
-        let entry = find(&name).ok_or_else(|| GraphError::new(format!("RefMod '{name}' was not found in models/refmods. Pick it again in the Reference Builder or remove the card.")))?;
+        let name = reference_text(reference, "name").trim().to_string();
+        let entry = if reference.get("pack").is_some_and(truthy) { None } else { find(&name) };
+        let pack = if entry.is_some() { None } else { find_pack(&name) };
+        if entry.is_none() && pack.is_none() {
+            return Err(GraphError::new(format!("RefMod '{name}' was not found in models/refmods. Pick it again in the Reference Builder or remove the card.")));
+        }
         let strength = match reference.get("strength") {
             None => 1.0,
             Some(v) => to_float(v).ok_or_else(|| GraphError::new(format!("RefMod '{name}' has a strength that is not a number.")))?,
@@ -65,18 +93,65 @@ fn validate_references(payload: &Obj, find: &dyn Fn(&str) -> Option<RefmodEntry>
         if !(0.0..=1.0).contains(&strength) {
             return Err(GraphError::new(format!("RefMod '{name}' strength must be between 0 and 1.")));
         }
-        let shown = reference.get("display_name").filter(|v| truthy(v)).map(|v| py_str(Some(v)));
-        checked.push(Checked {
-            name: name.clone(),
+        let shown = Some(reference_text(reference, "display_name")).filter(|s| !s.is_empty()).unwrap_or_else(|| name.clone());
+        let mut common = Checked {
+            name,
             strength,
-            kind: entry.kind,
-            tokens: entry.tokens,
-            display_name: shown.unwrap_or(name),
-            category: reference.get("category").filter(|v| truthy(v)).map(|v| py_str(Some(v))).unwrap_or_default(),
-            prompt_label: reference.get("label").filter(|v| truthy(v)).map(|v| py_str(Some(v)).trim().to_string()).unwrap_or_default(),
-        });
+            kind: String::new(),
+            tokens: 0,
+            display_name: shown,
+            category: reference_text(reference, "category"),
+            prompt_label: reference_text(reference, "label").trim().to_string(),
+            pack: None,
+        };
+        if let Some(entry) = entry {
+            common.kind = entry.kind;
+            common.tokens = entry.tokens;
+            checked.push(common);
+        } else if let Some(pack) = pack {
+            checked.extend(pack_references(&pack, reference, &common)?);
+        }
+    }
+    if checked.len() > MAX_REFERENCES {
+        return Err(GraphError::new(format!("A scene can use at most {MAX_REFERENCES} RefMods ({} were given).", checked.len())));
     }
     Ok(checked)
+}
+
+/// The references one pack entry of a payload stands for, read from the file.
+///
+/// With `parts` the entry is one reference holding those parts. Without, the pack's default parts are one reference each, which is
+/// what a caller that only knows the pack's name gets.
+fn pack_references(pack: &PackEntry, reference: &Obj, common: &Checked) -> Result<Vec<Checked>> {
+    let named = reference.get("parts").and_then(Value::as_array);
+    let parts = selected_parts(pack, named.map(Vec::as_slice)).map_err(GraphError::new)?;
+    if parts.is_empty() {
+        return Err(GraphError::new(format!("RefPack '{}' has no part switched on for this scene.", pack.name)));
+    }
+    let groups: Vec<Vec<_>> = if named.is_some() { vec![parts] } else { parts.into_iter().map(|part| vec![part]).collect() };
+    let mut result = Vec::new();
+    for group in groups {
+        let kind = group[0].kind.clone();
+        if group.iter().any(|part| part.kind != kind) {
+            return Err(GraphError::new(format!("RefPack '{}': one reference cannot mix pictures, video and audio.", pack.name)));
+        }
+        let labels = named.and_then(|_| reference.get("labels")).and_then(Value::as_array);
+        result.push(Checked {
+            name: common.name.clone(),
+            strength: common.strength,
+            kind,
+            tokens: group.iter().map(|part| part.tokens).sum(),
+            display_name: common.display_name.clone(),
+            category: common.category.clone(),
+            prompt_label: common.prompt_label.clone(),
+            pack: Some(PackReference {
+                members: group.iter().flat_map(|part| part.members.iter().copied()).collect(),
+                parts: group.iter().map(|part| part.id.clone()).collect(),
+                prompt_labels: labels.map(|labels| labels.iter().map(|label| py_str(Some(label))).collect()).unwrap_or_default(),
+            }),
+        });
+    }
+    Ok(result)
 }
 
 fn loader_node(slots: &[&Checked], title: &str) -> Value {
@@ -91,18 +166,39 @@ fn loader_node(slots: &[&Checked], title: &str) -> Value {
     json!({"class_type": "MiniMaxH3RefModsLoader", "inputs": inputs, "_meta": {"title": title}})
 }
 
+/// The one loader of a scene that uses a pack: every reference in order, a whole RefMod with `members: null`.
+fn pack_loader_node(references: &[Checked]) -> Value {
+    let rows: Vec<Value> = references
+        .iter()
+        .map(|item| json!({"name": item.name, "members": item.pack.as_ref().map(|pack| &pack.members), "strength": item.strength}))
+        .collect();
+    json!({
+        "class_type": PACK_LOADER_CLASS,
+        "inputs": {"references": dumps_inline(&Value::Array(rows))},
+        "_meta": {"title": "RefMods and RefPack parts for this scene"}
+    })
+}
+
 fn class_of(node: &Value) -> &str {
     node.get("class_type").and_then(Value::as_str).unwrap_or("")
 }
 
 /// Swap the labels the prompt was written with for the labels the render gives, when they differ. Returns old to new.
-fn relabel_prompt(prompt: &mut Obj, prompt_node: &[Value], references: &[Checked], labels: &[String]) -> Vec<(String, String)> {
+fn relabel_prompt(prompt: &mut Obj, prompt_node: &[Value], references: &[Checked], labelled: &[Obj]) -> Vec<(String, String)> {
     let mut mapping: Vec<(String, String)> = Vec::new();
-    for (item, label) in references.iter().zip(labels) {
-        if !item.prompt_label.is_empty() && !label.is_empty() && item.prompt_label != *label {
-            match mapping.iter_mut().find(|(old, _)| *old == item.prompt_label) {
-                Some(slot) => slot.1 = label.clone(),
-                None => mapping.push((item.prompt_label.clone(), label.clone())),
+    for (item, entry) in references.iter().zip(labelled) {
+        let written = item.pack.as_ref().map(|pack| pack.prompt_labels.as_slice()).unwrap_or_default();
+        let given: Vec<&str> = entry.get("labels").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let mut pairs: Vec<(&str, &str)> = written.iter().map(String::as_str).zip(given).collect();
+        if pairs.is_empty() {
+            pairs.push((&item.prompt_label, entry.get("label").and_then(Value::as_str).unwrap_or("")));
+        }
+        for (old, new) in pairs {
+            if !old.is_empty() && !new.is_empty() && old != new {
+                match mapping.iter_mut().find(|(saved, _)| saved == old) {
+                    Some(slot) => slot.1 = new.to_string(),
+                    None => mapping.push((old.to_string(), new.to_string())),
+                }
             }
         }
     }
@@ -132,8 +228,8 @@ fn dangling_repr(items: &[(String, String)]) -> String {
 }
 
 /// Rewire a built MiniMax H3 graph to the RefMod pipeline, in place. Returns the summary the pack reports.
-pub fn apply_refmod_pipeline(prompt: &mut Obj, payload: &Obj, find: &dyn Fn(&str) -> Option<RefmodEntry>) -> Result<Value> {
-    let references = validate_references(payload, find)?;
+pub fn apply_refmod_pipeline(prompt: &mut Obj, payload: &Obj, find: &dyn Fn(&str) -> Option<RefmodEntry>, find_pack: &dyn Fn(&str) -> Option<PackEntry>) -> Result<Value> {
+    let references = validate_references(payload, find, find_pack)?;
     let reference_nodes: Vec<String> = prompt.iter().filter(|(_, n)| class_of(n) == "MiniMaxH3ReferenceToVideo").map(|(k, _)| k.clone()).collect();
     if reference_nodes.len() != 1 {
         return Err(GraphError::new("The MiniMax H3 graph changed: the RefMod pipeline needs one Reference to Video node."));
@@ -157,12 +253,19 @@ pub fn apply_refmod_pipeline(prompt: &mut Obj, payload: &Obj, find: &dyn Fn(&str
         prompt.shift_remove(key);
     }
 
+    let uses_packs = references.iter().any(|r| r.pack.is_some());
     let mut loaders: Vec<String> = Vec::new();
-    for (n, chunk) in references.chunks(LOADER_SLOTS).enumerate() {
-        let id = new_id(prompt, 9301 + loaders.len());
-        let slots: Vec<&Checked> = chunk.iter().collect();
-        prompt.insert(id.clone(), loader_node(&slots, &format!("RefMods for this scene ({})", n + 1)));
+    if uses_packs {
+        let id = new_id(prompt, 9301);
+        prompt.insert(id.clone(), pack_loader_node(&references));
         loaders.push(id);
+    } else {
+        for (n, chunk) in references.chunks(LOADER_SLOTS).enumerate() {
+            let id = new_id(prompt, 9301 + loaders.len());
+            let slots: Vec<&Checked> = chunk.iter().collect();
+            prompt.insert(id.clone(), loader_node(&slots, &format!("RefMods for this scene ({})", n + 1)));
+            loaders.push(id);
+        }
     }
 
     let mut combine_inputs = Obj::new();
@@ -188,6 +291,10 @@ pub fn apply_refmod_pipeline(prompt: &mut Obj, payload: &Obj, find: &dyn Fn(&str
             }),
         );
         combine_inputs.insert(format!("mods_{}", loaders.len() + 1), json!([extract_id, 0]));
+    }
+    if uses_packs && references.iter().any(|r| r.kind == "audio" && r.strength > 0.0) {
+        let slot = format!("mods_{}", combine_inputs.len() + 1);
+        combine_inputs.insert(slot, json!([loaders[0], 1]));
     }
     let combine_id = new_id(prompt, 9320);
     prompt.insert(combine_id.clone(), json!({"class_type": "VRGDG_RefModCombine", "inputs": combine_inputs, "_meta": {"title": "RefMods and scene audio"}}));
@@ -245,11 +352,23 @@ pub fn apply_refmod_pipeline(prompt: &mut Obj, payload: &Obj, find: &dyn Fn(&str
             for (k, v) in [("strength", json!(r.strength)), ("kind", json!(r.kind)), ("name", json!(r.display_name)), ("mod_name", json!(r.name)), ("tokens", json!(r.tokens)), ("key", json!("")), ("card_id", json!("")), ("category", json!(r.category)), ("reference_type", json!("")), ("description", json!("")), ("wears", json!(""))] {
                 o.insert(k.into(), v);
             }
+            if let Some(pack) = &r.pack {
+                o.insert("pack".into(), json!(true));
+                o.insert("count".into(), json!(pack.members.len()));
+            }
             o
         })
         .collect();
     let labelled = assign_labels(&items, with_audio);
-    let labels: Vec<String> = labelled.iter().map(|e| e.get("label").and_then(Value::as_str).unwrap_or("").to_string()).collect();
+    let label_of = |e: &Obj| e.get("label").and_then(Value::as_str).unwrap_or("").to_string();
+    // A pack reference with several pictures has a label for each of them.
+    let labels: Vec<String> = labelled
+        .iter()
+        .flat_map(|e| match e.get("labels").and_then(Value::as_array) {
+            Some(all) => all.iter().filter_map(|l| l.as_str().map(str::to_string)).collect(),
+            None => vec![label_of(e)],
+        })
+        .collect();
     let report = token_report(&labelled);
     if let Some(imbalance) = report.get("imbalance").filter(|v| !v.is_null()) {
         eprintln!("[VRGDG-RS RefMod] {} is {}x lighter than {} and may be duplicated.", imbalance["weak"].as_str().unwrap_or(""), imbalance["ratio"], imbalance["strong"].as_str().unwrap_or(""));
@@ -258,7 +377,7 @@ pub fn apply_refmod_pipeline(prompt: &mut Obj, payload: &Obj, find: &dyn Fn(&str
         eprintln!("[VRGDG-RS RefMod] Scene uses {} RefMod tokens (above {}), so it may not render or may crash.", report["total"], report["limit"]);
     }
     let mut text = text_or_empty(payload.get("prompt").filter(|v| truthy(v)));
-    let relabelled = relabel_prompt(prompt, &prompt_node, &references, &labels);
+    let relabelled = relabel_prompt(prompt, &prompt_node, &references, &labelled);
     if !relabelled.is_empty() {
         text = prompt[&py_str(prompt_node.first())]["inputs"]["value"].as_str().unwrap_or("").to_string();
         eprintln!("[VRGDG-RS RefMod] Prompt labels updated to match the saved RefMods: {relabelled:?}");
@@ -267,11 +386,22 @@ pub fn apply_refmod_pipeline(prompt: &mut Obj, payload: &Obj, find: &dyn Fn(&str
     for (old, new) in &relabelled {
         relabelled_map.insert(old.clone(), json!(new));
     }
+    // <Audio 1> (the scene audio) is only named in multi-performer prompts, so it is not reported. A pack's voice is.
+    let expected: Vec<String> = labelled.iter().take(references.len()).map(label_of).collect();
+    let summary: Vec<Value> = references
+        .iter()
+        .map(|r| {
+            let mut entry = json!({"name": r.name, "strength": r.strength, "kind": r.kind, "tokens": r.tokens});
+            if let Some(pack) = &r.pack {
+                entry["parts"] = json!(pack.parts);
+            }
+            entry
+        })
+        .collect();
     Ok(json!({
-        "references": references.iter().map(|r| json!({"name": r.name, "strength": r.strength, "kind": r.kind, "tokens": r.tokens})).collect::<Vec<_>>(),
+        "references": summary,
         "labels": labels,
-        // <Audio 1> is only named in multi-performer prompts, so it is not reported.
-        "labels_missing_from_prompt": labels.iter().filter(|l| !l.is_empty() && !l.starts_with("<Audio") && !text.contains(l.as_str())).collect::<Vec<_>>(),
+        "labels_missing_from_prompt": expected.iter().filter(|l| !l.is_empty() && !text.contains(l.as_str())).collect::<Vec<_>>(),
         "tokens": references.iter().filter(|r| r.strength > 0.0).map(|r| r.tokens).sum::<i64>(),
         "token_report": report,
         "scene_audio_mod": with_audio,

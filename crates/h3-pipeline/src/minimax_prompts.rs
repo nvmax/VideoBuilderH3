@@ -4,6 +4,10 @@
 //! The LLM writes the creative shot descriptions from a task the app builds. The format around them (shot labels, cut
 //! times, reference definitions, the 7,000 character limit) is built by the ported `h3_core::prompt` code.
 //!
+//! In a project that renders with RefMods and RefPacks the writer is given the scene's references instead of reference images,
+//! told what each kind is for (clothing, things, pack parts, styles and the pack author's notes), and each reference's own label is
+//! put into the finished prompt.
+//!
 //! Timed cue maps cut the scene at each cue. A scene continued with masked latent continuation is written as the next
 //! moment of the previous take, from the previous scene's final frame when one is given (the LLM looks at it) and from
 //! that scene's last shot as text when not.
@@ -20,11 +24,12 @@ use h3_core::prompt::lyrics::{ensure_quoted_lyrics, last_shot_text, speaking_wor
 use h3_core::prompt::masked::masked_continuation_context;
 use h3_core::prompt::performance::strip_singing_articulation;
 use h3_core::prompt::plan::{apply_cut_style, shot_plan, HARD_LIMIT};
+use h3_core::prompt::reference_prompting::writer_blocks;
 use h3_core::prompt::singer_timing::{plan_singer_timing, TimingPlan};
 use h3_core::prompt::task::{build_shot_task, ShotTaskArgs};
 use h3_core::prompt::text::{assemble_prompt, parse_shot_descriptions};
 use h3_core::pyval::{py_str, text_or_empty, to_float, truthy, Obj};
-use h3_core::scene::ordered_reference_items;
+use h3_core::refmod::{attach_refmod_labels, enforce_cast_labels, prompt_reference_items, refmod_label_reserve};
 use h3_core::scene_defaults::normalize_scene_defaults;
 use h3_core::style::{append_temporal_world_effect, apply_fx, fx_reserve, storyboard_cut_plan_for_duration, temporal_world_effect_verbiage, video_style_guidance, video_style_label};
 use h3_core::theatrical;
@@ -273,11 +278,14 @@ pub async fn generate_scene_prompt_timed(llm: &LlmConfig, session: &Obj, index: 
     let settings = scene_settings.clone();
     let mut warnings: Vec<String> = Vec::new();
 
-    let items = ordered_reference_items(&session_value, &segment, MODE, index);
-    if items.is_empty() {
-        return Err(PromptError::Invalid(format!("{label} has no mapped Reference Builder image. Map a character to the scene first.")));
-    }
     let audio_mode = Some(field(&settings, "audio_mode")).filter(|s| !s.is_empty()).unwrap_or_else(|| "input_audio".into());
+    let references = prompt_reference_items(&session_value, &segment, MODE, index, &audio_mode);
+    let (items, refmod_items) = (references.items, references.refmod_items);
+    if items.is_empty() {
+        let pipeline = field(&obj_of(session.get("minimax_h3_settings")), "pipeline");
+        let wanted = if pipeline == "refmod" { "RefMod or RefPack" } else { "Reference Builder image" };
+        return Err(PromptError::Invalid(format!("{label} has no mapped {wanted}. Map a character to the scene first.")));
+    }
     let performance = Some(field(&segment, "performance_mode")).filter(|s| !s.is_empty()).or_else(|| Some(field(session, "video_type")).filter(|s| !s.is_empty())).unwrap_or_else(|| "singing".into());
     let singing = performance == "singing" && audio_mode != "built_in_audio";
     let continued = index > 0 && scene_settings.get("continuity_mode").and_then(Value::as_str) == Some("latent_continuation_masked");
@@ -379,6 +387,10 @@ pub async fn generate_scene_prompt_timed(llm: &LlmConfig, session: &Obj, index: 
     let blank_core = assemble_prompt(&vec![String::new(); shots], &plan, &style, "").map_err(PromptError::Shot)?;
     let compact_overhead = compact_reference_prompt(&blank_core, &items).chars().count() as i64 - blank_core.chars().count() as i64;
     let mut target_limit = HARD_LIMIT as i64 - if structured { (frame.head.chars().count() + frame.tail.chars().count()) as i64 } else { compact_overhead };
+    if !refmod_items.is_empty() {
+        // A RefMod prompt is the shots, with each reference's own label added after the writer is done.
+        target_limit = HARD_LIMIT as i64 - refmod_label_reserve(&refmod_items, shots);
+    }
     if !temporal.is_empty() {
         target_limit -= temporal.chars().count() as i64 + 2;
     }
@@ -461,6 +473,7 @@ pub async fn generate_scene_prompt_timed(llm: &LlmConfig, session: &Obj, index: 
             storyboard_context: context.clone(),
             performance_mode: if speaking { "speaking" } else { "singing" }.into(),
             dialogue: dialogue.clone(),
+            reference_blocks: (!refmod_items.is_empty()).then(|| writer_blocks(&refmod_items, audio_mode != "built_in_audio")),
         };
         let max_new = params.max_new_tokens.min(((budget.shot_chars as f64 / 2.5) as u32 + 250).max(600));
         let ask = |with_picture: bool| {
@@ -502,9 +515,28 @@ pub async fn generate_scene_prompt_timed(llm: &LlmConfig, session: &Obj, index: 
         if singing {
             descriptions = descriptions.iter().map(|d| strip_singing_articulation(d)).collect();
         }
+        if !refmod_items.is_empty() {
+            // The subjects of the shot task, split by what their RefMod is in the scene.
+            let cast = |wanted: &[&str]| -> Vec<(String, String)> {
+                labels
+                    .iter()
+                    .zip(&items)
+                    .filter(|(_, item)| item.get("refmod").and_then(|r| r.get("category")).and_then(Value::as_str).is_some_and(|c| wanted.contains(&c)))
+                    .map(|(label, _)| (label.label.clone(), label.name.clone()))
+                    .collect()
+            };
+            let (garments, people) = (cast(&["clothing"]), cast(&["character", "extra"]));
+            descriptions = descriptions.iter().map(|d| enforce_cast_labels(d, &people, &garments)).collect();
+        }
         let core = assemble_prompt(&descriptions, &plan, &style, &style_text).map_err(PromptError::Shot)?;
         let styled = apply_fx(&core, &defaults);
-        let prompt = if structured { wrap_reference_prompt(&styled, &frame) } else { compact_reference_prompt(&styled, &items) };
+        let prompt = if !refmod_items.is_empty() {
+            attach_refmod_labels(&styled, &refmod_items)
+        } else if structured {
+            wrap_reference_prompt(&styled, &frame)
+        } else {
+            compact_reference_prompt(&styled, &items)
+        };
         let prompt = append_temporal_world_effect(&prompt, &temporal);
         let checked = validate_prompt(&core, &plan).map(|_| ()).and_then(|_| {
             let length = prompt.chars().count();

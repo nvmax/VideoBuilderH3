@@ -53,6 +53,12 @@ struct Stub {
     /// What the poll answers instead of a token, like a sign-in the server refused.
     poll_failure: Option<(u16, &'static str)>,
     upload_status: String,
+    /// The shared RefPacks.
+    packs: Vec<(String, Value, Vec<u8>)>,
+    /// A server from before RefPacks: no `/api/v1/refpacks` routes answer.
+    no_packs: bool,
+    /// What listing the packs answers instead of the list.
+    pack_list_failure: Option<u16>,
 }
 
 type Shared = Arc<Mutex<Stub>>;
@@ -156,22 +162,7 @@ async fn stub_server(stub: Shared) -> String {
         if let Some(refusal) = record(&mut stub, "POST", "/api/v1/refmods", &headers, body.len(), true) {
             return refusal;
         }
-        let boundary = headers.get("content-type").and_then(|v| v.to_str().ok()).and_then(|v| v.split("boundary=").nth(1)).unwrap_or("").to_string();
-        let text = body.to_vec();
-        let marker = format!("--{boundary}");
-        let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
-        let mut rest = &text[..];
-        let find = |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).position(|w| w == needle);
-        while let Some(start) = find(rest, marker.as_bytes()) {
-            rest = &rest[start + marker.len()..];
-            let Some(head_end) = find(rest, b"\r\n\r\n") else { break };
-            let head = String::from_utf8_lossy(&rest[..head_end]).to_string();
-            let body_start = head_end + 4;
-            let Some(end) = find(&rest[body_start..], format!("\r\n{marker}").as_bytes()) else { break };
-            let name = head.split("name=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("").to_string();
-            parts.push((name, rest[body_start..body_start + end].to_vec()));
-        }
-        stub.uploads.push(parts);
+        stub.uploads.push(form_parts(&headers, &body));
         let status = if stub.upload_status.is_empty() { "approved".to_string() } else { stub.upload_status.clone() };
         (StatusCode::CREATED, axum::Json(json!({"ok": true, "duplicate": false, "replaced": false, "status": status, "refmod": {"id": "d".repeat(24), "mine": true}}))).into_response()
     }
@@ -193,7 +184,83 @@ async fn stub_server(stub: Shared) -> String {
         stub.reports.push(serde_json::from_slice(&body).unwrap_or(Value::Null));
         axum::Json(json!({"ok": true})).into_response()
     }
+    /// Every pack route: noted like the RefMod ones, and a 404 on a server from before packs.
+    fn pack_request(stub: &mut Stub, method: &str, path: &str, headers: &HeaderMap, length: usize) -> Option<Response> {
+        let refusal = record(stub, method, path, headers, length, true);
+        if stub.no_packs {
+            return Some((StatusCode::NOT_FOUND, "Not Found").into_response());
+        }
+        refusal
+    }
+    fn stored(stub: &Stub, id: &str) -> Option<(Value, Vec<u8>)> {
+        stub.packs.iter().find(|(pack_id, _, _)| pack_id == id).map(|(_, meta, bytes)| (meta.clone(), bytes.clone()))
+    }
+    async fn packs_list(State(stub): State<Shared>, headers: HeaderMap) -> Response {
+        let mut stub = stub.lock().unwrap();
+        if let Some(refusal) = pack_request(&mut stub, "GET", "/api/v1/refpacks", &headers, 0) {
+            return refusal;
+        }
+        if let Some(status) = stub.pack_list_failure {
+            return failure(status, "Disk trouble.", "");
+        }
+        let packs: Vec<Value> = stub.packs.iter().map(|(_, meta, _)| meta.clone()).collect();
+        axum::Json(json!({"ok": true, "total": packs.len(), "types": [], "refpacks": packs})).into_response()
+    }
+    async fn packs_show(State(stub): State<Shared>, headers: HeaderMap, UrlPath(id): UrlPath<String>) -> Response {
+        let mut stub = stub.lock().unwrap();
+        if let Some(refusal) = pack_request(&mut stub, "GET", &format!("/api/v1/refpacks/{id}"), &headers, 0) {
+            return refusal;
+        }
+        match stored(&stub, &id) {
+            Some((meta, _)) => axum::Json(json!({"ok": true, "refpack": meta})).into_response(),
+            None => failure(404, "No RefPack with this id.", ""),
+        }
+    }
+    async fn packs_file(State(stub): State<Shared>, headers: HeaderMap, UrlPath(id): UrlPath<String>) -> Response {
+        let mut stub = stub.lock().unwrap();
+        if let Some(refusal) = pack_request(&mut stub, "GET", &format!("/api/v1/refpacks/{id}/file"), &headers, 0) {
+            return refusal;
+        }
+        match stored(&stub, &id) {
+            Some((_, bytes)) => bytes.into_response(),
+            None => failure(404, "No RefPack with this id.", ""),
+        }
+    }
+    async fn packs_preview(State(stub): State<Shared>, headers: HeaderMap, UrlPath(id): UrlPath<String>) -> Response {
+        let mut stub = stub.lock().unwrap();
+        if let Some(refusal) = pack_request(&mut stub, "GET", &format!("/api/v1/refpacks/{id}/preview"), &headers, 0) {
+            return refusal;
+        }
+        PNG.to_vec().into_response()
+    }
+    async fn packs_upload(State(stub): State<Shared>, headers: HeaderMap, body: Bytes) -> Response {
+        let mut stub = stub.lock().unwrap();
+        if let Some(refusal) = pack_request(&mut stub, "POST", "/api/v1/refpacks", &headers, body.len()) {
+            return refusal;
+        }
+        stub.uploads.push(form_parts(&headers, &body));
+        (StatusCode::CREATED, axum::Json(json!({"ok": true, "duplicate": true, "replaced": false, "status": "pending", "refpack": {"id": "e".repeat(24), "kind": "pack"}}))).into_response()
+    }
+    async fn packs_remove(State(stub): State<Shared>, headers: HeaderMap, UrlPath(id): UrlPath<String>) -> Response {
+        if let Some(refusal) = pack_request(&mut stub.lock().unwrap(), "DELETE", &format!("/api/v1/refpacks/{id}"), &headers, 0) {
+            return refusal;
+        }
+        axum::Json(json!({"ok": true})).into_response()
+    }
+    async fn packs_report(State(stub): State<Shared>, headers: HeaderMap, UrlPath(id): UrlPath<String>, body: Bytes) -> Response {
+        let mut stub = stub.lock().unwrap();
+        if let Some(refusal) = pack_request(&mut stub, "POST", &format!("/api/v1/refpacks/{id}/report"), &headers, body.len()) {
+            return refusal;
+        }
+        stub.reports.push(serde_json::from_slice(&body).unwrap_or(Value::Null));
+        axum::Json(json!({"ok": true})).into_response()
+    }
     let app = axum::Router::new()
+        .route("/api/v1/refpacks", get(packs_list).post(packs_upload))
+        .route("/api/v1/refpacks/{id}", get(packs_show).delete(packs_remove))
+        .route("/api/v1/refpacks/{id}/file", get(packs_file))
+        .route("/api/v1/refpacks/{id}/preview", get(packs_preview))
+        .route("/api/v1/refpacks/{id}/report", post(packs_report))
         .route("/api/v1/health", get(health))
         .route("/api/v1/auth/start", post(start))
         .route("/api/v1/auth/poll", post(poll))
@@ -209,6 +276,25 @@ async fn stub_server(stub: Shared) -> String {
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     format!("http://{addr}")
+}
+
+/// The fields of a multipart body, by name.
+fn form_parts(headers: &HeaderMap, body: &[u8]) -> Vec<(String, Vec<u8>)> {
+    let boundary = headers.get("content-type").and_then(|v| v.to_str().ok()).and_then(|v| v.split("boundary=").nth(1)).unwrap_or("").to_string();
+    let marker = format!("--{boundary}");
+    let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut rest = body;
+    let find = |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).position(|w| w == needle);
+    while let Some(start) = find(rest, marker.as_bytes()) {
+        rest = &rest[start + marker.len()..];
+        let Some(head_end) = find(rest, b"\r\n\r\n") else { break };
+        let head = String::from_utf8_lossy(&rest[..head_end]).to_string();
+        let body_start = head_end + 4;
+        let Some(end) = find(&rest[body_start..], format!("\r\n{marker}").as_bytes()) else { break };
+        let name = head.split("name=\"").nth(1).and_then(|s| s.split('"').next()).unwrap_or("").to_string();
+        parts.push((name, rest[body_start..body_start + end].to_vec()));
+    }
+    parts
 }
 
 /// A ComfyUI that only tells where its folders are.
@@ -608,6 +694,144 @@ async fn a_report_sends_a_short_clean_reason() {
     assert_eq!(studio.stub.lock().unwrap().seen.last().unwrap().2.as_deref(), Some(format!("Bearer {TOKEN}").as_str()));
     let (status, _) = studio.post("/vrgdg/refmod/server/report", json!({"id": "../x", "reason": "no"})).await;
     assert_eq!(status, 400);
+}
+
+/// A RefPack file: a bundle of one picture, with the pack header when `labelled`.
+fn pack_bytes(name: &str, pack_type: &str, seed: u8, labelled: bool) -> Vec<u8> {
+    let mut metadata = json!({"refmod_meta": json!({"_format_version": 5, "kind": "bundle", "name": name, "members": [{"kind": "image", "name": "face"}]}).to_string()});
+    if labelled {
+        let role = if pack_type == "location" { "location" } else { "identity" };
+        metadata["vrgdg_refpack"] = json!(json!({"format": "vrgdg.refpack", "version": 1, "name": name, "type": pack_type, "parts": [{"id": "a", "role": role, "members": [0]}]}).to_string());
+    }
+    let header = json!({"__metadata__": metadata, "ref_0": {"dtype": "F16", "shape": [1, 24, 1, 4, 4], "data_offsets": [0, 2]}}).to_string();
+    let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+    bytes.extend(header.as_bytes());
+    bytes.extend([seed, 0]);
+    bytes
+}
+
+impl Studio {
+    /// A pack the server has. Its record can say anything about its type, the file decides where it goes.
+    fn share_pack(&self, bytes: &[u8], stem: &str) -> String {
+        let id = id_of(bytes);
+        let meta = json!({"id": id, "kind": "pack", "type": "style", "pack_type": "style", "stem": stem, "has_preview": true, "parts": [], "features": ["face and body"], "mine": false});
+        self.stub.lock().unwrap().packs.push((id.clone(), meta, bytes.to_vec()));
+        id
+    }
+}
+
+#[tokio::test]
+async fn the_library_lists_refpacks_and_a_server_without_them_has_none() {
+    let studio = start().await;
+    studio.share_pack(&pack_bytes("Gabriel", "character", 1, true), "Gabriel");
+    let (status, body) = studio.get("/vrgdg/refmod/server/library").await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!((body["refpacks"][0]["kind"].as_str(), body["refpacks"][0]["features"].clone(), body["refmods"].clone()), (Some("pack"), json!(["face and body"]), json!([])), "{body}");
+
+    studio.stub.lock().unwrap().no_packs = true;
+    let (status, body) = studio.get("/vrgdg/refmod/server/library").await;
+    assert_eq!((status, body["refpacks"].clone()), (200, json!([])), "{body}");
+
+    studio.stub.lock().unwrap().no_packs = false;
+    studio.stub.lock().unwrap().pack_list_failure = Some(500);
+    let (status, body) = studio.get("/vrgdg/refmod/server/library").await;
+    assert_eq!((status, body["error"].as_str()), (502, Some("Disk trouble.")), "{body}");
+}
+
+#[tokio::test]
+async fn a_shared_pack_is_added_under_the_type_its_file_says_and_never_overwrites() {
+    let studio = start().await;
+    let first = pack_bytes("Gabriel", "character", 1, true);
+    let id = studio.share_pack(&first, "Gabriel");
+    let (status, body) = studio.post("/vrgdg/refmod/server/download", json!({"id": id, "kind": "pack"})).await;
+    assert_eq!((status, body["name"].as_str(), body["already"].as_bool(), body["renamed"].as_bool()), (200, Some("packs/character/Gabriel"), Some(false), Some(false)), "{body}");
+    assert_eq!(std::fs::read(studio.saved("packs/character/Gabriel")).unwrap(), first);
+    assert_eq!(std::fs::read(studio.refmods.join("packs/character/Gabriel.preview.png")).unwrap(), PNG);
+    assert!(studio.stub.lock().unwrap().seen.iter().all(|(_, path, auth, _)| path.starts_with("/api/v1/refpacks/") && auth.as_deref() == Some(format!("Bearer {TOKEN}").as_str())));
+
+    // The same file again is already there, wherever it is in the library.
+    std::fs::rename(studio.saved("packs/character/Gabriel"), studio.saved("packs/character/Mine")).unwrap();
+    let (_, again) = studio.post("/vrgdg/refmod/server/download", json!({"id": id, "kind": "pack"})).await;
+    assert_eq!((again["name"].as_str(), again["already"].as_bool()), (Some("packs/character/Mine"), Some(true)), "{again}");
+
+    // A name that is taken, even only by a preview, is not used.
+    let other = pack_bytes("Gabriel", "character", 2, true);
+    let other_id = studio.share_pack(&other, "Gabriel");
+    let (_, body) = studio.post("/vrgdg/refmod/server/download", json!({"id": other_id, "kind": "pack"})).await;
+    assert_eq!((body["name"].as_str(), body["renamed"].as_bool()), (Some("packs/character/Gabriel (2)"), Some(true)), "{body}");
+    assert_eq!(std::fs::read(studio.refmods.join("packs/character/Gabriel.preview.png")).unwrap(), PNG, "yours is not touched");
+
+    // Hostile names stay inside the type's folder.
+    let evil = pack_bytes("x", "location", 3, true);
+    let evil_id = studio.share_pack(&evil, "..\\..\\evil/../name");
+    let (status, body) = studio.post("/vrgdg/refmod/server/download", json!({"id": evil_id, "kind": "pack"})).await;
+    assert_eq!(status, 200, "{body}");
+    let saved = studio.saved(body["name"].as_str().unwrap());
+    assert_eq!(saved.parent().unwrap(), studio.refmods.join("packs").join("location"), "{body}");
+}
+
+#[tokio::test]
+async fn a_damaged_pack_or_a_file_that_is_not_one_leaves_nothing_behind() {
+    let studio = start().await;
+    let id = studio.share_pack(&pack_bytes("a", "character", 1, true), "a");
+    studio.stub.lock().unwrap().packs[0].2 = pack_bytes("a", "character", 9, true);
+    let (status, body) = studio.post("/vrgdg/refmod/server/download", json!({"id": id, "kind": "pack"})).await;
+    assert_eq!((status, body["error"].as_str()), (502, Some("The file from the server is damaged. Try again.")), "{body}");
+    for junk in [b"not a safetensors file".to_vec(), refmod_bytes("image", "identity", 1), u64::MAX.to_le_bytes().to_vec(), vec![1, 2]] {
+        let junk_id = studio.share_pack(&junk, "junk");
+        let (status, body) = studio.post("/vrgdg/refmod/server/download", json!({"id": junk_id, "kind": "pack"})).await;
+        assert_eq!((status, body["error"].as_str()), (502, Some("The file from the server is not a RefPack.")), "{body}");
+    }
+    assert!(walk(&studio.refmods).is_empty());
+    assert_eq!(studio.post("/vrgdg/refmod/server/download", json!({"id": "../x", "kind": "pack"})).await.0, 400);
+}
+
+#[tokio::test]
+async fn a_pack_is_shared_with_its_preview_and_a_bare_bundle_is_not() {
+    let studio = start().await;
+    let file = pack_bytes("Gabriel", "character", 1, true);
+    std::fs::create_dir_all(studio.refmods.join("packs/character")).unwrap();
+    std::fs::write(studio.saved("packs/character/Gabriel"), &file).unwrap();
+    std::fs::write(studio.refmods.join("packs/character/Gabriel.preview.png"), PNG).unwrap();
+    std::fs::create_dir_all(studio.refmods.join("mine")).unwrap();
+    std::fs::write(studio.saved("mine/plain"), pack_bytes("plain", "character", 2, false)).unwrap();
+
+    let (status, body) = studio.post("/vrgdg/refmod/server/upload", json!({"name": "mine/plain"})).await;
+    assert_eq!(status, 400, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("without RefPack information"), "{body}");
+    assert_eq!(studio.requests(), 0, "nothing was sent");
+
+    let (status, body) = studio.post("/vrgdg/refmod/server/upload", json!({"name": "packs/character/Gabriel"})).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!((body["refpack"]["id"].as_str(), body["duplicate"].as_bool(), body["status"].as_str()), (Some("e".repeat(24).as_str()), Some(true), Some("pending")), "{body}");
+    assert!(body.get("refmod").is_none(), "{body}");
+    {
+        let stub = studio.stub.lock().unwrap();
+        let parts = stub.uploads.last().unwrap();
+        let part = |name: &str| parts.iter().find(|(n, _)| n == name).map(|(_, bytes)| bytes.clone());
+        assert_eq!(part("file").unwrap(), file);
+        assert_eq!(part("preview").unwrap(), PNG);
+        assert_eq!(part("name").unwrap(), b"character/Gabriel");
+        assert_eq!(stub.seen.last().unwrap().1, "/api/v1/refpacks");
+    }
+
+    studio.stub.lock().unwrap().no_packs = true;
+    let (status, body) = studio.post("/vrgdg/refmod/server/upload", json!({"name": "packs/character/Gabriel"})).await;
+    assert_eq!((status, body["error"].as_str()), (404, Some("This server does not take RefPacks yet.")), "{body}");
+}
+
+#[tokio::test]
+async fn pack_previews_removals_and_reports_use_the_pack_addresses() {
+    let studio = start().await;
+    let id = "b".repeat(24);
+    let response = studio.http.get(format!("{}/vrgdg/refmod/server/preview?id={id}&kind=pack", studio.base)).send().await.unwrap();
+    assert_eq!((response.status().as_u16(), response.bytes().await.unwrap().as_ref() == PNG), (200, true));
+    assert_eq!(studio.post("/vrgdg/refmod/server/delete", json!({"id": id, "kind": "pack"})).await.0, 200);
+    assert_eq!(studio.post("/vrgdg/refmod/server/report", json!({"id": id, "kind": "pack", "reason": " bad   pack "})).await.0, 200);
+    let stub = studio.stub.lock().unwrap();
+    let paths: Vec<(&str, &str)> = stub.seen.iter().map(|(method, path, _, _)| (method.as_str(), path.as_str())).collect();
+    assert_eq!(paths, [("GET", format!("/api/v1/refpacks/{id}/preview").as_str()), ("DELETE", format!("/api/v1/refpacks/{id}").as_str()), ("POST", format!("/api/v1/refpacks/{id}/report").as_str())]);
+    assert_eq!(stub.reports[0]["reason"], "bad pack");
 }
 
 #[tokio::test]

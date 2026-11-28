@@ -13,13 +13,18 @@ use crate::pyjson;
 
 /// Write `content` to `path` atomically, creating parent folders as needed.
 pub fn atomic_write_text(path: &Path, content: &str) -> io::Result<()> {
+    atomic_write_bytes(path, content.as_bytes())
+}
+
+/// The binary form of [`atomic_write_text`].
+pub fn atomic_write_bytes(path: &Path, content: &[u8]) -> io::Result<()> {
     let parent = match path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
     fs::create_dir_all(parent)?;
     let mut tmp = tempfile::Builder::new().prefix(".h3-").suffix(".tmp").tempfile_in(parent)?;
-    tmp.write_all(content.as_bytes())?;
+    tmp.write_all(content)?;
     tmp.as_file().sync_all()?;
     tmp.persist(path).map_err(|e| e.error)?;
     Ok(())

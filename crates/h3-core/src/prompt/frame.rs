@@ -53,6 +53,12 @@ pub fn compact_description(text: Option<&Value>, limit: usize) -> String {
     sub(rx!(r"[.;,\s]+$"), &head, "").trim().to_string()
 }
 
+/// A RefMod garment whose wearer has another garment in the scene, so it is not on in every shot (`_one_of_several_outfits`).
+fn one_of_several_outfits(item: &Obj, items: &[Obj]) -> bool {
+    let garment = |item: &Obj| item.get("refmod").filter(|m| m.get("category").and_then(Value::as_str) == Some("clothing")).map(|m| m.get("wears").cloned());
+    garment(item).is_some_and(|wearer| items.iter().filter(|other| garment(other) == Some(wearer.clone())).count() > 1)
+}
+
 /// The text a reference-to-video prompt needs around its `detailed_description` section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Frame {
@@ -112,7 +118,11 @@ pub fn reference_frame(items: &[Obj], cut_plan: &Obj, style: &str, audio_mode: &
             let short = compact_description(item.get("description"), 140);
             format!("{} and its reference identity", if short.is_empty() { name.clone() } else { short })
         };
-        retention.push(format!("{label} (appears in {shots}): fully_preserved - {keep} remain consistent."));
+        if one_of_several_outfits(item, items) {
+            retention.push(format!("{label} (in the shots that show it): fully_preserved - the garments, fabrics, colours and fit remain consistent while worn."));
+        } else {
+            retention.push(format!("{label} (appears in {shots}): fully_preserved - {keep} remain consistent."));
+        }
         featuring.push(format!("{label} ({name})"));
     }
     let mut tasks: Vec<&str> = Vec::new();
@@ -276,14 +286,18 @@ pub fn reference_labels(items: &[Obj]) -> Vec<RefLabel> {
             continue;
         }
         number += 1;
+        // A RefMod that is clothing, a thing or a style is never one of the people, so it is never told to sing.
+        let category = text_or_empty(item.get("refmod").and_then(|refmod| refmod.get("category")));
+        let category = match (category.as_str(), kind.as_str()) {
+            ("clothing" | "object" | "style", _) => category,
+            (_, "location") => "location".into(),
+            (_, "extra") => "extra".into(),
+            _ => "subject".into(),
+        };
         labels.push(RefLabel {
             label: format!("<Subject {number}>"),
             picture: format!("<Picture {}>", zero + 1),
-            kind: match kind.as_str() {
-                "location" => "location".into(),
-                "extra" => "extra".into(),
-                _ => "subject".into(),
-            },
+            kind: category,
             name: first_text(item, &["label", "name"]).trim().to_string(),
         });
     }
