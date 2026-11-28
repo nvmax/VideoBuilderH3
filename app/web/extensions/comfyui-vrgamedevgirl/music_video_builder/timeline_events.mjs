@@ -298,7 +298,10 @@ export function wireTimelineControls({
   };
   const framePump = createFramePump({
     isActive: () => isTimelinePlaying(),
-    step: updateAudioScrubbers,
+    step: () => {
+      if (sceneAudio.src && !sceneAudio.paused && !sceneAudio.seeking && !state.isScrubbing) followSceneAudio();
+      else updateAudioScrubbers();
+    },
     windowOf: () => previewStage.ownerDocument.defaultView,
   });
   audio.addEventListener("timeupdate", () => {
@@ -334,8 +337,10 @@ export function wireTimelineControls({
     framePump.ensure();
   });
   sceneAudio.addEventListener("pause", updatePlayPauseButton);
-  sceneAudio.addEventListener("timeupdate", () => {
-    framePump.ensure();
+  // A scene's own audio is the clock when there is no project audio. Its position is copied on every display frame and on
+  // `timeupdate`. Copied on `timeupdate` alone, it was up to 250 ms old on the frames in between, and the player sent the
+  // picture back to it again and again.
+  function followSceneAudio() {
     const segment = state.segments.find((item) => item.id === state.sceneAudioSegmentId) || activeSegment();
     if (segment) {
       const sourceLocal = Math.max(0, Number(sceneAudio.currentTime || 0) - timelineAudioSourceStartForSegment(segment));
@@ -347,6 +352,10 @@ export function wireTimelineControls({
       }
     }
     updateAudioScrubbers();
+  }
+  sceneAudio.addEventListener("timeupdate", () => {
+    framePump.ensure();
+    followSceneAudio();
   });
   sceneAudio.addEventListener("ended", () => {
     const current = currentGlobalTime();

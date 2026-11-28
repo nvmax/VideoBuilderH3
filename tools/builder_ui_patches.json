@@ -185,7 +185,7 @@
     "why": "Smooth player: the audio element's timeupdate comes about four times a second, which saw a scene cut up to 250 ms late and moved the playhead in steps. The update now runs every display frame, and timeupdate stays as the slow tick that restarts the loop.",
     "file": "music_video_builder/timeline_events.mjs",
     "find": "  audio.addEventListener(\"timeupdate\", updateAudioScrubbers);",
-    "replace": "  const framePump = createFramePump({\n    isActive: () => isTimelinePlaying(),\n    step: updateAudioScrubbers,\n    windowOf: () => previewStage.ownerDocument.defaultView,\n  });\n  audio.addEventListener(\"timeupdate\", () => {\n    updateAudioScrubbers();\n    framePump.ensure();\n  });",
+    "replace": "  const framePump = createFramePump({\n    isActive: () => isTimelinePlaying(),\n    step: () => {\n      if (sceneAudio.src && !sceneAudio.paused && !sceneAudio.seeking && !state.isScrubbing) followSceneAudio();\n      else updateAudioScrubbers();\n    },\n    windowOf: () => previewStage.ownerDocument.defaultView,\n  });\n  audio.addEventListener(\"timeupdate\", () => {\n    updateAudioScrubbers();\n    framePump.ensure();\n  });",
     "expect": 1
   },
   {
@@ -203,10 +203,10 @@
     "expect": 1
   },
   {
-    "why": "Smooth player: a scene's own audio ticks keep the per-frame loop alive.",
+    "why": "Smooth player: a scene's own audio ticks keep the per-frame loop alive, and the loop reads that audio's position on every frame. Read on timeupdate alone, it was up to 250 ms old and the player sent the picture back to it again and again.",
     "file": "music_video_builder/timeline_events.mjs",
-    "find": "  sceneAudio.addEventListener(\"timeupdate\", () => {\n    const segment = state.segments.find((item) => item.id === state.sceneAudioSegmentId) || activeSegment();",
-    "replace": "  sceneAudio.addEventListener(\"timeupdate\", () => {\n    framePump.ensure();\n    const segment = state.segments.find((item) => item.id === state.sceneAudioSegmentId) || activeSegment();",
+    "find": "  sceneAudio.addEventListener(\"timeupdate\", () => {\n    const segment = state.segments.find((item) => item.id === state.sceneAudioSegmentId) || activeSegment();\n    if (segment) {\n      const sourceLocal = Math.max(0, Number(sceneAudio.currentTime || 0) - timelineAudioSourceStartForSegment(segment));\n      state.sceneAudioGlobalTime = timelineAudioStartForSegment(segment) + sourceLocal;\n      if (sourceLocal >= timelineAudioDurationForSegment(segment) - 0.03) {\n        sceneAudio.pause();\n        sceneAudio.dispatchEvent(new Event(\"ended\"));\n        return;\n      }\n    }\n    updateAudioScrubbers();\n  });",
+    "replace": "  // A scene's own audio is the clock when there is no project audio. Its position is copied on every display frame and on\n  // `timeupdate`. Copied on `timeupdate` alone, it was up to 250 ms old on the frames in between, and the player sent the\n  // picture back to it again and again.\n  function followSceneAudio() {\n    const segment = state.segments.find((item) => item.id === state.sceneAudioSegmentId) || activeSegment();\n    if (segment) {\n      const sourceLocal = Math.max(0, Number(sceneAudio.currentTime || 0) - timelineAudioSourceStartForSegment(segment));\n      state.sceneAudioGlobalTime = timelineAudioStartForSegment(segment) + sourceLocal;\n      if (sourceLocal >= timelineAudioDurationForSegment(segment) - 0.03) {\n        sceneAudio.pause();\n        sceneAudio.dispatchEvent(new Event(\"ended\"));\n        return;\n      }\n    }\n    updateAudioScrubbers();\n  }\n  sceneAudio.addEventListener(\"timeupdate\", () => {\n    framePump.ensure();\n    followSceneAudio();\n  });",
     "expect": 1
   },
   {
