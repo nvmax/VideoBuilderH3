@@ -8,6 +8,12 @@ use h3_jobs::{JobError, ManagerError};
 use h3_pipeline::RenderError;
 use serde_json::{json, Value};
 
+/// ComfyUI died or was restarted while it had the job.
+pub const COMFY_CRASHED: &str = "COMFY_CRASHED";
+/// ComfyUI is still up but must not render again until it is restarted.
+pub const COMFY_BROKEN: &str = "COMFY_BROKEN";
+const RECOVER_STEP: &str = "An agent calls comfyui_recover and, when it answers `ready`, renders this scene again.";
+
 #[derive(Debug, Clone)]
 pub struct ApiError {
     pub status: StatusCode,
@@ -140,6 +146,8 @@ impl From<ComfyError> for ApiError {
             ComfyError::Queue { node_errors, .. } => Self::new(StatusCode::BAD_GATEWAY, "COMFY_QUEUE_REJECTED", message).details(json!({"node_errors": node_errors})),
             ComfyError::Execution(_) => Self::new(StatusCode::BAD_GATEWAY, "COMFY_NODE_ERRORS", message).retryable(),
             ComfyError::Cancelled => Self::new(StatusCode::CONFLICT, "JOB_CANCELLED", "Job execution was cancelled."),
+            ComfyError::Lost(_) => Self::new(StatusCode::BAD_GATEWAY, COMFY_CRASHED, message).details(json!({"next_step": RECOVER_STEP})).retryable(),
+            ComfyError::Broken(_) => Self::new(StatusCode::BAD_GATEWAY, COMFY_BROKEN, message).details(json!({"next_step": RECOVER_STEP})).retryable(),
             ComfyError::Timeout { prompt_id, seconds } => {
                 Self::new(StatusCode::GATEWAY_TIMEOUT, "COMFY_TIMEOUT", message).details(json!({"prompt_id": prompt_id, "timeout_seconds": seconds})).retryable()
             }

@@ -7,7 +7,8 @@ Reads the pack's own MCP server (`mcp_server`, standard library only) for the to
 `crates/h3-api/tests/route_coverage.rs`) is left out, and a few descriptions are reworded for an app that makes MiniMax H3 videos only.
 Writes `crates/h3-api/src/mcp/catalog.json`, `endpoints.md` and `openapi.json`.
 
-The endpoints this app serves that the pack does not have yet are in `tools/app_extra_endpoints.json` (the overlay routes). They are added to all three files.
+The endpoints this app serves that the pack does not have are in `tools/app_extra_endpoints.json` (the overlay routes and ComfyUI crash recovery). They are
+added to all three files. An entry's `tool` names its MCP tool, else the name is made from the route like the pack's.
 """
 
 import argparse
@@ -239,7 +240,8 @@ def main() -> int:
     for index, endpoint in enumerate(uncovered):
         if (endpoint["method"], endpoint["path"]) not in served or endpoint["path"] == "/events":
             continue
-        name = names[index]
+        # An app-only route can name its tool.
+        name = endpoint.get("tool") or names[index]
         built = endpoints_module._build_tool(endpoint, name).to_mcp_dict()
         entry = {"name": name, "description": adjust(endpoint["path"], built["description"]), "inputSchema": built["inputSchema"], "kind": "endpoint"}
         if built.get("annotations"):

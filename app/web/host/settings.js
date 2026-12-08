@@ -13,6 +13,7 @@ const FIELDS = [
   { key: "project_root", label: "Project folder", hint: "Where new projects are made when they are not in the ComfyUI output folder.", pick: "project_root" },
   { key: "ffmpeg_path", label: "ffmpeg", hint: "A name found on PATH, or the full path of ffmpeg.exe.", pick: "program" },
   { key: "ffprobe_path", label: "ffprobe", hint: "A name found on PATH, or the full path of ffprobe.exe.", pick: "program" },
+  { key: "comfy_start_file", label: "ComfyUI start file", hint: "The file you start ComfyUI with, such as run_nvidia_gpu.bat. Only used by the setting below. Windows only.", pick: "start_file" },
 ];
 const LEVEL = {
   ok: { mark: "✓", color: "#22c55e" },
@@ -181,6 +182,14 @@ export function openAppSettings({ welcome = false } = {}) {
     wrap.append(row, element("span", "color:#71717a;font-size:11px;", field.hint));
     panel.append(wrap);
   }
+  const restartWrap = element("label", "display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;cursor:pointer;");
+  const restartBox = element("input", "margin-top:2px;");
+  restartBox.type = "checkbox";
+  const restartText = element("div", "min-width:0;");
+  restartText.append(element("div", "font-weight:800;color:#cbd5e1;", "Restart ComfyUI after a crash"));
+  restartText.append(element("div", "color:#71717a;font-size:11px;", "An AI agent connected over MCP may then start ComfyUI again with the start file above when it has crashed, hung or can no longer render. Renders you start yourself never restart it."));
+  restartWrap.append(restartBox, restartText);
+  panel.append(restartWrap);
   panel.append(elevenLabsBlock());
   panel.append(comfyKeyBlock());
   panel.append(hfTokenBlock());
@@ -217,7 +226,13 @@ export function openAppSettings({ welcome = false } = {}) {
     }
   }
 
-  const current = () => Object.fromEntries(FIELDS.map((field) => [field.key, inputs[field.key].value.trim()]).filter(([key, value]) => value || key === "comfy_output_dir" || key === "overlay_library_dir" || key.startsWith("ff")));
+  let loaded = false;
+  const clearable = ["comfy_output_dir", "overlay_library_dir", "comfy_start_file"];
+  const current = () => {
+    const values = Object.fromEntries(FIELDS.map((field) => [field.key, inputs[field.key].value.trim()]).filter(([key, value]) => value || key.startsWith("ff") || (clearable.includes(key) && (loaded || key !== "comfy_start_file"))));
+    if (loaded) values.comfy_restart_after_crash = restartBox.checked;
+    return values;
+  };
 
   const buttons = element("div", "display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;");
   const checkButton = button("Check");
@@ -260,6 +275,8 @@ export function openAppSettings({ welcome = false } = {}) {
 
   call("/setup/status").then((report) => {
     for (const field of FIELDS) inputs[field.key].value = report.config?.[field.key] ?? "";
+    restartBox.checked = Boolean(report.config?.comfy_restart_after_crash);
+    loaded = true;
     showChecks(report);
   }).catch((error) => {
     status.textContent = String(error?.message || error);

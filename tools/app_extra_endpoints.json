@@ -261,6 +261,19 @@
    "if_match": true,
    "job": false,
    "description": "Add one filter, change one, or remove one, and leave the others alone. Without an `id` a new block is added at `start`. With the `id` of an existing block only the fields sent change. A `look` that is null, empty or `none` removes the block with that `id`. `seconds`, `intensity` and `params` are as in PUT /projects/{pid}/filters. The reply is the whole list."
+  },
+  {
+   "method": "POST",
+   "path": "/comfyui/recover",
+   "tool": "comfyui_recover",
+   "path_params": [],
+   "body_keys": [
+    "wait_seconds"
+   ],
+   "query": [],
+   "if_match": false,
+   "job": false,
+   "description": "Bring ComfyUI back after a crash or a stuck render. Call it when a render fails with COMFY_CRASHED, COMFY_BROKEN or COMFY_UNAVAILABLE, or when a render job has made no progress for 15 minutes. The app decides what is justified, and never closes a ComfyUI whose queue holds a job it did not send. The reply's `state` is `ready` (render the failed scene again), `busy` or `hung_suspected` (wait `retry_after_seconds` and call again), or `off`, `blocked`, `gave_up` or `start_failed` (stop and tell the user what `message` says). It only acts when the user turned on 'Restart ComfyUI after a crash' in App Settings. A call can take about five minutes. `wait_seconds` (default 180) is how long to wait for a started ComfyUI."
   }
  ]
 }

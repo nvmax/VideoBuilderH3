@@ -1476,7 +1476,7 @@
   },
   {
    "name": "lyrics_align",
-   "description": "Time the project's lyrics against its song with the Builder's Stable-ts workflow. Runs as a job (use job_wait). Needs project audio and lyrics. Saves the timed lines in the project.",
+   "description": "Time the song's words and write them onto the scenes already on the timeline, where they show in the lyric lane. Scene timing, images and videos are not changed. Uses ElevenLabs when a key is saved (spends credits), else local Whisper. Without project lyrics the words are transcribed from the song. With no scenes yet it only saves the timing, so use timeline_from_lines. Runs as a job (use job_wait).",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -1491,11 +1491,33 @@
        "reference_stanzas",
        "whisper_chunks"
       ],
-      "default": "reference_lines"
+      "description": "Only used when there are no scenes yet"
      },
      "language": {
       "type": "string",
       "default": "english"
+     },
+     "use_elevenlabs": {
+      "type": "boolean",
+      "default": true,
+      "description": "False times with local Whisper even when a key is saved"
+     },
+     "words": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      },
+      "description": "Timings from another transcriber: [{text, start, end}] in seconds"
+     },
+     "apply_to_timeline": {
+      "type": "boolean",
+      "default": true,
+      "description": "False only saves the timing"
+     },
+     "replace_all": {
+      "type": "boolean",
+      "default": true,
+      "description": "False fills only scenes that have no lyric"
      },
      "include_instrumental_gaps": {
       "type": "boolean",
@@ -1522,7 +1544,7 @@
   },
   {
    "name": "timeline_from_lines",
-   "description": "Create the timeline scenes from the project's lyrics, like Line Mapping in the Builder. Times the lyrics (or reuses a saved timing), makes one scene per lyric line, fills instrumental gaps, then merges scenes shorter than min_scene_seconds and cuts scenes longer than max_scene_seconds. Runs as a job (use job_wait). Refuses to replace existing scenes unless replace_existing is true, and never replaces scenes that already have images or videos.",
+   "description": "Create the timeline scenes from the project's lyrics, like Line Mapping in the Builder. Times the lyrics (or reuses a saved timing), makes one scene per lyric line, fills instrumental gaps, then merges scenes shorter than min_scene_seconds and cuts scenes longer than max_scene_seconds. Runs as a job (use job_wait). Refuses to replace existing scenes unless replace_existing is true, and never replaces scenes that already have images or videos. Times the words with ElevenLabs when a key is saved, else local Whisper, and transcribes the song when there are no lyrics.",
    "inputSchema": {
     "type": "object",
     "properties": {
@@ -1544,8 +1566,18 @@
        "exact_reference_lines",
        "reference_stanzas",
        "whisper_chunks"
-      ],
-      "default": "reference_lines"
+      ]
+     },
+     "use_elevenlabs": {
+      "type": "boolean",
+      "default": true
+     },
+     "words": {
+      "type": "array",
+      "items": {
+       "type": "object"
+      },
+      "description": "Timings from another transcriber: [{text, start, end}] in seconds"
      },
      "enforce_lengths": {
       "type": "boolean",
@@ -5470,6 +5502,38 @@
     "job": false,
     "if_match": true
    }
+  },
+  {
+   "name": "comfyui_recover",
+   "description": "Bring ComfyUI back after a crash or a stuck render. Call it when a render fails with COMFY_CRASHED, COMFY_BROKEN or COMFY_UNAVAILABLE, or when a render job has made no progress for 15 minutes. The app decides what is justified, and never closes a ComfyUI whose queue holds a job it did not send. The reply's `state` is `ready` (render the failed scene again), `busy` or `hung_suspected` (wait `retry_after_seconds` and call again), or `off`, `blocked`, `gave_up` or `start_failed` (stop and tell the user what `message` says). It only acts when the user turned on 'Restart ComfyUI after a crash' in App Settings. A call can take about five minutes. `wait_seconds` (default 180) is how long to wait for a started ComfyUI. (POST /comfyui/recover)",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "body": {
+      "type": "object",
+      "description": "JSON request body. Fields: wait_seconds.",
+      "properties": {
+       "wait_seconds": {}
+      },
+      "additionalProperties": true
+     }
+    },
+    "required": []
+   },
+   "kind": "endpoint",
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+   },
+   "route": {
+    "method": "POST",
+    "path": "/comfyui/recover",
+    "args": {},
+    "job": false,
+    "if_match": false
+   }
   }
  ],
  "endpoints": [
@@ -5479,6 +5543,17 @@
    "description": "The project open in the H3 Studio window right now: `open`, `project_id` and `project_folder` (null when no project is open). Use it when the user says this project, the current project or the open project, and pass `project_id` to the other tools. The user can open another project at any time, so ask again instead of remembering the answer. Every other endpoint still takes the project id in its path.",
    "job": false,
    "body_keys": [],
+   "query": [],
+   "if_match": false
+  },
+  {
+   "method": "POST",
+   "path": "/comfyui/recover",
+   "description": "Bring ComfyUI back after a crash or a stuck render. Call it when a render fails with COMFY_CRASHED, COMFY_BROKEN or COMFY_UNAVAILABLE, or when a render job has made no progress for 15 minutes. The app decides what is justified, and never closes a ComfyUI whose queue holds a job it did not send. The reply's `state` is `ready` (render the failed scene again), `busy` or `hung_suspected` (wait `retry_after_seconds` and call again), or `off`, `blocked`, `gave_up` or `start_failed` (stop and tell the user what `message` says). It only acts when the user turned on 'Restart ComfyUI after a crash' in App Settings. A call can take about five minutes. `wait_seconds` (default 180) is how long to wait for a started ComfyUI.",
+   "job": false,
+   "body_keys": [
+    "wait_seconds"
+   ],
    "query": [],
    "if_match": false
   },
@@ -6044,7 +6119,7 @@
   {
    "method": "POST",
    "path": "/projects/{pid}/lyrics/align",
-   "description": "Time the lyrics against the song with the Stable-ts workflow in ComfyUI and save the timed lines.",
+   "description": "Time the song's words and write them onto the scenes already on the timeline (scene timing, images and videos are not changed), turn on the lyric lane and save the timed lines. Uses ElevenLabs Scribe on the vocals when a key is saved (this spends credits), else local Whisper; `use_elevenlabs: false` forces Whisper and `words` ([{text, start, end}]) supplies timings from elsewhere. Without lyrics the words are transcribed from the song. `replace_all: false` fills only scenes with no lyric, `apply_to_timeline: false` only saves the timing. The result gives `scenes_updated`, `source` and `warnings`.",
    "job": true,
    "body_keys": [],
    "query": [],
@@ -6672,7 +6747,7 @@
   {
    "method": "POST",
    "path": "/projects/{pid}/timeline/from-lines",
-   "description": "Make the timeline scenes from the lyrics, like Line Mapping: one scene per lyric line, short scenes merged and long ones split to fit `min_scene_seconds` and `max_scene_seconds`. Turns on the lyric lane.",
+   "description": "Make the timeline scenes from the lyrics, like Line Mapping: one scene per lyric line, short scenes merged and long ones split to fit `min_scene_seconds` and `max_scene_seconds`. Turns on the lyric lane. Times the words like `lyrics/align` (ElevenLabs when a key is saved, else Whisper; without lyrics it transcribes the song).",
    "job": true,
    "body_keys": [],
    "query": [],

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use crate::lyric_scenes::{apply_length_fix, is_instrumental_lyric_text, merge_lyric_text_with, next_length_fix, DEFAULT_INSTRUMENTAL_TEXT};
 use crate::prompt::rx::{group, is_match, rx, sub, sub_with};
-use crate::pyval::{text_or_empty, to_float, truthy, Obj};
+use crate::pyval::{round_to, text_or_empty, to_float, truthy, Obj};
 
 const EPSILON: f64 = 0.03;
 const DEFAULT_VARIANCE: f64 = 2.0;
@@ -566,4 +566,104 @@ pub fn parse_timestamped_lyrics_output(output: &str) -> Result<Obj, String> {
         }
     }
     Err("Timestamped transcription finished, but no timestamped lyrics JSON was found.".into())
+}
+
+// -- words that are already timed ---------------------------------------------------------------------------------------------
+
+/// `clean_timed_words`: `[{text, start, end}]` in time order, from a Scribe reply or from words a caller sent. Entries that are not words, have no
+/// text or no usable start are dropped.
+pub fn clean_timed_words(value: &Value) -> Vec<Value> {
+    let mut words: Vec<(f64, f64, String)> = Vec::new();
+    for item in value.as_array().map(Vec::as_slice).unwrap_or_default().iter().filter_map(Value::as_object) {
+        if item.get("type").is_some_and(|kind| truthy(kind) && kind.as_str() != Some("word")) {
+            continue;
+        }
+        let word = text(item.get("text"));
+        let Some(start) = item.get("start").and_then(to_float) else { continue };
+        let end = match item.get("end").filter(|v| !v.is_null()) {
+            None => Some(start),
+            Some(given) => to_float(given),
+        };
+        let Some(end) = end else { continue };
+        if word.is_empty() || !start.is_finite() || !end.is_finite() || start < 0.0 {
+            continue;
+        }
+        words.push((round_to(start, 3), round_to(end.max(start), 3), word));
+    }
+    words.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap_or(std::cmp::Ordering::Equal));
+    words.truncate(20_000);
+    words.into_iter().map(|(start, end, word)| json!({"text": word, "start": start, "end": end})).collect()
+}
+
+fn match_key(value: &str) -> String {
+    value.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+/// `lyrics_for_scenes`: the words sung inside each existing scene, in the order of `segments`. Each word goes to the scene holding its middle, a line
+/// without usable word times goes where it starts, and a scene with no words gets the instrumental text. `None` marks a scene without a usable range.
+pub fn lyrics_for_scenes(payload: &Obj, segments: &[Value], instrumental_text: &str) -> Vec<Option<String>> {
+    let mut ordered: Vec<(f64, f64, usize)> = segments.iter().enumerate().map(|(index, s)| (numd(s.get("start"), -1.0), numd(s.get("end"), -1.0), index)).filter(|(start, end, _)| *start >= 0.0 && end > start).collect();
+    ordered.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mut result: Vec<Option<String>> = vec![None; segments.len()];
+    if ordered.is_empty() {
+        return result;
+    }
+    let scene_for = |time: f64| -> usize {
+        let exact = ordered.iter().enumerate().position(|(position, (start, end, _))| {
+            let last = position == ordered.len() - 1;
+            time >= start - 0.001 && (time < end - 0.001 || (last && time <= end + 0.001))
+        });
+        exact.unwrap_or_else(|| {
+            let distance = |(start, end, _): &(f64, f64, usize)| if time < *start { start - time } else { (time - end).max(0.0) };
+            (1..ordered.len()).fold(0, |best, i| if distance(&ordered[i]) < distance(&ordered[best]) { i } else { best })
+        })
+    };
+
+    let mut assigned: Vec<Vec<String>> = vec![Vec::new(); ordered.len()];
+    let exact = payload.get("mode").and_then(Value::as_str) == Some("timed_words"); // from ElevenLabs or the caller
+    for line in payload.get("segments").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default().iter().filter(|l| l.is_object()) {
+        let kind = Some(text_or_empty(line.get("type"))).filter(|t| !t.is_empty()).unwrap_or_else(|| "vocal".into());
+        if kind.to_lowercase() != "vocal" {
+            continue;
+        }
+        let line_text = clean_timestamped_lyric_text(&text_or_empty(line.get("text")));
+        let mut words: Vec<(f64, f64, String)> = line
+            .get("words")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .filter(|w| w.is_object())
+            .map(|w| (numd(w.get("start"), -1.0), numd(w.get("end"), -1.0), text(w.get("text"))))
+            .filter(|(start, _, word)| !word.is_empty() && *start >= 0.0)
+            .collect();
+        words.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let heard: String = words.iter().map(|w| w.2.as_str()).collect();
+        if words.is_empty() || (!line_text.is_empty() && match_key(&heard) != match_key(&line_text)) {
+            if !line_text.is_empty() {
+                assigned[scene_for(num(line, "start"))].push(line_text);
+            }
+            continue;
+        }
+        let line_end = num(line, "end");
+        let count = words.len();
+        for (number, (start, end, word)) in words.into_iter().enumerate() {
+            let mut position = scene_for(if end > start { (start + end) / 2.0 } else { start });
+            // Whisper often cuts a held last word short just before a scene change although the vocal runs on.
+            // Exact word times end where the word is heard to end, so those stay put.
+            if !exact && number == count - 1 && position + 1 < ordered.len() {
+                let boundary = ordered[position + 1].0;
+                if end <= boundary + 0.001 && boundary - end <= 0.25 && line_end > boundary + 0.001 {
+                    position += 1;
+                }
+            }
+            assigned[position].push(word);
+        }
+    }
+
+    let empty = Some(instrumental_text.trim()).filter(|t| !t.is_empty()).unwrap_or(DEFAULT_INSTRUMENTAL_TEXT);
+    for (position, (_, _, index)) in ordered.iter().enumerate() {
+        result[*index] = Some(if assigned[position].is_empty() { empty.to_string() } else { assigned[position].join(" ") });
+    }
+    result
 }

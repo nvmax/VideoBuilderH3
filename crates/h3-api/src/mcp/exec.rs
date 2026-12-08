@@ -57,7 +57,7 @@ fn next_steps(code: &str) -> Vec<String> {
         "JOB_NOT_FOUND" => "Call api_get_jobs to see the jobs.",
         "VALIDATION_ERROR" => "Check the arguments against the tool's description, and call project_validate to look for missing settings.",
         "LLM_UNAVAILABLE" => "The LLM the app is set to use is not answering. Ask the user to start it (never load or switch a model yourself), then call llm_active and try again.",
-        "COMFY_UNAVAILABLE" => "ComfyUI is not reachable. Ask the user to start it and check its address in App Settings, then call system_health.",
+        "COMFY_UNAVAILABLE" => "ComfyUI is not reachable. Call comfyui_recover. If it answers `off`, ask the user to start ComfyUI and check its address in App Settings, then call system_health.",
         _ => return Vec::new(),
     };
     vec![step.to_string()]

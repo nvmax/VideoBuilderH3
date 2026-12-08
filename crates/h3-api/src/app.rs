@@ -68,6 +68,8 @@ pub struct AppState {
     pub activity: crate::activity::Feed,
     /// The project the app's window has open, which an agent is told (see `open_project.rs`).
     pub open_project: crate::open_project::OpenProject,
+    /// Restarting a crashed ComfyUI for an agent (see `comfy_recover.rs`).
+    pub recovery: crate::comfy_recover::Recovery,
 }
 
 impl AppState {
@@ -179,6 +181,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/openapi.json", get(crate::mcp::openapi))
         .route("/endpoints.md", get(crate::mcp::endpoints))
         .route("/queue", get(queue))
+        .route("/comfyui/recover", post(crate::comfy_recover::recover))
         .route("/llm/settings", get(lr::get_settings).put(lr::put_settings))
         .route("/llm/active", get(lr::active))
         .route("/llm/models", get(lr::models).post(lr::models_for))

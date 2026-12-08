@@ -20,6 +20,10 @@ A call that runs as a job returns a job id: poll `GET /jobs/{id}` (the `job_wait
 - `POST /projects/{pid}/audio/stems` (job) Split the project's song into stems with Demucs (the Audio Mask's splitter, on the whole song) and write a vocal-free mix. Optional: `audio_path` (default the project song), `model_name` (htdemucs by default, htdemucs_ft, mdx_extra or htdemucs_6s), `device` (auto, cuda or cpu) and `input_gain_db` (-24 to 24, raise it when the vocals are quiet). The job result has `vocals_path`, `no_vocals_path`, `stems` (a wav for each stem), `model_name` and `duration_seconds`. The files are in project_audio/stems. To render a scene without the singer's voice, send `audio_path: <no_vocals_path>` in the render params, so a face that is not the singer has nothing to lip-sync to. (body: audio_path, device, input_gain_db, model_name)
 - `GET /projects/{pid}/audio/waveform` Waveform peaks for drawing the audio. `peaks` sets how many. (query: peaks)
 
+## comfyui
+
+- `POST /comfyui/recover` Bring ComfyUI back after a crash or a stuck render. Call it when a render fails with COMFY_CRASHED, COMFY_BROKEN or COMFY_UNAVAILABLE, or when a render job has made no progress for 15 minutes. The app decides what is justified, and never closes a ComfyUI whose queue holds a job it did not send. The reply's `state` is `ready` (render the failed scene again), `busy` or `hung_suspected` (wait `retry_after_seconds` and call again), or `off`, `blocked`, `gave_up` or `start_failed` (stop and tell the user what `message` says). It only acts when the user turned on 'Restart ComfyUI after a crash' in App Settings. A call can take about five minutes. `wait_seconds` (default 180) is how long to wait for a started ComfyUI. (body: wait_seconds)
+
 ## duplicate
 
 - `POST /projects/{pid}/duplicate` Copy a project to `new_name`. `options` chooses what to keep (scenes, mappings, notes, prompts, media). (body: new_name, options)
@@ -96,7 +100,7 @@ A call that runs as a job returns a job id: poll `GET /jobs/{id}` (the `job_wait
 
 - `GET /projects/{pid}/lyrics` The project's lyrics text and the lyric text on each scene.
 - `PUT /projects/{pid}/lyrics` Set the lyrics (`lyrics_text`) or an SRT (`srt_text`). The text is the reference Line Mapping works from. (body: lyrics_text, srt_text)
-- `POST /projects/{pid}/lyrics/align` (job) Time the lyrics against the song with the Stable-ts workflow in ComfyUI and save the timed lines.
+- `POST /projects/{pid}/lyrics/align` (job) Time the song's words and write them onto the scenes already on the timeline (scene timing, images and videos are not changed), turn on the lyric lane and save the timed lines. Uses ElevenLabs Scribe on the vocals when a key is saved (this spends credits), else local Whisper; `use_elevenlabs: false` forces Whisper and `words` ([{text, start, end}]) supplies timings from elsewhere. Without lyrics the words are transcribed from the song. `replace_all: false` fills only scenes with no lyric, `apply_to_timeline: false` only saves the timing. The result gives `scenes_updated`, `source` and `warnings`.
 
 ## meta
 
@@ -265,7 +269,7 @@ A call that runs as a job returns a job id: poll `GET /jobs/{id}` (the `job_wait
 - `POST /projects/{pid}/timeline/calibrate` Shift all beat markers by `offset_seconds`. (body: offset_seconds)
 - `POST /projects/{pid}/timeline/close-gaps` Remove gaps between scenes by moving later scenes earlier.
 - `POST /projects/{pid}/timeline/enforce-length` Merge scenes shorter than `min_scene_seconds` and cut scenes longer than `max_scene_seconds`. `dry_run` shows the plan only. Scenes with rendered video are left alone. (body: dry_run, max_scene_seconds, min_scene_seconds)
-- `POST /projects/{pid}/timeline/from-lines` (job) Make the timeline scenes from the lyrics, like Line Mapping: one scene per lyric line, short scenes merged and long ones split to fit `min_scene_seconds` and `max_scene_seconds`. Turns on the lyric lane.
+- `POST /projects/{pid}/timeline/from-lines` (job) Make the timeline scenes from the lyrics, like Line Mapping: one scene per lyric line, short scenes merged and long ones split to fit `min_scene_seconds` and `max_scene_seconds`. Turns on the lyric lane. Times the words like `lyrics/align` (ElevenLabs when a key is saved, else Whisper; without lyrics it transcribes the song).
 - `GET /projects/{pid}/timeline/notes` The timed Timeline Notes (the Builder's `+ Timeline Note` markers, saved as `timeline_markers`): `id`, `start` and `end` seconds (`end` is `null` for a point note), `type`, `label`, `note`, and `scene_ids`, the scenes each note overlaps. Story Arc generation uses them as timed story events.
 - `POST /projects/{pid}/timeline/notes` Add a timed Timeline Note. `start` (seconds, required), `end` (later than `start`; leave out or `null` for a point note), `type`, `label`, `note`, optional `id`. The open Video Builder shows it.
 - `DELETE /projects/{pid}/timeline/notes/{nid}` Delete a timed Timeline Note.

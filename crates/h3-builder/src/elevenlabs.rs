@@ -9,6 +9,7 @@ use std::pin::Pin;
 
 use base64::Engine;
 use h3_core::pyval::text_or_empty;
+use h3_core::timed_lines::clean_timed_words;
 use h3_core::speaking::{create_request, create_result, design_request, design_result, error_status, parse_voice_list, validate_api_key, validate_dialogue, validate_voice, voice_request_error};
 use serde_json::{json, Value};
 
@@ -91,6 +92,46 @@ pub async fn list_voices(http: &dyn Transport, api_key: &Value, next_page_token:
     }
     let data: Value = serde_json::from_slice(&reply.body).map_err(|_| "ElevenLabs returned an invalid voice list.".to_string())?;
     parse_voice_list(&data, token)
+}
+
+/// `transcribe_words`: Scribe's timed words for an MP3 of the vocals. This uses the account's credits, so it is sent once.
+pub async fn transcribe_words(http: &dyn Transport, api_key: &str, mp3: Vec<u8>) -> Result<Vec<Value>, String> {
+    let key = validate_api_key(&json!(api_key), false)?;
+    let boundary = "----vrgdg-scribe-5f0c9a7e41d24b8a";
+    let mut body = Vec::new();
+    for (name, value) in [("model_id", "scribe_v2"), ("timestamps_granularity", "word"), ("tag_audio_events", "false"), ("diarize", "false")] {
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").as_bytes());
+    }
+    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"vocals.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\n").as_bytes());
+    body.extend_from_slice(&mp3);
+    body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let headers = vec![
+        ("xi-api-key".to_string(), key),
+        ("Content-Type".to_string(), format!("multipart/form-data; boundary={boundary}")),
+        ("Accept".to_string(), "application/json".to_string()),
+    ];
+    let request = Request { method: "POST", url: format!("{HOST}/v1/speech-to-text"), headers, body: Some(body), timeout_seconds: 600 };
+    let reply = match http.send(request, 16 * MEGABYTE).await {
+        Ok(reply) => reply,
+        Err(Failure::Status { code, body }) => {
+            return Err(match error_status(&body).as_deref() {
+                Some("missing_permissions") => "The ElevenLabs key does not have Speech to Text access".to_string(),
+                Some("quota_exceeded") => "The ElevenLabs account is out of credits".to_string(),
+                Some("invalid_api_key") => "ElevenLabs reports an invalid API key".to_string(),
+                _ => format!("ElevenLabs refused the transcription (HTTP {code})"),
+            })
+        }
+        Err(Failure::Connect) => return Err("Could not connect to ElevenLabs".into()),
+    };
+    if reply.body.len() > 16 * MEGABYTE {
+        return Err("ElevenLabs returned an oversized transcript.".into());
+    }
+    let data: Value = serde_json::from_slice(&reply.body).map_err(|_| "ElevenLabs returned an invalid transcript".to_string())?;
+    let words = clean_timed_words(data.get("words").unwrap_or(&Value::Null));
+    if words.is_empty() {
+        return Err("ElevenLabs heard no words in the audio".into());
+    }
+    Ok(words)
 }
 
 /// `generate_speech`: one MP3 take of the dialogue. No retry, no timeline change, no project write.

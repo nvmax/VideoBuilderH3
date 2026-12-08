@@ -3,7 +3,7 @@
 mod common;
 
 use common::load;
-use h3_core::timed_lines::{build_scenes_from_payload, clean_timestamped_lyric_text, parse_timestamped_lyrics_output, BuildParams};
+use h3_core::timed_lines::{build_scenes_from_payload, clean_timed_words, clean_timestamped_lyric_text, lyrics_for_scenes, parse_timestamped_lyrics_output, BuildParams};
 use serde_json::{json, Value};
 
 const REFERENCE: &str = "[Verse 1]\nWalking down the empty street\nLights are fading under my feet\n\n[Chorus]\nSing it loud tonight\nHold the morning light\n\n[Bridge]\nQuiet now\n[End]";
@@ -99,6 +99,11 @@ fn timed_lines_match_the_pack() {
                     (_, Some(error)) => assert_eq!(got.unwrap_err(), error.as_str().unwrap(), "case {n}"),
                     _ => panic!("case {n}"),
                 }
+            }
+            "words" => assert_eq!(&Value::Array(clean_timed_words(&case["words"])), &case["return"], "case {n}"),
+            "scenes" => {
+                let got = lyrics_for_scenes(case["payload"].as_object().unwrap(), case["segments"].as_array().unwrap(), case["marker"].as_str().unwrap());
+                assert_eq!(json!(got), case["return"], "case {n}: {}", case["segments"]);
             }
             other => panic!("unknown op {other}"),
         }

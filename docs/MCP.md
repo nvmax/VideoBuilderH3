@@ -20,9 +20,9 @@ Agents that do not speak MCP can use the REST API under `/api/v1`. `GET /api/v1/
 
 ## What an agent sees
 
-- **134 tools.** 69 named tools with the pack's names and arguments (`project_create`, `story_create`, `minimax_prompts`, `video_render`, `job_wait`, ...),
-  64 `api_*` tools for the endpoints the named tools do not cover (ElevenLabs and Speaking, timeline notes, overlays, instructions, post processing, ...), and
-  `api_request` for any endpoint by path. `api_request` reaches the agent API only, never the app's own setup routes.
+- **151 tools.** 71 named tools with the pack's names and arguments (`project_create`, `story_create`, `minimax_prompts`, `video_render`, `job_wait`, ...),
+  78 `api_*` tools for the endpoints the named tools do not cover (ElevenLabs and Speaking, timeline notes, overlays, instructions, post processing, ...),
+  `comfyui_recover` (see below), and `api_request` for any endpoint by path. `api_request` reaches the agent API only, never the app's own setup routes.
 - **Resources.** The music video playbook and the chat prompt (`vrgdg://docs/music-video-playbook`, `vrgdg://docs/chat-agent-prompt`), the endpoint list,
   the OpenAPI file, and live ones: projects, modes, a project, a scene, lyrics, a job.
 - **Prompts.** `chat_make_music_video` (asks the user for the song, lyrics, character and look, confirms, then builds the whole video),
@@ -31,6 +31,24 @@ Agents that do not speak MCP can use the REST API under `/api/v1`. `GET /api/v1/
 Long operations return a job id. `job_wait` waits for it. An error says its code and what to try next, and a failed call is marked `isError`.
 
 The LLM is whatever the app is set to use. No tool loads, unloads or switches a model.
+
+## When ComfyUI crashes
+
+A render fails with `COMFY_CRASHED` when ComfyUI dies (its process is gone on three checks over 90 seconds) or no longer has the job (it was restarted), and with
+`COMFY_BROKEN` after a comfy_aimdo access violation. Neither is retried by the app, and a batch stops there.
+
+An agent can then call `comfyui_recover`, when the user turned on **Restart ComfyUI after a crash** in App Settings and named the start file (Windows only, ComfyUI
+on this computer). The app decides what is justified:
+
+| ComfyUI is | How the app tells | What it does |
+|---|---|---|
+| busy | its process is there and neither of the two below applies | nothing |
+| dead | no process on three checks over 90 seconds | starts it |
+| hung | the app's render wrote no log line for 15 minutes with the GPUs below 35% of their power limit, and ignored a cancel for 5 minutes | closes and starts it |
+| broken | a render failed with the access violation in the process that still runs | closes and starts it |
+
+It never closes a ComfyUI whose queue holds a job the app did not send, and stops (`gave_up`) when one scene has taken ComfyUI down twice. The start file runs in a
+console window of its own. Renders the user starts in the app never restart anything. The code is `crates/h3-api/src/comfy_recover.rs`.
 
 ## Following the agent
 
@@ -100,8 +118,8 @@ If `api_bind` is set to an address other than this computer's, reach the app by 
 
 `tools/export_mcp_catalog.py` writes `crates/h3-api/src/mcp/` (`catalog.json`, `endpoints.md`, `openapi.json`, `docs/`) from the pack's MCP server and the endpoints
 this app serves. Run it with the pack's Python (`..\..\..\python_embeded\python.exe -I tools\export_mcp_catalog.py`) after a route is added or the pack's tools,
-playbook or chat prompt change. The routes only this app has so far (the overlay routes: `GET /overlay-library`, `GET` and `PUT /projects/{pid}/overlay-layers`, `POST` `.../overlay-layers/add`, `.../overlay-layers/lyric_captions`,
-`.../overlay-layers/media`) are described in `tools/app_extra_endpoints.json`, which the script adds to the catalog, the endpoint list and the OpenAPI file. `crates/h3-api/tests/mcp_api.rs` calls every tool and fails when one reaches a route that does not exist, and
+playbook or chat prompt change. The routes only this app has (the overlay routes: `GET /overlay-library`, `GET` and `PUT /projects/{pid}/overlay-layers`, `POST` `.../overlay-layers/add`, `.../overlay-layers/lyric_captions`,
+`.../overlay-layers/media`, and `POST /comfyui/recover`) are described in `tools/app_extra_endpoints.json`, which the script adds to the catalog, the endpoint list and the OpenAPI file. `crates/h3-api/tests/mcp_api.rs` calls every tool and fails when one reaches a route that does not exist, and
 `tests/route_coverage.rs` fails when an endpoint of the pack is neither served nor listed as left out.
 
 Left out on purpose (17 of the pack's 154 endpoints): `POST /llm/unload` (the app never unloads a model), the LTX routes (face fix and first last frame),

@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use h3_core::pyval::{bool_payload, float_payload, text_or_empty, Obj};
+use h3_core::pyjson::dumps_inline;
+use h3_core::pyval::{bool_payload, float_payload, text_or_empty, to_float, truthy, Obj};
 use serde_json::json;
 
 use crate::api::{node_id_by_class, set_input};
@@ -48,5 +49,11 @@ pub fn timestamp_graph(request: &Obj) -> Result<Obj> {
     let model = text(request, "model_name");
     let model = model.trim();
     set_input(&mut prompt, &extractor, "model_name", json!(if model.is_empty() { "large-v3" } else { model }))?;
+    if let Some(words) = request.get("timed_words").filter(|w| truthy(w)) {
+        // The words are already timed: no vocal separation or Whisper, only silence as long as the song.
+        set_input(&mut prompt, &extractor, "timed_words_json", json!(dumps_inline(words)))?;
+        let duration = request.get("duration_seconds").and_then(to_float).unwrap_or(0.0);
+        prompt.insert(stems, json!({"class_type": "EmptyAudio", "inputs": {"duration": duration, "sample_rate": 8000, "channels": 1}}));
+    }
     Ok(prompt)
 }

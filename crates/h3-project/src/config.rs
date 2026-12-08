@@ -29,6 +29,10 @@ pub struct AppConfig {
     pub llm: h3_llm::LlmConfig,
     /// Look for a new version of the app when it starts. The check asks GitHub for a public file and sends nothing else.
     pub check_for_updates: bool,
+    /// Let an AI agent restart ComfyUI after it crashed or stopped working (the `comfyui_recover` tool).
+    pub comfy_restart_after_crash: bool,
+    /// The file ComfyUI is started with for that, such as `run_nvidia_gpu.bat`.
+    pub comfy_start_file: String,
 }
 
 impl Default for AppConfig {
@@ -45,6 +49,8 @@ impl Default for AppConfig {
             overlay_library_dir: String::new(),
             llm: h3_llm::LlmConfig::default(),
             check_for_updates: true,
+            comfy_restart_after_crash: false,
+            comfy_start_file: String::new(),
         }
     }
 }

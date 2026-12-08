@@ -312,6 +312,7 @@ fn picker_spec(kind: &str) -> Result<(&'static str, Option<&'static str>, bool),
         "project_root" => ("Choose projects root folder", None, true),
         "folder" => ("Choose folder", None, true),
         "program" => ("Choose program", Some("Programs (*.exe)|*.exe|All files (*.*)|*.*"), false),
+        "start_file" => ("Choose the file that starts ComfyUI", Some("Batch files (*.bat;*.cmd)|*.bat;*.cmd|All files (*.*)|*.*"), false),
         other => return Err(format!("Unknown picker type: {other}")),
     })
 }

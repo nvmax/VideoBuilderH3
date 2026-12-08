@@ -111,6 +111,46 @@ def main() -> int:
         cases.append({"op": "parse", "text": value, "return": result})
     _ = rng
 
+    # words that are already timed, and heard words onto scenes that already exist
+    scribe = importlib.import_module("vrgdg_pack.builder.elevenlabs_scribe")
+    given = [
+        [{"text": " hold ", "start": 1.23456, "end": 1.5, "type": "word"}, {"text": " ", "start": 1.5, "end": 1.6, "type": "spacing"},
+         {"text": "(drums)", "start": 1.6, "end": 2, "type": "audio_event"}],
+        [{"text": "b", "start": "2.5"}, {"text": "a", "start": 1, "end": 0.5}, {"text": "", "start": 3}, {"text": "x"}, {"text": "y", "start": -1},
+         {"text": "z", "start": 4, "end": "soon"}, "junk"],
+        None,
+    ]
+    for value in given:
+        cases.append({"op": "words", "words": value, "return": scribe.clean_timed_words(value)})
+
+    def heard(text, start, end, words=None, kind="vocal"):
+        return {"type": kind, "text": text, "start": start, "end": end, "words": [{"text": t, "start": s, "end": e} for t, s, e in words or []]}
+
+    payload = {"segments": [
+        heard("Walking down", 1.0, 3.0, [("Walking", 1.0, 2.0), ("down", 2.0, 3.0)]),
+        heard("stay here", 6.0, 10.6, [("stay", 6.0, 7.0), ("here", 9.5, 9.96)]),
+        heard("a line, with missing words", 12.0, 13.0, [("line", 12.0, 12.5)]),
+        heard("[instrumental]", 13.0, 20.0, kind="instrumental"),
+        heard("after the end", 40.0, 41.0),
+        heard("I'm out", 21.0, 22.0, [("I'm", 21.0, 21.4), ("out", 21.5, 22.0)]),
+    ]}
+    scene_lists = [
+        [{"start": 0, "end": 5}, {"start": 5, "end": 10}, {"start": 10, "end": 15}, {"start": 15, "end": 20}, {"start": 20, "end": 24}],
+        [{"start": 20, "end": 24}, {"start": 0, "end": 10}, {"start": 7, "end": 7}, {"end": 3}],
+        [{"start": 2, "end": 4}],
+        [],
+    ]
+    for segments in scene_lists:
+        for marker in ("[instrumental]", "  "):
+            cases.append({"op": "scenes", "payload": payload, "segments": segments, "marker": marker,
+                          "return": bl.lyrics_for_scenes(payload, segments, marker)})
+
+    # exact word times keep a line's last word where it is heard
+    exact = {**payload, "mode": "timed_words"}
+    for segments in scene_lists:
+        cases.append({"op": "scenes", "payload": exact, "segments": segments, "marker": "[instrumental]",
+                      "return": bl.lyrics_for_scenes(exact, segments, "[instrumental]")})
+
     (out / "timed_lines.json").write_text(json.dumps(cases, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"timed_lines.json: {len(cases)} cases")
     return 0

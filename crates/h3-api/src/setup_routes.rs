@@ -18,7 +18,9 @@ use crate::app::{blocking, body_object, Shared};
 use crate::error::{success, ApiError, ApiResult};
 
 /// The settings the setup can change.
-const SETTINGS: [&str; 7] = ["comfy_url", "project_root", "ffmpeg_path", "ffprobe_path", "comfy_output_dir", "overlay_library_dir", "check_for_updates"];
+const SETTINGS: [&str; 9] = [
+    "comfy_url", "project_root", "ffmpeg_path", "ffprobe_path", "comfy_output_dir", "overlay_library_dir", "check_for_updates", "comfy_restart_after_crash", "comfy_start_file",
+];
 
 fn check(id: &str, label: &str, level: &str, detail: impl Into<String>, fix: &str) -> Value {
     json!({"id": id, "label": label, "level": level, "ok": level != "fail", "detail": detail.into(), "fix": fix})
@@ -31,8 +33,13 @@ fn with_overrides(base: &AppConfig, over: &serde_json::Map<String, Value>) -> Re
         if !SETTINGS.contains(&key.as_str()) {
             return Err(ApiError::validation(format!("Unknown setting '{key}'. Settings: {}.", SETTINGS.join(", "))));
         }
-        if key == "check_for_updates" {
-            cfg.check_for_updates = value.as_bool().ok_or_else(|| ApiError::validation("check_for_updates must be true or false."))?;
+        if key == "check_for_updates" || key == "comfy_restart_after_crash" {
+            let on = value.as_bool().ok_or_else(|| ApiError::validation(format!("{key} must be true or false.")))?;
+            if key == "check_for_updates" {
+                cfg.check_for_updates = on;
+            } else {
+                cfg.comfy_restart_after_crash = on;
+            }
             continue;
         }
         let Some(text) = value.as_str() else {
@@ -55,6 +62,7 @@ fn with_overrides(base: &AppConfig, over: &serde_json::Map<String, Value>) -> Re
             "ffmpeg_path" => cfg.ffmpeg_path = if text.is_empty() { "ffmpeg".into() } else { text },
             "ffprobe_path" => cfg.ffprobe_path = if text.is_empty() { "ffprobe".into() } else { text },
             "overlay_library_dir" => cfg.overlay_library_dir = text,
+            "comfy_start_file" => cfg.comfy_start_file = text,
             _ => cfg.comfy_output_dir = text,
         }
     }
@@ -72,6 +80,8 @@ fn config_view(cfg: &AppConfig) -> Value {
         "overlay_library_dir": cfg.overlay_library_dir,
         "api_bind": cfg.api_bind,
         "check_for_updates": cfg.check_for_updates,
+        "comfy_restart_after_crash": cfg.comfy_restart_after_crash,
+        "comfy_start_file": cfg.comfy_start_file,
     })
 }
 
@@ -185,6 +195,19 @@ async fn llm_check(cfg: &AppConfig) -> Value {
     }
 }
 
+/// "Restart ComfyUI after a crash" needs a start file on this computer.
+fn restart_check(cfg: &AppConfig) -> Value {
+    let label = "Restart ComfyUI after a crash";
+    let file = cfg.comfy_start_file.trim();
+    if h3_comfy::process::local_port(cfg.comfy_base()).is_none() {
+        return check("comfy_restart", label, "warn", "ComfyUI is on another computer, so the app cannot restart it.", "Turn the setting off, or point the app at a ComfyUI on this computer.");
+    }
+    if file.is_empty() || !FsPath::new(file).is_file() {
+        return check("comfy_restart", label, "warn", if file.is_empty() { "No start file is set.".to_string() } else { format!("{file} was not found.") }, "Choose the file you start ComfyUI with, such as run_nvidia_gpu.bat.");
+    }
+    check("comfy_restart", label, "ok", format!("An agent can restart ComfyUI with {file}."), "")
+}
+
 async fn report(state: &crate::app::AppState, cfg: AppConfig) -> Value {
     let first_run = !state.config_path.exists();
     let mut checks = comfy_checks(&cfg).await;
@@ -192,6 +215,9 @@ async fn report(state: &crate::app::AppState, cfg: AppConfig) -> Value {
     let c = cfg.clone();
     checks.extend(blocking(move || ffmpeg_check(&c)).await.unwrap_or_default());
     checks.push(llm_check(&cfg).await);
+    if cfg.comfy_restart_after_crash {
+        checks.push(restart_check(&cfg));
+    }
     let ready = checks.iter().all(|c| c["level"] != "fail");
     // The Video Builder keeps its projects in ComfyUI's output folder. The setup suggests it as the project folder.
     let suggested_root = checks.iter().find(|c| c["id"] == "output_folder" && c["level"] == "ok").and_then(|c| c["detail"].as_str()).map(str::to_string);

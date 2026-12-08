@@ -56,7 +56,7 @@ fn speaking(session: &Obj) -> Result<(), ApiError> {
 }
 
 /// The key the project saved for itself, else the one saved for every project.
-fn elevenlabs_key(state: &AppState, session: &Obj) -> String {
+pub(crate) fn elevenlabs_key(state: &AppState, session: &Obj) -> String {
     let own = text_or_empty(session.get("elevenlabs_api_key_project")).trim().to_string();
     if !own.is_empty() {
         return own;

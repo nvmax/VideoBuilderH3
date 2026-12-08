@@ -1,6 +1,7 @@
 //! Running a graph: queue it, wait for it, read what it produced. Port of `agent_api/orchestrator/comfy_client.py`.
 //! Waiting polls `/history/{id}` once a second, like the pack, so it survives a restart of the app mid render and does
 //! not depend on a socket. Live step progress comes from the socket in `progress.rs` and only adds what is shown meanwhile.
+//! A wait also ends when ComfyUI can no longer finish the prompt (see `watch.rs`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -9,7 +10,9 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 
 use crate::client::{ComfyClient, ComfyError};
+use crate::process::local_port;
 use crate::progress::{Live, ProgressFeed};
+use crate::watch::{listed, Watch};
 
 /// What `POST /prompt` answered.
 #[derive(Debug, Clone)]
@@ -18,12 +21,13 @@ pub struct Queued {
     pub number: i64,
 }
 
-const CLIENT_ID: &str = "vrgdg_h3_studio";
+/// Every prompt the app queues carries a client id that starts with this.
+pub const APP_CLIENT_ID: &str = "vrgdg_h3_studio";
 
 impl ComfyClient {
     /// Send a prompt graph to ComfyUI. A graph ComfyUI cannot validate comes back as [`ComfyError::Queue`].
     pub async fn queue_prompt(&self, prompt: &Value) -> Result<Queued, ComfyError> {
-        self.queue_prompt_as(prompt, CLIENT_ID).await
+        self.queue_prompt_as(prompt, APP_CLIENT_ID).await
     }
 
     /// [`Self::queue_prompt`] under a client id of the caller's, so that the socket opened with the same id (`progress_feed`) gets this prompt's progress.
@@ -57,6 +61,19 @@ impl ComfyClient {
     /// `GET /queue`: running and pending prompts.
     pub async fn queue_state(&self) -> Value {
         self.get_value("/queue").await.unwrap_or_else(|_| json!({"queue_running": [], "queue_pending": []}))
+    }
+
+    /// `GET /queue`, with the error when ComfyUI does not give it, for a decision that an empty queue would change.
+    pub async fn queue_listing(&self) -> Result<Value, ComfyError> {
+        self.get_value("/queue").await
+    }
+
+    /// How long ComfyUI's log has had no new line. A sampling step prints one, so a long silence means nothing moved. `None` when the log cannot be read.
+    pub async fn log_silence(&self) -> Option<Duration> {
+        let log = self.get_value("/internal/logs/raw").await.ok()?;
+        let last = log.get("entries")?.as_array()?.last()?.get("t")?.as_str()?;
+        let written = chrono::NaiveDateTime::parse_from_str(last, "%Y-%m-%dT%H:%M:%S%.f").ok()?;
+        (chrono::Local::now().naive_local() - written).to_std().ok()
     }
 
     /// `POST /interrupt`: stop the prompt that is running.
@@ -94,7 +111,7 @@ impl ComfyClient {
     }
 
     /// Poll until the prompt finishes. Returns its history entry. Setting `cancel` interrupts ComfyUI and returns
-    /// [`ComfyError::Cancelled`]. `on_status` hears each poll.
+    /// [`ComfyError::Cancelled`]. A ComfyUI that died or no longer has the prompt gives [`ComfyError::Lost`]. `on_status` hears each poll.
     pub async fn wait_for_prompt(
         &self,
         prompt_id: &str,
@@ -128,26 +145,78 @@ impl ComfyClient {
 
     async fn wait_loop(&self, prompt_id: &str, timeout: Duration, poll: Duration, cancel: &Arc<AtomicBool>, mut tick: impl FnMut(Duration)) -> Result<Value, ComfyError> {
         let started = Instant::now();
+        let mut watch = Watch::default();
         while started.elapsed() < timeout {
             if cancel.load(Ordering::Relaxed) {
                 self.interrupt().await;
                 self.delete_queue_items(&[prompt_id.to_string()]).await;
                 return Err(ComfyError::Cancelled);
             }
-            let history = self.history(prompt_id).await;
-            if history.as_object().is_some_and(|o| !o.is_empty()) {
-                if let Some(error) = prompt_error(&history, prompt_id) {
-                    return Err(ComfyError::Execution(error));
+            match self.get_value(&format!("/history/{prompt_id}")).await {
+                Ok(history) if history.as_object().is_some_and(|o| !o.is_empty()) => {
+                    watch.fine();
+                    if let Some(error) = prompt_error(&history, prompt_id) {
+                        return Err(if needs_restart(&history, prompt_id) { ComfyError::Broken(error) } else { ComfyError::Execution(error) });
+                    }
+                    if prompt_finished(&history, prompt_id) {
+                        return Ok(history);
+                    }
                 }
-                if prompt_finished(&history, prompt_id) {
-                    return Ok(history);
-                }
+                Ok(_) => self.check_still_queued(&mut watch, prompt_id).await?,
+                Err(ComfyError::Unreachable { source, .. }) if source.is_connect() => self.check_still_running(&mut watch).await?,
+                // A slow or odd answer: ComfyUI may be busy.
+                Err(_) => {}
             }
             tick(started.elapsed());
             tokio::time::sleep(poll).await;
         }
         Err(ComfyError::Timeout { prompt_id: prompt_id.to_string(), seconds: timeout.as_secs_f64() })
     }
+
+    /// ComfyUI answers but has no result yet. A prompt that is not in its queue either will never get one: ComfyUI was restarted.
+    async fn check_still_queued(&self, watch: &mut Watch, prompt_id: &str) -> Result<(), ComfyError> {
+        if !watch.queue_check_due(&self.watch, Instant::now()) {
+            return Ok(());
+        }
+        let Ok(queue) = self.get_value("/queue").await else { return Ok(()) };
+        match listed(&queue, prompt_id) {
+            Some(false) if watch.prompt_missing(&self.watch, Instant::now()) => Err(ComfyError::Lost(
+                "ComfyUI crashed or was restarted: it no longer has this job (or the job was removed from its queue).".into(),
+            )),
+            Some(true) => {
+                watch.fine();
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// ComfyUI refuses connections, which it also does while it starts. Only a missing process means it died. Another computer's processes cannot be seen.
+    async fn check_still_running(&self, watch: &mut Watch) -> Result<(), ComfyError> {
+        let Some(port) = local_port(self.base_url()) else { return Ok(()) };
+        if !watch.process_check_due(&self.watch, Instant::now()) {
+            return Ok(());
+        }
+        let alive = self.watch.alive;
+        if tokio::task::spawn_blocking(move || alive(port)).await.unwrap_or(true) {
+            watch.fine();
+        } else if watch.no_process(&self.watch, Instant::now()) {
+            return Err(ComfyError::Lost("ComfyUI crashed: its process is gone, so this job will never finish.".into()));
+        }
+        Ok(())
+    }
+}
+
+/// Whether a failed prompt left ComfyUI unfit to render: an access violation inside its memory manager (comfy-aimdo).
+pub fn needs_restart(history: &Value, prompt_id: &str) -> bool {
+    let messages = entry(history, prompt_id).get("status").and_then(|s| s.get("messages")).and_then(Value::as_array);
+    messages.into_iter().flatten().any(|message| {
+        let Some(pair) = message.as_array().filter(|p| p.first().and_then(Value::as_str) == Some("execution_error")) else { return false };
+        let Some(data) = pair.get(1) else { return false };
+        let text = |key: &str| data.get(key).map(Value::to_string).unwrap_or_default().to_lowercase();
+        let all = format!("{} {}", text("exception_message"), text("traceback"));
+        all.contains("access violation") && ["aimdo", "vbar_fault", "model_prefetch", "pin_modules"].iter().any(|mark| all.contains(mark))
+    })
 }
 
 /// Text that nodes such as Show Text put in the prompt's outputs.
@@ -464,6 +533,16 @@ mod tests {
         let plain = ComfyDirs::detect(&["ComfyUI\\main.py".to_string()], Some(&folders)).unwrap();
         assert_eq!(plain.output, "C:\\Portable\\ComfyUI\\output");
         assert!(ComfyDirs::detect(&["ComfyUI\\main.py".to_string()], None).is_none());
+    }
+
+    #[test]
+    fn only_a_memory_manager_access_violation_needs_a_restart() {
+        let failed = |message: &str, frame: &str| json!({"p": {"status": {"status_str": "error", "messages": [
+            ["execution_error", {"node_id": "1", "node_type": "X", "exception_message": message, "traceback": [frame]}]]}}});
+        assert!(needs_restart(&failed("exception: access violation reading 0x0", "File \"comfy_aimdo/model_vbar.py\", in vbar_fault"), "p"));
+        assert!(!needs_restart(&failed("exception: access violation reading 0x0", "File \"nodes.py\""), "p"));
+        assert!(!needs_restart(&failed("CUDA out of memory", "File \"comfy_aimdo/model_vbar.py\""), "p"));
+        assert!(!needs_restart(&json!({}), "p"));
     }
 
     #[test]

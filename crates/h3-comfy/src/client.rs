@@ -6,6 +6,8 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::watch::WatchRules;
+
 /// Errors from talking to ComfyUI.
 #[derive(Debug, thiserror::Error)]
 pub enum ComfyError {
@@ -25,6 +27,12 @@ pub enum ComfyError {
     Cancelled,
     #[error("Prompt {prompt_id} did not finish within {seconds:.0} seconds.")]
     Timeout { prompt_id: String, seconds: f64 },
+    /// The ComfyUI that took the prompt can no longer finish it: it died, or it was restarted and does not have it.
+    #[error("{0}")]
+    Lost(String),
+    /// ComfyUI's memory manager hit an access violation. The process may stay up, but must not render again until it is restarted.
+    #[error("ComfyUI hit a comfy_aimdo access violation and must be restarted before it renders again.\n{0}")]
+    Broken(String),
 }
 
 /// Subset of `GET /system_stats`.
@@ -63,6 +71,7 @@ pub struct DeviceInfo {
 pub struct ComfyClient {
     base: String,
     pub(crate) http: reqwest::Client,
+    pub(crate) watch: WatchRules,
 }
 
 /// The HTTP client every `ComfyClient` shares. Building one sets up TLS and a connection pool, so it is done once and cloned (a clone is a
@@ -85,7 +94,13 @@ fn shared_http() -> reqwest::Client {
 impl ComfyClient {
     /// Create a client for `base_url` (for example `http://127.0.0.1:8188`).
     pub fn new(base_url: &str) -> Self {
-        Self { base: base_url.trim_end_matches('/').to_string(), http: shared_http() }
+        Self { base: base_url.trim_end_matches('/').to_string(), http: shared_http(), watch: WatchRules::default() }
+    }
+
+    /// The same client with other rules for when a wait gives up on ComfyUI.
+    pub fn with_watch(mut self, rules: WatchRules) -> Self {
+        self.watch = rules;
+        self
     }
 
     pub fn base_url(&self) -> &str {

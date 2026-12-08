@@ -39,6 +39,9 @@ def main() -> int:
             {"unload_after": False},
             {"unload_after": "false"},
             {"unload_after": 0},
+            # Words timed elsewhere (ElevenLabs Scribe) go into the node, and silence replaces the vocal separation.
+            {"timed_words": [{"text": "h\u00e9llo \"you\"", "start": 2.0, "end": 2.4}, {"text": "there", "start": 2.5, "end": 3}], "duration_seconds": 20.5},
+            {"timed_words": []},
             {"audio_path": str(Path(tmp) / "missing.wav")},
         ]
         cases = []

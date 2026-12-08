@@ -16,7 +16,7 @@ use h3_project::{images, load_session, persist_session, scene_ops, session_ops, 
 use serde_json::{json, Value};
 
 use crate::app::{blocking, body_object, job_response, load, AppState, Shared};
-use crate::error::{success, ApiError, ApiResult};
+use crate::error::{success, ApiError, ApiResult, COMFY_BROKEN, COMFY_CRASHED};
 use crate::job_handlers::{context_for, fail, finish_options, render_params, reporter_in};
 use crate::views::resolve_project;
 
@@ -247,7 +247,8 @@ async fn run_full_video(state: &Arc<AppState>, ctx: &JobCtx, params: &Value) -> 
                     if error.code == "JOB_CANCELLED" || ctx.is_cancelled() {
                         return Err(JobError::cancelled());
                     }
-                    if attempt >= retries {
+                    // Another try on a ComfyUI that crashed or must be restarted can take it down for good.
+                    if attempt >= retries || error.code == COMFY_CRASHED || error.code == COMFY_BROKEN {
                         eprintln!("[VRGDG-RS Pipeline] Scene {sid} video render failed after {} attempts: {}", attempt + 1, error.message);
                         return Err(error.into_job_error());
                     }

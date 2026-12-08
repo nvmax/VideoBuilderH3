@@ -386,7 +386,7 @@ pub fn batch_targets(segments: &[Value], options: &BatchOptions) -> Vec<(String,
 }
 
 /// Render every scene the options select, one after the other, then stitch the project unless told not to. A scene that
-/// fails does not stop the rest.
+/// fails does not stop the rest, except when ComfyUI crashed or must be restarted: nothing more is sent to it then.
 pub async fn render_all(ctx: &RunContext, project: &Path, options: BatchOptions, mut on_event: impl FnMut(RenderEvent)) -> Result<BatchResult, RenderError> {
     let loaded = load_session(project).map_err(other)?;
     let segments: Vec<Value> = loaded.session.get("segments").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -407,7 +407,7 @@ pub async fn render_all(ctx: &RunContext, project: &Path, options: BatchOptions,
         let mut in_batch = |event: RenderEvent| on_event(RenderEvent { percent: ((i as f64 + event.percent / 100.0) / total as f64 * 90.0 * 10.0).round() / 10.0, ..event });
         match render_scene_full(ctx, project, &number.to_string(), options.params.clone(), options.finish.clone(), &mut in_batch).await {
             Ok(done) => results.push(BatchSceneResult { scene_id: id.clone(), video_path: Some(done.video_path), error: None }),
-            Err(RenderError::Comfy(h3_comfy::ComfyError::Cancelled)) => return Err(RenderError::Comfy(h3_comfy::ComfyError::Cancelled)),
+            Err(RenderError::Comfy(e @ (h3_comfy::ComfyError::Cancelled | h3_comfy::ComfyError::Lost(_) | h3_comfy::ComfyError::Broken(_)))) => return Err(RenderError::Comfy(e)),
             Err(e) => {
                 eprintln!("[VRGDG-RS Render] Video render failed for scene {id}: {e}");
                 results.push(BatchSceneResult { scene_id: id.clone(), video_path: None, error: Some(e.to_string()) });
