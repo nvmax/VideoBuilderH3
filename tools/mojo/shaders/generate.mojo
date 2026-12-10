@@ -354,7 +354,7 @@ def spec_blood_drip() -> String:
   float blood = 0.0;
   float glossy = 0.0;
   for (int i = 0; i < 12; i++) {
-    float active = step(float(i) + 0.5, float(drips));
+    float alive = step(float(i) + 0.5, float(drips));
     float fi = float(i);
     float x = 0.08 + hash11(fi * 17.31 + 3.7) * 0.84;
     float drip_speed = 0.6 + hash11(fi * 31.7) * 1.2;
@@ -369,8 +369,8 @@ def spec_blood_drip() -> String:
     float col = smoothstep(wcol * 1.7, wcol * 0.35, dx) * step(head, uv.y);
     vec2 d = vec2((uv.x - x) * ratio, uv.y - head);
     float bulb = smoothstep(width * 2.4, width * 0.7, length(d));
-    blood = max(blood, max(col * 0.9, bulb) * active);
-    glossy = max(glossy, smoothstep(wcol * 0.6, 0.0, abs(dx - wcol * 0.4)) * col * active);
+    blood = max(blood, max(col * 0.9, bulb) * alive);
+    glossy = max(glossy, smoothstep(wcol * 0.6, 0.0, abs(dx - wcol * 0.4)) * col * alive);
   }
   float band = smoothstep(0.962, 0.99, uv.y);
   band = max(band, step(0.988, uv.y));
@@ -445,7 +445,7 @@ def spec_light_streak() -> String:
   vec2 p = centred(uv);
   vec3 add = vec3(0.0);
   for (int i = 0; i < 6; i++) {
-    float active = step(float(i) + 0.5, float(streaks));
+    float alive = step(float(i) + 0.5, float(streaks));
     float fi = float(i);
     float angle = hash11(fi * 13.7 + 1.1) * PI;
     float beam_speed = (0.25 + hash11(fi * 7.9) * 0.55) * speed;
@@ -457,7 +457,7 @@ def spec_light_streak() -> String:
     float core = exp(-d * d * 12000.0);
     float halo = exp(-d * d * 400.0);
     float along = exp(-pow(dot(p, dir) * 0.75, 2.0));
-    add += active * along * (vec3(1.0, 0.97, 0.88) * core * 2.2 + vec3(0.35, 0.55, 1.0) * halo * 0.9);
+    add += alive * along * (vec3(1.0, 0.97, 0.88) * core * 2.2 + vec3(0.35, 0.55, 1.0) * halo * 0.9);
   }
   return vec4(c + add * brightness, 1.0);
 }"""
@@ -484,7 +484,7 @@ def spec_cute_loading() -> String:
   vec2 p = centred(uv);
   vec3 add = vec3(0.0);
   for (int i = 0; i < 7; i++) {
-    float active = step(float(i) + 0.5, float(dots));
+    float alive = step(float(i) + 0.5, float(dots));
     float fi = float(i) - (float(dots) - 1.0) / 2.0;
     float x = fi * 0.14;
     float bounce = abs(sin(time * rate - fi * 0.7));
@@ -494,7 +494,7 @@ def spec_cute_loading() -> String:
     float disc = smoothstep(size, size * 0.65, dist);
     float glow = exp(-dist * dist * 120.0);
     vec3 pastel = 0.72 + 0.28 * vec3(sin(time * 1.3 + fi * 1.9), sin(time * 1.1 + fi * 2.6 + 2.1), sin(time * 1.7 + fi * 1.3 + 4.2));
-    add += active * (disc * pastel * 1.1 + glow * pastel * 0.45);
+    add += alive * (disc * pastel * 1.1 + glow * pastel * 0.45);
   }
   c += add;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
@@ -595,7 +595,7 @@ def spec_petal_rain() -> String:
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   for (int i = 0; i < 40; i++) {
-    float active = step(float(i) + 0.5, float(petals));
+    float alive = step(float(i) + 0.5, float(petals));
     float fi = float(i);
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
@@ -621,7 +621,7 @@ def spec_petal_rain() -> String:
     pink = mix(pink, pink * vec3(0.82, 0.6, 0.68), crease * 0.6);
     pink = pink * shade + vec3(1.0, 0.95, 0.97) * rim * 0.35;
     float alpha = petal * (0.55 + 0.45 * depth);
-    c = mix(c, pink, clamp(alpha, 0.0, 1.0) * active);
+    c = mix(c, pink, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);
 }"""
@@ -719,7 +719,7 @@ def spec_gold_confetti() -> String:
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   for (int i = 0; i < 80; i++) {
-    float active = step(float(i) + 0.5, float(confetti));
+    float alive = step(float(i) + 0.5, float(confetti));
     float fi = float(i);
     float h1 = hash11(fi * 6.1 + 2.3);
     float h2 = hash11(fi * 4.9 + 7.1);
@@ -745,7 +745,7 @@ def spec_gold_confetti() -> String:
     float glint = pow(flip, 16.0) * glitter * step(0.5, h3) * smoothstep(0.9, 0.15, abs(q.y) / (sz * 0.45));
     vec3 col = gold * (0.75 + 0.5 * flip) + vec3(1.0, 0.98, 0.9) * glint;
     float alpha = piece * (0.7 + 0.3 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * active);
+    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);
 }"""

@@ -88,14 +88,14 @@ def h_fall_particles(max_n: String, count_u: String, fall_u: String, sway_u: Str
     var y_line = "0.52 - phase * 1.04"
     if rising == "1":
         y_line = "-0.52 + phase * 1.04"
-    var blend_line = "c = mix(c, col, clamp(alpha, 0.0, 1.0) * active);"
+    var blend_line = "c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);"
     if blend == "add":
-        blend_line = "c += col * clamp(alpha, 0.0, 1.0) * active;"
+        blend_line = "c += col * clamp(alpha, 0.0, 1.0) * alive;"
     var s = "vec4 effect(vec2 uv) {\n"
     s += "  vec3 c = getColor(uv).rgb;\n"
     s += "  vec2 p = centred(uv);\n"
     s += "  for (int i = 0; i < " + max_n + "; i++) {\n"
-    s += "    float active = step(float(i) + 0.5, float(" + count_u + "));\n"
+    s += "    float alive = step(float(i) + 0.5, float(" + count_u + "));\n"
     s += "    float fi = float(i);\n"
     s += "    float h1 = hash11(fi * 5.7 + 1.3);\n"
     s += "    float h2 = hash11(fi * 9.1 + 4.7);\n"
@@ -325,7 +325,7 @@ def spec_sakurahorizon() -> String:
   vec3 sky = mix(vec3(0.35, 0.2, 0.45), vec3(1.0, 0.6, 0.35), horizon);
   c = mix(c, sky, 0.45 * amount);
   for (int i = 0; i < 30; i++) {
-    float active = step(float(i) + 0.5, float(petals));
+    float alive = step(float(i) + 0.5, float(petals));
     float fi = float(i);
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
@@ -347,7 +347,7 @@ def spec_sakurahorizon() -> String:
     vec3 col = mix(vec3(1.0, 0.72, 0.8), vec3(1.0, 0.9, 0.94), 0.5 + 0.5 * h3);
     col = mix(col, col * vec3(0.8, 0.55, 0.65), crease * 0.6);
     float alpha = mask * (0.55 + 0.45 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * active);
+    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);
 }"""
@@ -369,7 +369,7 @@ def spec_sparkle2() -> String:
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   for (int i = 0; i < 48; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float x = (hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio;
     float y = (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5;
@@ -380,7 +380,7 @@ def spec_sparkle2() -> String:
     float r = length(q);
     float star = smoothstep(0.02, 0.0, r);
     float spikes = smoothstep(0.005, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(0.07, 0.0, r);
-    c += vec3(1.0, 0.97, 0.88) * (star * 1.8 + spikes * 1.0) * tw * active * amount;
+    c += vec3(1.0, 0.97, 0.88) * (star * 1.8 + spikes * 1.0) * tw * alive * amount;
   }
   return vec4(c, 1.0);
 }"""
@@ -403,7 +403,7 @@ def spec_starsorbit() -> String:
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   for (int i = 0; i < 30; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float ang = hash11(fi * 5.7 + 1.3) * 6.28 + time * speed * (0.4 + hash11(fi * 9.1 + 4.7) * 1.2);
     float rad = 0.1 + 0.32 * hash11(fi * 3.3 + 8.2);
@@ -412,7 +412,7 @@ def spec_starsorbit() -> String:
     float star = smoothstep(0.013, 0.004, r);
     float glow = exp(-r * r * 2600.0);
     float tw = 0.6 + 0.4 * sin(time * (3.0 + hash11(fi * 7.7 + 2.9) * 5.0) + fi);
-    c += vec3(1.0, 0.94, 0.78) * (star * 1.7 + glow * 0.5) * tw * active * amount;
+    c += vec3(1.0, 0.94, 0.78) * (star * 1.7 + glow * 0.5) * tw * alive * amount;
   }
   return vec4(c, 1.0);
 }"""
@@ -479,7 +479,7 @@ def spec_laserweb() -> String:
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   // A lattice of laser lines; cells pulse on their own schedule.
-  vec2 g = uv * vec2(ratio * grid, grid);
+  vec2 g = uv * vec2(ratio * float(grid), float(grid));
   vec2 cell = floor(g);
   vec2 f = fract(g);
   float drift = time * 0.15;
@@ -511,7 +511,7 @@ def spec_laserfragments() -> String:
   vec2 p = centred(uv);
   // Bright shards streak across the frame, each on its own loop.
   for (int i = 0; i < 24; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float ang = hash11(fi * 5.7 + 1.3) * 6.28;
     float speed = 0.5 + hash11(fi * 9.1 + 4.7) * 1.2;
@@ -529,7 +529,7 @@ def spec_laserfragments() -> String:
     float core = smoothstep(0.004, 0.0, d);
     float glow = exp(-d * d * 4000.0);
     vec3 col = mix(vec3(1.0, 0.4, 0.9), vec3(0.4, 0.95, 1.0), hash11(fi * 2.2));
-    c += col * (core * 2.0 + glow * 0.7) * fade * active * amount;
+    c += col * (core * 2.0 + glow * 0.7) * fade * alive * amount;
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
@@ -552,7 +552,7 @@ def spec_machinespark() -> String:
   vec2 p = centred(uv);
   // Sparks fly off hashed points in arcs, fading as they fall back.
   for (int i = 0; i < 30; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float t2 = fract(time * (0.8 + hash11(fi * 9.1 + 4.7) * 1.6) + hash11(fi * 3.3 + 8.2));
     vec2 origin = (vec2(hash11(fi * 5.7 + 1.3), hash11(fi * 4.4 + 6.6)) * 2.0 - 1.0) * vec2(0.45 * ratio, 0.45);
@@ -569,7 +569,7 @@ def spec_machinespark() -> String:
     float core = smoothstep(0.006, 0.0, d);
     float glow = exp(-d * d * 2800.0);
     vec3 col = mix(vec3(1.0, 0.55, 0.15), vec3(1.0, 0.9, 0.5), hash11(fi * 3.7));
-    c += col * (core * 2.6 + glow * 1.1) * fade * active * amount;
+    c += col * (core * 2.6 + glow * 1.1) * fade * alive * amount;
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
@@ -592,7 +592,7 @@ def spec_quantummatrix() -> String:
   // Columns of luminous code rain, each at its own speed.
   float y_down = 1.0 - uv.y;
   for (int i = 0; i < 28; i++) {
-    float active = step(float(i) + 0.5, float(columns));
+    float alive = step(float(i) + 0.5, float(columns));
     float col = float(i);
     float x = (col + 0.5) / 28.0;
     float speed = 0.25 + hash11(col * 3.7 + 1.0) * 0.8;

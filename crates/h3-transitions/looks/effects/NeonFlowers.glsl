@@ -18,7 +18,7 @@ vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   for (int i = 0; i < 26; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
@@ -39,7 +39,7 @@ vec4 effect(vec2 uv) {
     float core = smoothstep(sz * 0.2, 0.0, r);
     vec3 col = mix(vec3(1.0, 0.3, 0.8), vec3(0.4, 0.9, 1.0), core);
     float alpha = (mask * 0.5 + core * 0.8) * (0.5 + 0.5 * depth) * (0.7 + 0.3 * sin(time * 3.0 + h1 * 20.0));
-    c += col * clamp(alpha, 0.0, 1.0) * active;
+    c += col * clamp(alpha, 0.0, 1.0) * alive;
   }
   return vec4(c, 1.0);
 }

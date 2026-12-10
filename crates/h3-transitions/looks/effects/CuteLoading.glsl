@@ -19,7 +19,7 @@ vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   vec3 add = vec3(0.0);
   for (int i = 0; i < 7; i++) {
-    float active = step(float(i) + 0.5, float(dots));
+    float alive = step(float(i) + 0.5, float(dots));
     float fi = float(i) - (float(dots) - 1.0) / 2.0;
     float x = fi * 0.14;
     float bounce = abs(sin(time * rate - fi * 0.7));
@@ -29,7 +29,7 @@ vec4 effect(vec2 uv) {
     float disc = smoothstep(size, size * 0.65, dist);
     float glow = exp(-dist * dist * 120.0);
     vec3 pastel = 0.72 + 0.28 * vec3(sin(time * 1.3 + fi * 1.9), sin(time * 1.1 + fi * 2.6 + 2.1), sin(time * 1.7 + fi * 1.3 + 4.2));
-    add += active * (disc * pastel * 1.1 + glow * pastel * 0.45);
+    add += alive * (disc * pastel * 1.1 + glow * pastel * 0.45);
   }
   c += add;
   return vec4(clamp(c, 0.0, 1.0), 1.0);

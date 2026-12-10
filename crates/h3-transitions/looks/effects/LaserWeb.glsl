@@ -13,7 +13,7 @@ uniform float amount; // = 1.0 (0.0 .. 2.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   // A lattice of laser lines; cells pulse on their own schedule.
-  vec2 g = uv * vec2(ratio * grid, grid);
+  vec2 g = uv * vec2(ratio * float(grid), float(grid));
   vec2 cell = floor(g);
   vec2 f = fract(g);
   float drift = time * 0.15;

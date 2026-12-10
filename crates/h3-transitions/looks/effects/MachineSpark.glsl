@@ -15,7 +15,7 @@ vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   // Sparks fly off hashed points in arcs, fading as they fall back.
   for (int i = 0; i < 30; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float t2 = fract(time * (0.8 + hash11(fi * 9.1 + 4.7) * 1.6) + hash11(fi * 3.3 + 8.2));
     vec2 origin = (vec2(hash11(fi * 5.7 + 1.3), hash11(fi * 4.4 + 6.6)) * 2.0 - 1.0) * vec2(0.45 * ratio, 0.45);
@@ -32,7 +32,7 @@ vec4 effect(vec2 uv) {
     float core = smoothstep(0.006, 0.0, d);
     float glow = exp(-d * d * 2800.0);
     vec3 col = mix(vec3(1.0, 0.55, 0.15), vec3(1.0, 0.9, 0.5), hash11(fi * 3.7));
-    c += col * (core * 2.6 + glow * 1.1) * fade * active * amount;
+    c += col * (core * 2.6 + glow * 1.1) * fade * alive * amount;
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

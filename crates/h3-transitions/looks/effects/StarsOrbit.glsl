@@ -16,7 +16,7 @@ vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   for (int i = 0; i < 30; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float ang = hash11(fi * 5.7 + 1.3) * 6.28 + time * speed * (0.4 + hash11(fi * 9.1 + 4.7) * 1.2);
     float rad = 0.1 + 0.32 * hash11(fi * 3.3 + 8.2);
@@ -25,7 +25,7 @@ vec4 effect(vec2 uv) {
     float star = smoothstep(0.013, 0.004, r);
     float glow = exp(-r * r * 2600.0);
     float tw = 0.6 + 0.4 * sin(time * (3.0 + hash11(fi * 7.7 + 2.9) * 5.0) + fi);
-    c += vec3(1.0, 0.94, 0.78) * (star * 1.7 + glow * 0.5) * tw * active * amount;
+    c += vec3(1.0, 0.94, 0.78) * (star * 1.7 + glow * 0.5) * tw * alive * amount;
   }
   return vec4(c, 1.0);
 }

@@ -24,7 +24,7 @@ vec4 effect(vec2 uv) {
   vec3 sky = mix(vec3(0.35, 0.2, 0.45), vec3(1.0, 0.6, 0.35), horizon);
   c = mix(c, sky, 0.45 * amount);
   for (int i = 0; i < 30; i++) {
-    float active = step(float(i) + 0.5, float(petals));
+    float alive = step(float(i) + 0.5, float(petals));
     float fi = float(i);
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
@@ -46,7 +46,7 @@ vec4 effect(vec2 uv) {
     vec3 col = mix(vec3(1.0, 0.72, 0.8), vec3(1.0, 0.9, 0.94), 0.5 + 0.5 * h3);
     col = mix(col, col * vec3(0.8, 0.55, 0.65), crease * 0.6);
     float alpha = mask * (0.55 + 0.45 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * active);
+    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);
 }

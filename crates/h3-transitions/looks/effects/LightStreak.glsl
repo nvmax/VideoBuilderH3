@@ -17,7 +17,7 @@ vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   vec3 add = vec3(0.0);
   for (int i = 0; i < 6; i++) {
-    float active = step(float(i) + 0.5, float(streaks));
+    float alive = step(float(i) + 0.5, float(streaks));
     float fi = float(i);
     float angle = hash11(fi * 13.7 + 1.1) * PI;
     float beam_speed = (0.25 + hash11(fi * 7.9) * 0.55) * speed;
@@ -29,7 +29,7 @@ vec4 effect(vec2 uv) {
     float core = exp(-d * d * 12000.0);
     float halo = exp(-d * d * 400.0);
     float along = exp(-pow(dot(p, dir) * 0.75, 2.0));
-    add += active * along * (vec3(1.0, 0.97, 0.88) * core * 2.2 + vec3(0.35, 0.55, 1.0) * halo * 0.9);
+    add += alive * along * (vec3(1.0, 0.97, 0.88) * core * 2.2 + vec3(0.35, 0.55, 1.0) * halo * 0.9);
   }
   return vec4(c + add * brightness, 1.0);
 }

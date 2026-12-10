@@ -15,7 +15,7 @@ vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   // Bright shards streak across the frame, each on its own loop.
   for (int i = 0; i < 24; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float ang = hash11(fi * 5.7 + 1.3) * 6.28;
     float speed = 0.5 + hash11(fi * 9.1 + 4.7) * 1.2;
@@ -33,7 +33,7 @@ vec4 effect(vec2 uv) {
     float core = smoothstep(0.004, 0.0, d);
     float glow = exp(-d * d * 4000.0);
     vec3 col = mix(vec3(1.0, 0.4, 0.9), vec3(0.4, 0.95, 1.0), hash11(fi * 2.2));
-    c += col * (core * 2.0 + glow * 0.7) * fade * active * amount;
+    c += col * (core * 2.0 + glow * 0.7) * fade * alive * amount;
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

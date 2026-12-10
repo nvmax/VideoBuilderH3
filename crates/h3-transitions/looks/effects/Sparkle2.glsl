@@ -14,7 +14,7 @@ vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   for (int i = 0; i < 48; i++) {
-    float active = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
     float x = (hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio;
     float y = (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5;
@@ -25,7 +25,7 @@ vec4 effect(vec2 uv) {
     float r = length(q);
     float star = smoothstep(0.02, 0.0, r);
     float spikes = smoothstep(0.005, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(0.07, 0.0, r);
-    c += vec3(1.0, 0.97, 0.88) * (star * 1.8 + spikes * 1.0) * tw * active * amount;
+    c += vec3(1.0, 0.97, 0.88) * (star * 1.8 + spikes * 1.0) * tw * alive * amount;
   }
   return vec4(c, 1.0);
 }

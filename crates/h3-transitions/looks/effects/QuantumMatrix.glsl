@@ -15,7 +15,7 @@ vec4 effect(vec2 uv) {
   // Columns of luminous code rain, each at its own speed.
   float y_down = 1.0 - uv.y;
   for (int i = 0; i < 28; i++) {
-    float active = step(float(i) + 0.5, float(columns));
+    float alive = step(float(i) + 0.5, float(columns));
     float col = float(i);
     float x = (col + 0.5) / 28.0;
     float speed = 0.25 + hash11(col * 3.7 + 1.0) * 0.8;

@@ -18,7 +18,7 @@ vec4 effect(vec2 uv) {
   float blood = 0.0;
   float glossy = 0.0;
   for (int i = 0; i < 12; i++) {
-    float active = step(float(i) + 0.5, float(drips));
+    float alive = step(float(i) + 0.5, float(drips));
     float fi = float(i);
     float x = 0.08 + hash11(fi * 17.31 + 3.7) * 0.84;
     float drip_speed = 0.6 + hash11(fi * 31.7) * 1.2;
@@ -33,8 +33,8 @@ vec4 effect(vec2 uv) {
     float col = smoothstep(wcol * 1.7, wcol * 0.35, dx) * step(head, uv.y);
     vec2 d = vec2((uv.x - x) * ratio, uv.y - head);
     float bulb = smoothstep(width * 2.4, width * 0.7, length(d));
-    blood = max(blood, max(col * 0.9, bulb) * active);
-    glossy = max(glossy, smoothstep(wcol * 0.6, 0.0, abs(dx - wcol * 0.4)) * col * active);
+    blood = max(blood, max(col * 0.9, bulb) * alive);
+    glossy = max(glossy, smoothstep(wcol * 0.6, 0.0, abs(dx - wcol * 0.4)) * col * alive);
   }
   float band = smoothstep(0.962, 0.99, uv.y);
   band = max(band, step(0.988, uv.y));
