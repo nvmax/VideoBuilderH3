@@ -9,7 +9,7 @@ fn every_original_translates_to_wgsl() {
     let results = custom::try_entries();
     let errors: Vec<&String> = results.iter().filter_map(|r| r.as_ref().err()).collect();
     assert!(errors.is_empty(), "{errors:#?}");
-    assert_eq!(results.len(), 18);
+    assert_eq!(results.len(), 26);
     for entry in results.iter().flatten() {
         assert_eq!(entry.origin, Origin::Original);
         assert!(entry.wgsl.contains("fn main"), "{}", entry.id);
@@ -22,7 +22,7 @@ fn the_originals_are_in_the_catalog_beside_the_collection() {
     let list = h3_transitions::catalog();
     let originals = list.iter().filter(|t| t["origin"] == "original").count();
     let library = list.iter().filter(|t| t["origin"] == "library").count();
-    assert_eq!((originals, library), (18, 125));
+    assert_eq!((originals, library), (26, 125));
     let flash = list.iter().find(|t| t["id"] == "FlashColor").unwrap();
     let color = flash["params"].as_array().unwrap().iter().find(|p| p["name"] == "color").unwrap();
     assert_eq!((color["type"].clone(), color["color"].clone(), color["default"].clone()), (json!("vec4"), json!(true), json!([1.0, 1.0, 1.0, 1.0])));

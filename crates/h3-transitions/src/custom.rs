@@ -30,6 +30,7 @@ macro_rules! sources {
 const SOURCES: &[(&str, &str)] = sources![
     "ZoomPullIn", "ZoomPullOut", "WhipPanLeft", "WhipPanRight", "WhipPanUp", "WhipPanDown", "SpinBlur", "PulsePop", "Stretch", "CameraShake", "RgbGlitch",
     "DigitalTear", "VhsTracking", "TvOff", "FlashColor", "LightLeak", "BlurDissolve", "ChromaticFade",
+    "CameraCrashZoom", "GlitchSlice", "IrisWipe", "DiagonalSeam", "FilmBurn", "WarpRipple", "SpinWhip", "SplitScreen",
 ];
 
 pub(crate) fn header<'a>(source: &'a str, key: &str) -> &'a str {
