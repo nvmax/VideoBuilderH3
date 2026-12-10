@@ -522,6 +522,244 @@ def write_transition(out_dir: String, id: String, source: String) raises -> Int:
     return 1
 
 
+def spec_faulty_cassette() -> String:
+    # A worn cassette tape, clean-roomed from CapCut's own pack: a 3-second
+    # damage loop (their speed/filter settings), bands of the picture tearing
+    # sideways and washing out with noise, a punched-in zoom for the last
+    # beat of the loop, radial colour split, soft worn picture, flicker and
+    # dark tape corners.
+    var uniforms = param_line("glitch", "float", "0.8", "0.0", "1.0", "How damaged the tape picture is")
+    uniforms += param_line("speed", "float", "0.35", "0.05", "2.0", "How fast the tape damage re-rolls")
+    uniforms += param_line("aberration", "float", "0.5", "0.0", "1.0", "How much the colours split at the edges")
+    uniforms += param_line("vignette", "float", "0.55", "0.0", "1.0", "How dark the tape corners are")
+    var body = """vec4 effect(vec2 uv) {
+  float t = mod(time * speed, 3.0);
+  float tick = floor(t * 9.0);
+  // The picture punches in for the last beat of every loop, like a tape jump.
+  float zoom = mix(1.0, 1.4, step(2.25, t));
+  vec2 p = (uv - 0.5) / zoom + 0.5;
+  // A loose head weaves the picture up and down a little.
+  p.y += (hash21(vec2(tick, 5.0)) - 0.5) * 0.008 * glitch;
+
+  // Radial colour split: red and blue slide apart towards the edges.
+  vec2 dir = p - 0.5;
+  vec2 off = dir / (length(dir) + 1e-4) * length(dir) * aberration * 0.028;
+  vec3 c;
+  c.r = getColor(fold(p + off)).r;
+  c.g = getColor(p).g;
+  c.b = getColor(fold(p - off)).b;
+
+  // Tape damage: bands tear sideways and wash out with soft clumpy noise,
+  // re-rolling every few frames like the corrupted frames of a worn cassette.
+  float band = floor(uv.y * 18.0);
+  float pick = hash21(vec2(band, tick + 3.0));
+  float hit = step(1.0 - 0.3 * glitch, pick) * smoothstep(0.1, 0.5, vnoise(vec2(uv.y * 22.0, tick * 3.0) + 11.0));
+  float shift = (hash21(vec2(band + 7.0, tick)) - 0.5) * 0.09 * hit * glitch;
+  vec3 torn = getColor(fold(p + vec2(shift, 0.0))).rgb;
+  float grain = vnoise(uv * vec2(150.0, 55.0) + tick * 13.0) * 0.65 + vnoise(uv * vec2(340.0, 130.0) + tick * 29.0) * 0.35;
+  vec3 washed = 1.0 - (1.0 - torn) * (1.0 - vec3(grain) * 0.6);
+  c = mix(c, washed, hit * 0.85);
+
+  // Worn-tape softness, a flickering brightness and faint tape lines.
+  vec3 soft = (getColor(fold(p + vec2(0.0, 2.0 / ratio))).rgb + c + getColor(fold(p - vec2(0.0, 2.0 / ratio))).rgb) / 3.0;
+  c = mix(c, soft, 0.3 * glitch);
+  c *= 0.94 + 0.06 * hash21(vec2(tick, 11.0));
+  c *= 1.0 - 0.04 * glitch * (0.5 + 0.5 * sin(uv.y * 420.0));
+
+  // Dark tape corners.
+  float vig = smoothstep(1.05, 0.35, length(centred(uv)));
+  c *= mix(1.0, vig, vignette);
+
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
+}"""
+    return assemble_effect(
+        "FaultyCassette",
+        "A worn cassette tape: torn colour bands, a punched-in zoom and dark corners",
+        "Retro",
+        "effect, capcut, cassette, tape, vhs, glitch, retro",
+        uniforms,
+        "",
+        body,
+    )
+
+
+def spec_petal_rain() -> String:
+    # Cherry-blossom petals drifting down: each petal gets a hashed lane,
+    # fall speed, sway and spin, with depth making far petals small, slow
+    # and pale while near ones are big, fast and bold.
+    var uniforms = param_line("petals", "int", "30", "4", "40", "How many petals fall")
+    uniforms += param_line("fall", "float", "0.16", "0.05", "0.5", "How fast the petals fall")
+    uniforms += param_line("sway", "float", "0.6", "0.0", "1.0", "How much the petals weave side to side")
+    uniforms += param_line("size", "float", "0.03", "0.008", "0.05", "How big the petals are")
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  for (int i = 0; i < 40; i++) {
+    float active = step(float(i) + 0.5, float(petals));
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    float depth = h4;
+    float phase = fract(h2 + time * fall * (0.5 + depth));
+    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
+    float y = 0.52 - phase * 1.04;
+    float sz = size * (0.55 + 0.9 * depth);
+    float spin = time * (1.0 + h3 * 3.0) + h4 * 6.28;
+    vec2 q = rot2(p - vec2(x, y), spin);
+    // A petal: an ellipse a little taller than wide, soft at the edges.
+    float d = length(q / vec2(sz * 0.52, sz));
+    float petal = smoothstep(1.05, 0.25, d);
+    // A darker crease down the middle, shading towards the rim and a pale
+    // translucent edge, so a petal reads as a flower petal and not a sticker.
+    float crease = smoothstep(0.18, 0.0, abs(q.x)) * petal;
+    float shade = 1.0 - 0.3 * smoothstep(0.1, 1.0, d);
+    float rim = smoothstep(0.7, 0.95, d) * (1.0 - smoothstep(0.95, 1.05, d));
+    vec3 pink = mix(vec3(1.0, 0.72, 0.8), vec3(1.0, 0.9, 0.94), 0.3 + 0.7 * h3);
+    pink = mix(pink, pink * vec3(0.82, 0.6, 0.68), crease * 0.6);
+    pink = pink * shade + vec3(1.0, 0.95, 0.97) * rim * 0.35;
+    float alpha = petal * (0.55 + 0.45 * depth);
+    c = mix(c, pink, clamp(alpha, 0.0, 1.0) * active);
+  }
+  return vec4(c, 1.0);
+}"""
+    return assemble_effect(
+        "PetalRain",
+        "Cherry-blossom petals drift down the picture, swaying and spinning",
+        "Decor",
+        "effect, capcut, petals, sakura, rain, nature, spring",
+        uniforms,
+        "",
+        body,
+    )
+
+
+def spec_thunderbolt() -> String:
+    # A jagged lightning bolt strikes on a loop: one re-randomised bolt per
+    # cycle with two flicking branches, a white-hot core over a blue halo,
+    # and the whole sky flashing with the strike.
+    var uniforms = param_line("rate", "float", "0.55", "0.2", "2.0", "How often the bolt strikes")
+    uniforms += param_line("brightness", "float", "1.5", "0.0", "3.0", "How bright the bolt and flash are")
+    uniforms += param_line("jagged", "float", "0.7", "0.0", "1.0", "How zigzag the bolt is")
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  float seed = floor(time * rate);
+  float cyc = fract(time * rate);
+  // A strike decays fast, with a second flicker a beat later.
+  float env = min(exp(-cyc * 5.5) + 0.6 * exp(-abs(cyc - 0.14) * 26.0), 1.6);
+
+  float x0 = (hash11(seed * 3.7 + 1.0) * 2.0 - 1.0) * 0.4 * ratio;
+  float x1 = x0 + (hash11(seed * 5.1 + 2.0) * 2.0 - 1.0) * 0.12 * ratio;
+  float core = 0.0;
+  float glow = 0.0;
+  for (int i = 0; i < 15; i++) {
+    float fi = float(i);
+    float t0 = fi / 16.0;
+    float t1 = (fi + 1.0) / 16.0;
+    float j0 = (hash21(vec2(fi, seed)) * 2.0 - 1.0) * jagged * 0.09;
+    float j1 = (hash21(vec2(fi + 1.0, seed)) * 2.0 - 1.0) * jagged * 0.09;
+    vec2 a = vec2(mix(x0, x1, t0) + j0, mix(0.55, -0.55, t0));
+    vec2 b = vec2(mix(x0, x1, t1) + j1, mix(0.55, -0.55, t1));
+    vec2 pa = p - a;
+    vec2 ba = b - a;
+    float h = clamp(dot(pa, ba) / (dot(ba, ba) + 1e-6), 0.0, 1.0);
+    float d = length(pa - ba * h);
+    core += exp(-d * d * 9000.0);
+    glow += exp(-d * d * 350.0);
+  }
+  // Two short branches flicking off the main bolt, one down-left, one down-right.
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    float at = 0.32 + 0.36 * fk;
+    float jv = (hash21(vec2(floor(at * 16.0), seed)) * 2.0 - 1.0) * jagged * 0.09;
+    vec2 a = vec2(mix(x0, x1, at) + jv, mix(0.55, -0.55, at));
+    float ang = fk < 0.5 ? -(2.0 + hash11(seed * 4.7 + fk * 9.0) * 0.5) : -(0.7 + hash11(seed * 6.3 + fk * 5.0) * 0.35);
+    vec2 dirv = vec2(cos(ang), sin(ang)) * 0.22;
+    for (int j = 0; j < 4; j++) {
+      float fj = float(j);
+      vec2 b = a + dirv * (fj + 1.0) / 4.0 + vec2((hash21(vec2(fj + fk * 4.0, seed + 3.0)) * 2.0 - 1.0) * jagged * 0.03, 0.0);
+      vec2 pa = p - a;
+      vec2 ba = b - a;
+      float h = clamp(dot(pa, ba) / (dot(ba, ba) + 1e-6), 0.0, 1.0);
+      float d = length(pa - ba * h);
+      core += 0.5 * exp(-d * d * 12000.0);
+      glow += 0.5 * exp(-d * d * 500.0);
+    }
+  }
+
+  // The sky flashes with the strike.
+  float flash = env * env * 0.3 * brightness;
+  c += vec3(0.75, 0.8, 1.0) * flash;
+  c += (vec3(0.85, 0.9, 1.0) * core * 2.6 + vec3(0.45, 0.55, 1.0) * glow * 0.75) * env * brightness;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
+}"""
+    return assemble_effect(
+        "Thunderbolt",
+        "A jagged lightning bolt strikes with a flickering sky flash",
+        "Light",
+        "effect, capcut, lightning, thunder, bolt, storm",
+        uniforms,
+        "",
+        body,
+    )
+
+
+def spec_gold_confetti() -> String:
+    # Gold confetti tumbling down: each piece gets a hashed lane, fall speed
+    # and sway, flips over like a coin mid-fall (its width squeezes to an
+    # edge), and glints when it faces the light.
+    var uniforms = param_line("confetti", "int", "48", "20", "80", "How many pieces fall")
+    uniforms += param_line("fall", "float", "0.18", "0.05", "0.5", "How fast the confetti falls")
+    uniforms += param_line("tumble", "float", "2.5", "0.5", "6.0", "How fast the pieces flip over")
+    uniforms += param_line("glitter", "float", "0.6", "0.0", "1.0", "How much the pieces glint")
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  for (int i = 0; i < 80; i++) {
+    float active = step(float(i) + 0.5, float(confetti));
+    float fi = float(i);
+    float h1 = hash11(fi * 6.1 + 2.3);
+    float h2 = hash11(fi * 4.9 + 7.1);
+    float h3 = hash11(fi * 8.3 + 1.7);
+    float h4 = hash11(fi * 3.7 + 5.3);
+    float depth = h4;
+    float phase = fract(h2 + time * fall * (0.45 + depth * 1.1));
+    float sway_x = sin(time * (0.8 + h4 * 1.6) + h3 * 25.0) * (0.03 + 0.08 * h2);
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
+    float y = 0.52 - phase * 1.04;
+    float sz = 0.014 + 0.016 * depth;
+    float spin = time * (1.5 + h3 * 3.5) * tumble + h2 * 6.28;
+    float flip = abs(cos(spin));
+    vec2 q = rot2(p - vec2(x, y), spin * 0.8);
+    // The piece flips over like a coin: its width squeezes to an edge.
+    float d = max(abs(q.x) / (sz * 0.7 * max(flip, 0.05)), abs(q.y) / (sz * 0.45));
+    float piece = smoothstep(1.0, 0.75, d);
+    // Gold foil, with the occasional silver fleck.
+    vec3 gold = mix(vec3(1.0, 0.82, 0.25), vec3(1.0, 0.68, 0.18), h3);
+    gold = mix(gold, vec3(0.92, 0.9, 0.82), step(0.86, h2));
+    // A glint runs along the middle of a piece when it faces the light,
+    // not a whole white rectangle.
+    float glint = pow(flip, 16.0) * glitter * step(0.5, h3) * smoothstep(0.9, 0.15, abs(q.y) / (sz * 0.45));
+    vec3 col = gold * (0.75 + 0.5 * flip) + vec3(1.0, 0.98, 0.9) * glint;
+    float alpha = piece * (0.7 + 0.3 * depth);
+    c = mix(c, col, clamp(alpha, 0.0, 1.0) * active);
+  }
+  return vec4(c, 1.0);
+}"""
+    return assemble_effect(
+        "GoldConfetti",
+        "Gold confetti tumbles down the picture, flipping and glinting",
+        "Celebrate",
+        "effect, capcut, confetti, gold, celebrate, party",
+        uniforms,
+        "",
+        body,
+    )
+
+
 def main() raises:
     var out_dir = "crates/h3-transitions/transitions"
     var count = 0
@@ -542,5 +780,9 @@ def main() raises:
     fx_count += write_transition(fx_dir, "CelestialTwist", spec_celestial_twist())
     fx_count += write_transition(fx_dir, "LightStreak", spec_light_streak())
     fx_count += write_transition(fx_dir, "CuteLoading", spec_cute_loading())
+    fx_count += write_transition(fx_dir, "FaultyCassette", spec_faulty_cassette())
+    fx_count += write_transition(fx_dir, "PetalRain", spec_petal_rain())
+    fx_count += write_transition(fx_dir, "Thunderbolt", spec_thunderbolt())
+    fx_count += write_transition(fx_dir, "GoldConfetti", spec_gold_confetti())
     print("wrote " + String(fx_count) + " effects to " + fx_dir)
     print(String(count + fx_count) + " files generated")
