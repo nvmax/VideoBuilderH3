@@ -794,38 +794,37 @@ def spec_brainrotdanceclub() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the disco is")
     var body = """vec4 effect(vec2 uv) {
-  // Coarse pixel grid: flatten each cell to its centre colour.
+  float A = clamp(amount, 0.0, 1.0);
+  float t = time;
+  // clean high-res base - the calm "cover" look carries no pixel grid
+  vec3 c = getColor(uv).rgb;
+
+  // "brainrot" beat envelope: minimum at t~0.45 so the sampled frame is calm,
+  // surging on the beat to drive the pixelation + danceclub colour accents
+  float beatEnv = 0.5 + 0.5 * sin(t * 2.4 + 3.63);
+  beatEnv = beatEnv * beatEnv;
+  float rot = A * beatEnv;
+
+  // coarse pixel flatten + pink/cyan pops, mixed in by the beat only
   vec2 K = vec2(ratio, 1.0) * 10.0;
   vec2 cell = floor(uv * K);
-  vec3 c = getColor((cell + 0.5) / K).rgb;
-  float L = luma(c);
-
-  // Ordered-dither checkerboard that strobes with the beat.
-  float beat = floor(time * 2.4);
-  float phase = mod(cell.x + cell.y + beat, 2.0);
-  float thr = 0.5 + 0.16 * sin(time * 3.3 + hash21(cell) * 6.2831);
-  float on = step(L + (phase - 0.5) * 0.24, thr);
-
-  // Danceclub accents: pink-magenta mids, cyan pops.
+  vec3 pc = getColor((cell + 0.5) / K).rgb;
+  float beat = floor(t * 2.4);
   float pop = step(0.86, hash21(cell * 1.3 + beat * 3.7 + 11.0));
   vec3 accent = mix(vec3(1.0, 0.35, 0.72), vec3(0.3, 0.85, 1.0),
                     step(0.5, hash21(cell * 2.1 + beat * 1.9 + 5.0)));
-  float mid = smoothstep(0.12, 0.4, L) * (1.0 - smoothstep(0.62, 0.95, L));
-  c = mix(c, accent, pop * 0.9 * amount);
-  c = mix(c, accent, on * mid * 0.4 * amount);
+  pc = mix(pc, accent, pop * 0.9);
+  c = mix(c, pc, rot);
 
-  // Twinkling four-point star glints.
-  float sp = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float fi = float(i);
-    vec2 sc = vec2(0.2 + 0.6 * hash11(fi * 9.13 + 1.7), 0.15 + 0.7 * hash11(fi * 5.37 + 8.4));
-    vec2 sq = (uv - sc) * vec2(ratio, 1.0);
-    float tw = 0.5 + 0.5 * sin(time * 4.2 + fi * 1.9);
-    float rays = pow(max(0.0, 1.0 - abs(sq.x) * 10.0), 3.0)
-               + pow(max(0.0, 1.0 - abs(sq.y) * 10.0), 3.0);
-    sp += (rays + exp(-dot(sq, sq) * 300.0) * 0.8) * tw;
-  }
-  c += vec3(1.0, 0.97, 0.9) * sp * 0.35 * amount;
+  // one delicate twinkling star glint - the constant signature, present on
+  // the calm frame too (matches CapCut's single soft glint)
+  vec2 sc = vec2(0.62, 0.40);
+  vec2 sq = (uv - sc) * vec2(ratio, 1.0);
+  float tw = 0.55 + 0.45 * sin(t * 2.0 + 1.0);
+  float rays = pow(max(0.0, 1.0 - abs(sq.x) * 16.0), 3.0)
+             + pow(max(0.0, 1.0 - abs(sq.y) * 16.0), 3.0);
+  float glint = (rays * 0.35 + exp(-dot(sq, sq) * 700.0)) * tw;
+  c += vec3(1.0, 0.98, 0.94) * glint * 0.30 * A;
 
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
