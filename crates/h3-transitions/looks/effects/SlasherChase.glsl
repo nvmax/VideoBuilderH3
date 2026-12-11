@@ -10,14 +10,31 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 6.0);
-    for (int s = 0; s < 4; s++) {
-      float fs = float(s);
-      float y0 = fs / float(4.0);
-      float band = step(y0, uv.y) * step(uv.y, y0 + 1.0 / float(4.0));
-      float on = step(0.6, hash11(fs + tick));
-      float shift = (hash11(fs * 3.1 + tick) - 0.5) * 0.3 * on * amount;
-      c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * on);
-    }
+  float loopT = fract(time / 3.0);
+  // Chase drift: push-in then pull-out (scale 1 -> 1.5 -> 1), twice per loop.
+  float zoom = 1.0 + 0.5 * pow(sin(loopT * 6.28318 * 2.0), 2.0);
+  // Horizontal pan left then right (the anchor drifts across the frame).
+  float pan = sin(loopT * 6.28318) * 0.12 * ratio;
+  // Small rotation wobble like the package's +/- 3 degree rotate keyframes.
+  float rot = sin(loopT * 6.28318 * 2.0) * 0.05236;
+  // Motion speed drives the smear and the aberration.
+  float speed = abs(cos(loopT * 6.28318 * 2.0));
+  vec2 p = centred(uv);
+  vec2 q = rot2(p / zoom, rot);
+  q.x -= pan;
+  vec2 suv = uncentred(q);
+  // Directional motion-blur smear trailing the moving edges.
+  vec4 sm = motionBlur(suv, vec2(1.0, 0.0), 0.02 + 0.05 * speed);
+  vec3 base = sm.rgb;
+  // Red/cyan chromatic aberration swelling with motion speed.
+  float ca = (0.004 + 0.02 * speed) * amount;
+  vec3 col;
+  col.r = getColor(fold(suv + vec2(ca, ca * 0.3))).r;
+  col.g = base.g;
+  col.b = getColor(fold(suv - vec2(ca, ca * 0.3))).b;
+  c = col;
+  // Green-teal fill wash flashing across the frame (~5 pulses per loop).
+  float fill = pow(max(0.0, sin(loopT * 6.28318 * 5.0)), 6.0);
+  c = mix(c, vec3(0.2, 0.9, 0.75), fill * 0.5 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

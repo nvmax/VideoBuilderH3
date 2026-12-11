@@ -7,11 +7,42 @@
 
 // @param How strong the frame is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
+// @param How fast the border boil cycles
+uniform float speed; // = 1.0 (0.25 .. 3.0)
+// @param How soft the border edge is
+uniform float blur; // = 0.5 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  // The border boils: every seek frame re-draws the width, the line angle, the
+  // corner spikes and the halftone patches from fresh hashes, like the package's
+  // four-frame hand-drawn sequence played back by the bezier seek script.
+  float fr = floor(time * speed * 4.0);
+  float soft = 0.015 + blur * 0.05;
   float m = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    float border = smoothstep(0.07, 0.07 * 0.5, m);
-    c = mix(c, vec3(0.04, 0.04, 0.04), border * amount);
+  // Border width wobbles per frame and along the edge; the line angle wobbles too.
+  float wBase = 0.075 * (0.72 + 0.55 * hash11(fr * 3.17 + 0.9));
+  float angWob = sin((uv.x * ratio + uv.y) * 34.0 + fr * 2.4) * 0.006;
+  float edgeN = (hash21(vec2(floor(uv.x * 20.0), fr)) - 0.5) * 0.016 + (hash21(vec2(floor(uv.y * 20.0), fr + 7.0)) - 0.5) * 0.016;
+  float w = wBase + angWob + edgeN;
+  float border = smoothstep(w + soft, w * 0.4, m);
+  // Cream hand-inked line along the inner edge of the border.
+  float lineMask = smoothstep(0.012 + soft * 0.5, 0.0, abs(m - w * 0.52)) * border;
+  // Corner spikes stab inward from each corner, re-drawn every frame.
+  float dc = length(abs(p) - vec2(0.5 * ratio, 0.5));
+  float ci = step(0.0, p.x) + step(0.0, p.y) * 2.0;
+  float spikeR = 0.07 + 0.05 * hash11(fr * 5.71 + ci * 3.13);
+  float spike = smoothstep(spikeR, spikeR * 0.25, dc);
+  // Halftone patches re-draw inside the border band every frame.
+  float dots = step(0.55, hash21(floor(uv * vec2(ratio, 1.0) * 34.0) + fr * 11.0)) * border;
+  // White grunge dust over the interior, re-rolled every frame.
+  float grunge = step(0.986, hash21(floor(uv * vec2(ratio, 1.0) * 150.0) + fr * 13.0 + 3.0));
+  vec3 borderCol = vec3(0.045, 0.045, 0.05);
+  borderCol = mix(borderCol, vec3(0.93, 0.89, 0.78), lineMask);
+  borderCol = mix(borderCol, vec3(0.95, 0.93, 0.88), spike * 0.9);
+  borderCol += vec3(0.45, 0.4, 0.36) * dots * 0.6;
+  c = mix(c, borderCol, border * amount);
+  c += vec3(0.9, 0.88, 0.82) * grunge * (1.0 - border) * amount * 0.55;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -10,14 +10,31 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 6.0);
-    for (int s = 0; s < 4; s++) {
-      float fs = float(s);
-      float y0 = fs / float(4.0);
-      float band = step(y0, uv.y) * step(uv.y, y0 + 1.0 / float(4.0));
-      float on = step(0.6, hash11(fs + tick));
-      float shift = (hash11(fs * 3.1 + tick) - 0.5) * 0.3 * on * amount;
-      c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * on);
-    }
+  vec2 p = centred(uv);
+  // The package loops over ~2.97s; mirror that period.
+  float loopT = fract(time / 2.9667);
+  // Orientation flips mid-loop: the diagonal pane runs top-left then top-right.
+  float dir = loopT < 0.5 ? 1.0 : -1.0;
+  // Diagonal linear-wipe coordinate (45-degree family), hard edge like the package.
+  float diag = (p.x * dir + p.y) * 0.70710678;
+  // Two linear-wipe stages sweep across like LumiLinearWipe progress 0.3 / 0.7.
+  float sweep = fract(loopT * 2.0);
+  float edgePos = mix(-1.3, 1.3, sweep);
+  // Hard-edged bright pane wedge; width grows then vanishes (scale 100 -> 150 -> 100).
+  float width = 0.35 + 0.25 * sin(loopT * 6.28318);
+  float pane = smoothstep(width, width - 0.02, abs(diag - edgePos));
+  // Exposure: the loop opens on a pure-black jump then snaps to full light.
+  float open = smoothstep(0.0, 0.08, loopT);
+  float exposure = mix(0.0, 1.0, open);
+  // Recurring blown-white flashes on a steady ~8-frame cut rhythm (30fps).
+  float cut = floor(time * 3.75);
+  float flash = step(0.55, hash11(cut * 1.37 + 4.1));
+  float flashEnv = flash * (0.6 + 0.4 * sin(time * 40.0));
+  // The pane is a bright wedge over the picture; exposure lifts the whole frame.
+  vec3 paneCol = vec3(1.0) * (0.85 + 0.15 * flashEnv);
+  c = mix(c, paneCol, pane * amount);
+  c *= mix(1.0, exposure * (1.0 + 1.6 * flashEnv), amount);
+  // Baseline floor so the pane stays visible at time 0.45 between flashes.
+  c += vec3(0.06) * pane * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

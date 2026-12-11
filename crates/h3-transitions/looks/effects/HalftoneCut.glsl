@@ -7,13 +7,52 @@
 
 // @param How strong the halftone is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param How fast the hatch and stripes animate
+uniform float speed; // = 1.0 (0.0 .. 3.0)
+// @param How far the colours are pulled apart
+uniform float prism; // = 0.5 (0.0 .. 1.0)
+// @param How much the hatch blooms
+uniform float glow; // = 0.6 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 g = fract(uv * vec2(ratio, 1.0) * 12.0) - 0.5;
-  float l = luma(getColor(uv).rgb);
+  // Prism split: the channels sample at slightly offset positions.
+  float pr = prism * 0.012;
+  vec3 c;
+  c.r = getColor(fold(uv + vec2(pr, 0.0))).r;
+  c.g = getColor(uv).g;
+  c.b = getColor(fold(uv - vec2(pr, 0.0))).b;
+  vec2 p = centred(uv);
+  // Halftone dot grid, drifting slowly so the comic texture never sits static.
+  vec2 g = fract(uv * vec2(ratio, 1.0) * 12.0 + vec2(time * speed * 0.3, 0.0)) - 0.5;
+  float l = luma(c);
   float rad = (1.0 - l) * 0.45;
-  float dot = smoothstep(rad, rad - 0.08, length(g));
-  c = mix(c, vec3(0.1, 0.1, 0.12), dot * amount);
+  float dots = smoothstep(rad, rad - 0.08, length(g));
+  c = mix(c, vec3(0.1, 0.1, 0.12), dots * amount);
+  // Two horizontal line-hatch bands whose orientation rotates and whose segments
+  // drift and fade in/out, like the package's animated hatch overlay.
+  float hatch = 0.0;
+  for (int b = 0; b < 2; b++) {
+    float fb = float(b);
+    float bandY = mix(0.32, 0.68, fb);
+    float inBand = smoothstep(0.16, 0.06, abs(uv.y - bandY));
+    float ang = time * speed * (0.6 + fb * 0.4) + fb * 1.2;
+    vec2 hp = rot2(p - vec2(0.0, bandY - 0.5), ang);
+    float lx = fract(hp.x * 14.0 + time * speed * 2.0);
+    float lines = smoothstep(0.12, 0.0, abs(lx - 0.5));
+    float seg = floor(hp.x * 14.0 + time * speed * 2.0);
+    float segFade = step(0.3, hash21(vec2(seg, fb + floor(time * speed * 3.0))));
+    hatch += inBand * lines * segFade;
+  }
+  c = mix(c, vec3(0.95), clamp(hatch, 0.0, 1.0) * amount * 0.9);
+  // Pulsing / inverting stripe mask that rotates and drifts over the whole frame.
+  float sang = time * speed * 0.8;
+  vec2 sp = rot2(p, sang);
+  float stripeW = 0.10 + 0.06 * sin(time * speed * 3.0);
+  float stripes = smoothstep(stripeW, stripeW * 0.4, abs(fract(sp.x * 6.0) - 0.5));
+  float invert = step(0.5, fract(time * speed * 0.5));
+  vec3 stripeCol = mix(vec3(0.02), vec3(0.98), invert);
+  c = mix(c, stripeCol, stripes * amount * 0.6);
+  // Glow bloom over the bright hatch strokes.
+  c += vec3(0.9, 0.85, 0.7) * clamp(hatch, 0.0, 1.0) * glow * 0.5;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

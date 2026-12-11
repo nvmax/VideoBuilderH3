@@ -10,9 +10,52 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float e = edgeAt(uv, 0.004);
-  float trace = smoothstep(0.15, 0.4, e);
-  vec3 rc = hsv2rgb(vec3(fract(uv.x * 2.0 + time * 0.3), 0.9, 1.0));
-  c = mix(c, rc, trace * amount * 0.8);
+  vec2 p = centred(uv);
+  // The package holds a fixed four-corner rainbow field — yellow top-left,
+  // red bottom-left, cyan top-right, magenta bottom-right — and only the mask
+  // moves; the hue field never cycles or shifts.
+  vec3 tl = vec3(1.0, 0.90, 0.15);
+  vec3 tr = vec3(0.15, 0.85, 1.0);
+  vec3 bl = vec3(0.95, 0.12, 0.18);
+  vec3 br = vec3(0.95, 0.20, 0.85);
+  vec3 rain = mix(mix(tl, tr, uv.x), mix(bl, br, uv.x), uv.y);
+  // A morphing metaball mask reveals it: seven blobs drift, stretch, split and
+  // merge over the 90-frame (3 s) sequence. Every frequency is a multiple of
+  // 2 pi / 3 s so the mask loops cleanly; radii never go negative.
+  float w = 2.0943951;
+  float field = 0.0;
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    float k1 = 1.0 + floor(h1 * 3.0);
+    float k2 = 1.0 + floor(h2 * 3.0);
+    float k3 = 1.0 + floor(h3 * 2.0);
+    float bx = (h2 - 0.5) * 0.95 * ratio;
+    float by = (h3 - 0.5) * 0.95;
+    float ax = 0.14 + 0.26 * h1;
+    float ay = 0.12 + 0.24 * h4;
+    float cx = bx + ax * sin(k1 * w * time + h4 * 6.2831853);
+    float cy = by + ay * cos(k2 * w * time + h1 * 6.2831853);
+    float rad = (0.10 + 0.17 * h4) * (0.72 + 0.40 * sin(k3 * w * time + h2 * 6.2831853));
+    rad = max(rad, 0.035);
+    float stretch = 1.0 + 0.85 * sin(k2 * w * time + h3 * 6.2831853);
+    vec2 d = p - vec2(cx, cy);
+    d = vec2(d.x / stretch, d.y * stretch);
+    field += (rad * rad) / max(dot(d, d), 0.0004);
+  }
+  float mask = smoothstep(0.90, 1.35, field);
+  // The package also traces the picture's edges (FindEdge pass): inline edge
+  // magnitude tinted with the same fixed rainbow.
+  vec2 o = vec2(0.004 / ratio, 0.004);
+  float l0 = luma(getColor(fold(uv)).rgb);
+  float lx = luma(getColor(fold(uv + vec2(o.x, 0.0))).rgb);
+  float ly = luma(getColor(fold(uv + vec2(0.0, o.y))).rgb);
+  float e = length(vec2(lx - l0, ly - l0)) * 2.5;
+  float trace = smoothstep(0.12, 0.40, e);
+  c = mix(c, rain, clamp(mask, 0.0, 1.0) * amount);
+  c = mix(c, rain, trace * amount * 0.35);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

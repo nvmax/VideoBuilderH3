@@ -7,12 +7,45 @@
 
 // @param How strong the glow is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param How fast the crests travel along the strands
+uniform float wave; // = 1.0 (0.0 .. 3.0)
+// @param How much the ribbons breathe between sheet and strand
+uniform float breathe; // = 0.6 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float rr = 0.3 + 0.08 * sin(time * 1.4);
-  float g = smoothstep(0.06, 0.0, abs(d - rr)) * (0.7 + 0.3 * sin(time * 1.4 * 2.0));
-  c += vec3(0.3, 1.0, 0.8) * clamp(g * amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+  float y = uv.y;
+  vec3 add = vec3(0.0);
+  // Two vertical neon ribbon curtains: blue-cyan left, red-magenta right.
+  for (int s = 0; s < 2; s++) {
+    float fs = float(s);
+    float side = fs * 2.0 - 1.0;
+    float baseX = side * 0.22 * ratio;
+    // Traveling sine wave: the crest moves along the strand over time.
+    float wv = sin(y * (6.0 + fs * 2.0) - time * wave * (2.0 + fs) + fs * 2.1);
+    float cx = baseX + wv * 0.06 * ratio;
+    // Breathing width between a broad soft sheet and a thin flame-tipped strand.
+    float br = 0.5 + 0.5 * sin(time * breathe * 2.2 + fs * 1.7);
+    float width = mix(0.10, 0.03, br) * (0.6 + 0.4 * hash11(fs + floor(time * 2.0)));
+    float tip = smoothstep(0.0, 0.15, y) * smoothstep(1.0, 0.85, y);
+    width *= mix(1.0, tip, 0.7);
+    float dx = abs(p.x - cx);
+    float core = exp(-dx * dx / (width * width * 0.15));
+    float glow = exp(-dx * dx / (width * width * 1.2));
+    // A bright knot slides along the strand.
+    float knotY = fract(time * (0.3 + fs * 0.2) + fs * 0.5);
+    float knot = exp(-pow((y - knotY) * 6.0, 2.0)) * exp(-dx * dx / (width * width * 0.4));
+    // Fixed colour identity: white-hot core, coloured fringe (pink-magenta / crimson).
+    vec3 coreCol = mix(vec3(0.8, 0.95, 1.0), vec3(1.0, 0.85, 0.9), fs);
+    vec3 fringeCol = mix(vec3(0.2, 0.5, 1.0), vec3(1.0, 0.2, 0.45), fs);
+    vec3 ribbon = coreCol * core + fringeCol * glow * 0.7;
+    ribbon += vec3(1.0) * knot * 0.8;
+    add += ribbon * amount;
+  }
+  c += add;
+  // Baseline aura floor so the ribbons read even at the breathing minima.
+  c += vec3(0.15, 0.3, 0.5) * exp(-pow((p.x + 0.22 * ratio) * 3.0, 2.0)) * 0.12 * amount;
+  c += vec3(0.5, 0.12, 0.3) * exp(-pow((p.x - 0.22 * ratio) * 3.0, 2.0)) * 0.12 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

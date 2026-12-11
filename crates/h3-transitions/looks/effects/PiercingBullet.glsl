@@ -10,16 +10,67 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.6);
-  float bx = t2 * 1.4 - 0.2;
-  float d = abs(uv.y - 0.5);
-  float trail = smoothstep(0.06, 0.0, d) * step(uv.x, bx) * smoothstep(bx - 0.6, bx, uv.x);
-  float glow = smoothstep(0.16, 0.0, d) * step(uv.x, bx) * smoothstep(bx - 0.6, bx, uv.x);
-  float head = smoothstep(0.12, 0.0, length((uv - vec2(bx, 0.5)) * vec2(ratio, 1.0)));
-  float impact = smoothstep(0.25, 0.0, length((uv - vec2(0.82, 0.5)) * vec2(ratio, 1.0))) * step(0.75, t2);
-  c += vec3(1.0, 0.8, 0.4) * glow * 0.35 * amount;
-  c += vec3(1.0, 0.9, 0.6) * trail * amount;
-  c += vec3(1.0) * head * amount;
-  c += vec3(1.0, 0.7, 0.3) * impact * amount * 0.7;
+  vec2 p = centred(uv);
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  // The package layers three centred clips: a glass-shatter impact on its own
+  // 1.37 s loop, a shockwave ring and a bullet scale-pulse on a 3 s loop.
+  // Nothing traverses the frame — every event sits at the centre.
+  float loopA = fract(time * 0.3333333);
+  float loopB = fract(time * 0.7317073);
+  float burst = max(smoothstep(0.0, 0.05, loopB) * (1.0 - smoothstep(0.75, 0.95, loopB)), exp(-((loopA - 0.5) * 9.0) * ((loopA - 0.5) * 9.0)));
+  // Radial blur smears the picture while the impact reads.
+  c = radialBlur(uv, vec2(0.5), 0.045 * burst * amount).rgb;
+  // Faint cool core so the frame never goes fully inert.
+  c += vec3(0.50, 0.55, 0.60) * 0.04 * smoothstep(0.20, 0.0, r) * amount;
+  // --- glass shatter: cracks radiate from the centre into white polygonal shards ---
+  float crackLen = 0.78 * (1.0 - pow(1.0 - clamp(loopB / 0.30, 0.0, 1.0), 3.0));
+  float shatterEnv = smoothstep(0.0, 0.04, loopB) * (1.0 - smoothstep(0.86, 1.0, loopB));
+  float cracks = 0.0;
+  for (int k = 0; k < 14; k++) {
+    float fk = float(k);
+    float th = fk * 0.4487990 + (hash11(fk * 7.31 + 0.37) - 0.5) * 0.22;
+    float da = abs(mod(a - th + 3.1415927, 6.2831853) - 3.1415927);
+    float wid = 0.0035 + 0.0030 * hash11(fk * 3.77);
+    cracks = max(cracks, smoothstep(wid, 0.0, da * max(r, 0.02)) * step(r, crackLen));
+  }
+  float sector = floor((a + 3.1415927) / 0.4487990);
+  float ringI = floor(r / 0.085);
+  float shardHash = hash21(vec2(sector, ringI) * 1.13 + 7.7);
+  float shardOn = step(0.45, shardHash);
+  float holeR = 0.11 * smoothstep(0.04, 0.40, loopB);
+  float shardZone = smoothstep(crackLen + 0.05, crackLen - 0.10, r) * smoothstep(holeR * 0.90, holeR * 1.30, r);
+  float shards = shardOn * shardZone * (0.30 + 0.70 * cracks) * shatterEnv;
+  c += vec3(0.95) * cracks * shatterEnv * amount;
+  c += vec3(0.90) * shards * amount;
+  // Central black hole: opens, holds, then fades for the loop point.
+  float hole = smoothstep(holeR, holeR * 0.65, r) * (1.0 - smoothstep(0.88, 1.0, loopB)) * amount;
+  c = mix(c, vec3(0.0), clamp(hole, 0.0, 1.0));
+  // --- shockwave ring: one centred white ring expanding and vanishing ---
+  float ringR = 0.10 + 0.72 * loopA;
+  float ring = smoothstep(0.05, 0.0, abs(r - ringR)) * smoothstep(0.0, 0.03, loopA) * (1.0 - smoothstep(0.55, 0.95, loopA));
+  c += vec3(1.0) * ring * 0.80 * amount;
+  // --- bullet scale-pulse: stationary streak + bullet scale up, flash at the
+  // midpoint, scale back down; the streak flips from vertical to horizontal ---
+  float pulse = sin(loopA * 3.1415927);
+  float scale = 0.35 + 1.30 * pulse;
+  vec2 sa = mix(vec2(0.020, 0.055), vec2(0.150, 0.030), pulse);
+  float streak = smoothstep(1.0, 0.55, length(p / sa));
+  vec2 bq = p / vec2(0.055 * scale, 0.022 * scale);
+  float bullet = smoothstep(1.0, 0.60, length(bq));
+  vec2 bq2 = (p - vec2(0.050 * scale, 0.0)) / vec2(0.030 * scale, 0.016 * scale);
+  bullet = clamp(bullet + smoothstep(1.0, 0.40, length(bq2)), 0.0, 1.0);
+  float flash = exp(-((loopA - 0.5) * 10.0) * ((loopA - 0.5) * 10.0));
+  vec3 streakCol = mix(vec3(0.90), vec3(1.0, 0.95, 0.70), flash);
+  vec3 bulletCol = mix(vec3(0.75, 0.60, 0.35), vec3(1.0, 0.85, 0.30), flash);
+  c += streakCol * streak * (0.35 + 0.65 * pulse) * amount;
+  c += bulletCol * bullet * (0.45 + 0.55 * pulse) * amount;
+  // Forward flash spike at the midpoint.
+  float spike = exp(-((loopA - 0.5) * 12.0) * ((loopA - 0.5) * 12.0)) * smoothstep(0.30, 0.0, abs(p.y)) * smoothstep(0.45, 0.0, abs(p.x));
+  c += vec3(1.0, 0.95, 0.80) * spike * 0.80 * amount;
+  // --- caustics: light web shimmering over the impact ---
+  float ca = vnoise(p * 7.0 + vec2(time * 0.9, time * 0.6));
+  float ridge = pow(1.0 - abs(2.0 * ca - 1.0), 3.0);
+  c += vec3(0.70, 0.85, 1.0) * ridge * burst * 0.30 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

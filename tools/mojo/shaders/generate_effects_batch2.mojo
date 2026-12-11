@@ -264,10 +264,48 @@ def spec_heartdoodles() -> String:
     uniforms += param_line("fall", "float", "0.08", "0.03", "0.3", "How fast the hearts drift")
     uniforms += param_line("sway", "float", "0.6", "0.0", "1.0", "How much the hearts weave side to side")
     uniforms += param_line("size", "float", "0.055", "0.025", "0.09", "How big the hearts are")
-    var body = h_fall_particles("""28""", """count""", """fall""", """sway""", """size""", """2.0""", """vec2 hq = q / (sz * 0.32);
-    float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  // The package loops a 19-frame doodle sequence over a fixed lattice: the
+  // hearts never translate, spin or pop — only their style state changes and
+  // the hand-drawn lines boil in place.
+  float seq = fract(time * fall * 20.0);
+  float frame = floor(seq * 19.0);
+  for (int i = 0; i < 24; i++) {
+    float alive = step(float(i) + 0.5, float(count));
+    float fi = float(i);
+    // Fixed lattice slot plus a time-free jitter, so the lattice never moves.
+    float cc = mod(fi, 5.0);
+    float row = floor(fi / 5.0);
+    float jx = (hash11(fi * 5.7 + 1.3) - 0.5) * 0.10;
+    float jy = (hash11(fi * 9.1 + 4.7) - 0.5) * 0.10;
+    float x = ((cc + 0.5) / 5.0 - 0.5) * 0.86 * ratio + jx;
+    float y = ((row + 0.5) / 5.0 - 0.5) * 0.86 + jy;
+    float sz = size * (0.75 + 0.50 * hash11(fi * 3.3 + 8.2));
+    // Hand-drawn boil: the whole heart jumps to a new sketchy offset every
+    // sequence frame, and the contour itself wobbles with frame-keyed noise.
+    vec2 boil = vec2(hash11(fi * 7.7 + frame * 13.1), hash11(fi * 4.1 + frame * 7.3)) - 0.5;
+    vec2 q = p - vec2(x, y) + boil * sz * 0.40 * sway;
+    vec2 hq = q / (sz * 0.32);
+    float wob = (vnoise(hq * 2.0 + fi * 10.0 + frame * 3.0) - 0.5) * 0.35 * sway;
+    float hx = hq.x * hq.x + hq.y * hq.y - 1.0 + wob;
     float heart = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
-    float mask = smoothstep(0.08, -0.06, heart);""", """vec3 col = mix(vec3(0.95, 0.25, 0.35), vec3(1.0, 0.55, 0.62), smoothstep(-0.6, 0.6, hq.y));""", """float alpha = mask * (0.6 + 0.4 * depth);""", """mix""", """1""")
+    float fill = smoothstep(0.06, -0.05, heart);
+    float ring = smoothstep(0.22, 0.0, abs(heart + 0.02));
+    // Style state keyed on the sequence phase: hollow outlines on frames 0-3,
+    // solid fills on frames 4-10, mixed on frame 11, fading back to hollow.
+    float mainFill = smoothstep(3.5, 4.5, frame) - smoothstep(10.5, 11.5, frame);
+    float mixedP = smoothstep(10.5, 11.0, frame) * (1.0 - smoothstep(14.0, 16.5, frame));
+    float flick = step(0.72, hash11(fi * 9.13 + frame * 5.71)) * (1.0 - smoothstep(3.0, 4.0, frame));
+    float fillAmt = clamp(mainFill + 0.55 * mixedP + 0.85 * flick, 0.0, 1.0);
+    float mask = clamp(mix(ring, fill, fillAmt) + fill * 0.15, 0.0, 1.0);
+    vec3 col = vec3(0.90, 0.13, 0.20);
+    float alpha = clamp(mask, 0.0, 1.0) * alive * (0.75 + 0.25 * hash11(fi * 6.1 + 2.2)) * (0.80 + 0.20 * hash11(fi * 2.7 + frame * 4.1));
+    c = mix(c, col, alpha);
+  }
+  return vec4(c, 1.0);
+}"""
     return assemble_effect(
         "HeartDoodles",
         "Soft hearts float up the picture, tumbling as they drift",
@@ -478,18 +516,43 @@ def spec_laserweb() -> String:
     uniforms += param_line("amount", "float", "1.0", "0.0", "2.0", "How bright the lasers are")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // A lattice of laser lines; cells pulse on their own schedule.
-  vec2 g = uv * vec2(ratio * float(grid), float(grid));
-  vec2 cell = floor(g);
-  vec2 f = fract(g);
-  float drift = time * 0.15;
-  float lx = smoothstep(0.03, 0.0, min(f.x, 1.0 - f.x));
-  float ly = smoothstep(0.03, 0.0, min(f.y, 1.0 - f.y));
-  float line = max(lx, ly);
-  float pulse = 0.35 + 0.65 * hash21(cell + floor(time * 2.0) * 3.0);
-  float cell_glow = exp(-length(f - 0.5) * length(f - 0.5) * 18.0) * step(0.8, hash21(cell + 5.0)) * (0.5 + 0.5 * sin(time * 3.0 + hash11(cell.x + cell.y) * 6.28));
-  vec3 laser = mix(vec3(1.0, 0.25, 0.55), vec3(0.3, 0.9, 1.0), hash21(cell + floor(time * 2.0)));
-  c += laser * (line * pulse * 0.7 + cell_glow * 0.5) * amount;
+  vec2 p = centred(uv);
+  float loopT = fract(time / 3.0);
+  // Build-up / burst rhythm: grow, peak, collapse to dark minima, re-expand.
+  float build = smoothstep(0.0, 0.35, loopT);
+  float minima = smoothstep(0.42, 0.5, loopT) * (1.0 - smoothstep(0.5, 0.58, loopT));
+  float burst = smoothstep(0.58, 0.9, loopT);
+  float energy = clamp(build * (1.0 - minima) + burst * 1.2, 0.0, 1.4);
+  // Kaleidoscopic mirror about both axes, rotated to the diagonal beams.
+  vec2 k = abs(p);
+  vec2 r = rot2(k, 0.785398);
+  // Node lattice; nodes migrate along the perimeter over time.
+  float cells = float(grid);
+  float migr = loopT * 0.5;
+  vec2 g = (r + vec2(migr, migr * 0.5)) * cells;
+  vec2 f = fract(g) - 0.5;
+  // Beam lines along the two diagonal families; width grows with energy.
+  float bw = 0.07 * (0.35 + energy);
+  float beamX = smoothstep(bw, 0.0, abs(f.x));
+  float beamY = smoothstep(bw, 0.0, abs(f.y));
+  float beam = max(beamX, beamY) * energy;
+  // Four-pointed node flares at the lattice nodes.
+  float nd = length(f);
+  float na = atan(f.y, f.x);
+  float flare = exp(-nd * nd * 26.0);
+  float spikes = pow(abs(cos(na * 2.0)), 8.0) + pow(abs(sin(na * 2.0)), 8.0);
+  flare += spikes * exp(-nd * 3.0) * 0.7;
+  flare *= energy;
+  // Diamond / hourglass voids darken the cell centres at peak density.
+  float voids = 1.0 - smoothstep(0.3, 0.45, loopT) * (1.0 - smoothstep(0.45, 0.55, loopT)) * 0.6 * smoothstep(0.25, 0.0, nd);
+  // Left half white/gray fixed, right half cycles hue with cyan accents.
+  float right = step(0.0, p.x);
+  float hue = fract(0.62 + loopT * 1.4 + p.y * 0.25);
+  vec3 rightCol = hsv2rgb(vec3(hue, 0.85, 1.0));
+  rightCol = mix(rightCol, vec3(0.3, 0.9, 1.0), 0.35);
+  vec3 leftCol = vec3(0.9, 0.92, 0.96);
+  vec3 laser = mix(leftCol, rightCol, right);
+  c += laser * (beam * 0.9 + flare) * amount * voids;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

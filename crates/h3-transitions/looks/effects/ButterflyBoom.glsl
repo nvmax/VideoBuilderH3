@@ -17,6 +17,14 @@ uniform float size; // = 0.05 (0.025 .. 0.08)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // One radial boom per loop: the butterflies burst from the centre like a
+  // firework or dandelion head, brightness peaks early then decays
+  // monotonically back to black, and the loop restarts cleanly.
+  float loopT = fract(time * fall);
+  float env = smoothstep(0.0, 0.06, loopT) * exp(-max(loopT - 0.12, 0.0) * 3.0) * (1.0 - smoothstep(0.82, 1.0, loopT));
+  float expand = 1.0 - pow(1.0 - clamp(loopT * 1.5, 0.0, 1.0), 3.0);
+  // Faint green core so the effect still reads between booms.
+  c += vec3(0.15, 0.50, 0.25) * 0.05 * smoothstep(0.30, 0.0, length(p));
   for (int i = 0; i < 16; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -24,28 +32,44 @@ vec4 effect(vec2 uv) {
     float h2 = hash11(fi * 9.1 + 4.7);
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float flap = abs(sin(time * (5.0 + h3 * 5.0) + h1 * 20.0));
-    vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.3, q.y - sz * 0.12), -0.6);
-    float fd = length(w1 / vec2(sz * (0.42 + 0.22 * flap), sz * 0.2));
+    float ang = h1 * 6.2831853;
+    float rad = (0.28 + 0.55 * h2) * expand;
+    vec2 pos = vec2(cos(ang), sin(ang)) * rad;
+    pos.y -= 0.08 * loopT * loopT;
+    float sz = size * (0.55 + 0.90 * h4);
+    float spin = ang + 1.5707963 + time * sway * (1.0 + h3) * 2.0 + h3 * 6.2831853;
+    vec2 q = rot2(p - pos, spin);
+    float flap = abs(sin(time * (6.0 + h3 * 6.0) + h1 * 20.0));
+    vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.30, q.y - sz * 0.12), -0.6);
+    float fd = length(w1 / vec2(sz * (0.42 + 0.22 * flap), sz * 0.20));
     float fore = smoothstep(1.0, 0.75, fd);
     vec2 w2 = rot2(vec2(abs(q.x) - sz * 0.24, q.y + sz * 0.16), 0.45);
-    float hd = length(w2 / vec2(sz * (0.3 + 0.18 * flap), sz * 0.16));
+    float hd = length(w2 / vec2(sz * (0.30 + 0.18 * flap), sz * 0.16));
     float hind = smoothstep(1.0, 0.75, hd);
     float wing = max(fore, hind);
-    float bod = smoothstep(sz * 0.1, sz * 0.03, length(q / vec2(sz * 0.09, sz * 0.38)));
-    float head = smoothstep(sz * 0.07, sz * 0.02, length(q - vec2(0.0, sz * 0.4)));
+    float bod = smoothstep(sz * 0.10, sz * 0.03, length(q / vec2(sz * 0.09, sz * 0.38)));
+    float head = smoothstep(sz * 0.07, sz * 0.02, length(q - vec2(0.0, sz * 0.40)));
     float mask = max(max(wing, bod), head);
-    vec3 col = vec3(1.0, 0.72, 0.25);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
+    vec3 col = mix(vec3(0.30, 0.95, 0.35), vec3(0.35, 0.95, 1.0), hind);
+    col = mix(col, col * 0.35, smoothstep(0.75, 1.0, min(fd, hd)) * wing);
+    col = mix(vec3(0.06, 0.10, 0.07), col, wing);
+    col = mix(col, vec3(0.05, 0.09, 0.06), max(bod, head));
+    float alpha = clamp(mask, 0.0, 1.0) * env * (0.55 + 0.45 * h4);
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+    // Cyan glowing dot riding on each butterfly's head.
+    float dotm = smoothstep(sz * 0.16, sz * 0.04, length(q - vec2(0.0, sz * 0.40)));
+    c += vec3(0.40, 1.0, 1.0) * dotm * env * 0.80 * alive;
+    // Radial motion trail pointing back at the centre.
+    vec2 dirv = vec2(cos(ang), sin(ang));
+    vec2 rel = p - pos;
+    float back = -dot(rel, dirv);
+    float perp = abs(dot(rel, vec2(-dirv.y, dirv.x)));
+    float trailLen = 0.10 + 0.16 * h2;
+    float trail = smoothstep(0.018, 0.0, perp) * step(0.0, back) * smoothstep(trailLen, trailLen * 0.20, back);
+    c += vec3(0.30, 1.0, 0.60) * trail * env * 0.25 * alive;
   }
-  return vec4(c, 1.0);
+  // Muzzle flash at the moment of the boom.
+  float flash = exp(-loopT * 16.0) * smoothstep(0.0, 0.015, loopT);
+  c += vec3(0.75, 1.0, 0.85) * flash * smoothstep(0.22, 0.0, length(p)) * 0.90;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

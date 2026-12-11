@@ -7,17 +7,51 @@
 
 // @param How strong the polygons are
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param How fast the polygons pop and strobe
+uniform float rate; // = 6.0 (1.0 .. 12.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  for (int i = 0; i < 8; i++) {
-    float fi = float(i);
-    float a = time * (0.5 + hash11(fi * 3.3)) + fi * 1.05;
-    vec2 pos = vec2(sin(a * 1.3 + fi), cos(a * 0.9 + fi * 2.0)) * 0.4;
-    vec2 pq = rot2(centred(uv) - pos, a * 2.0);
-    float tri = abs(pq.x) * 0.87 + abs(pq.y) * 0.5 - 0.12;
-    float poly = smoothstep(0.02, -0.02, tri);
-    c += vec3(0.4, 1.0, 0.7) * poly * amount * (0.4 + 0.6 * hash11(fi + floor(time * 3.0)));
-  }
+  vec2 p = centred(uv);
+  // Abrupt strobe cadence: time quantised into beats; each beat is hashed to a
+  // polygon pop, a polarity flash, or a mostly static hold - never smooth motion.
+  float beat = floor(time * rate);
+  float beatF = fract(time * rate);
+  float pop = step(0.60, hash11(beat * 7.31 + 1.7));
+  float flash = step(0.80, hash11(beat * 3.77 + 5.1)) * step(0.5, beatF);
+  // Binary polygon mask that strobes for one beat: a hashed triangle pops and
+  // warps the footage inside it, with a neon rim for the first half of the beat.
+  vec2 pc = vec2((hash11(beat * 5.13 + 2.9) - 0.5) * 0.9 * ratio, (hash11(beat * 9.71 + 6.3) - 0.5) * 0.7);
+  vec2 q = rot2(p - pc, hash11(beat * 4.19 + 8.8) * 6.2831853);
+  float tri = abs(q.x) * 0.87 + abs(q.y) * 0.5 - (0.10 + 0.08 * hash11(beat * 6.61 + 3.4));
+  float mask = step(tri, 0.0);
+  float rim = smoothstep(0.025, 0.0, abs(tri)) * pop * step(beatF, 0.5);
+  float ghost = smoothstep(0.012, 0.0, abs(tri)) * (1.0 - pop) * 0.30;
+  float plen = length(p - pc) + 0.0001;
+  vec2 warp = (p - pc) / plen * mask * pop * amount * 0.06;
+  // Scrolling horizontal glitch bars from the matte: bands re-roll per beat and
+  // slide sideways; one runner bar shrinks and slides across each beat.
+  float band = floor((uv.y + time * 0.4) * 13.0);
+  float bandOn = step(0.52, hash21(vec2(band, beat)));
+  float bandShift = (hash21(vec2(band + 11.0, beat)) - 0.5) * 0.10 * bandOn * amount;
+  float runnerY = hash11(beat * 8.33 + 4.7);
+  float runnerX = fract(beatF * 1.2 + hash11(beat * 2.11 + 0.5));
+  float runnerW = 0.45 * (1.0 - beatF) + 0.08;
+  float runner = step(abs(uv.y - runnerY), 0.014) * step(abs(uv.x - runnerX), runnerW * 0.5) * amount;
+  float barShift = bandShift + runner * (hash21(vec2(band, beat + 3.0)) - 0.5) * 0.16;
+  // Chromatic aberration kicks in with the polygon pop and the bars.
+  float ca = (mask * pop * 0.006 + abs(barShift) * 0.25) * amount;
+  vec2 suv = uv + vec2(barShift, 0.0) + warp / vec2(ratio, 1.0);
+  vec3 c;
+  c.r = getColor(fold(suv + vec2(ca, 0.0))).r;
+  c.g = getColor(fold(suv)).g;
+  c.b = getColor(fold(suv - vec2(ca, 0.0))).b;
+  // Full-frame white polarity flash right after the polygon pops.
+  c = mix(c, vec3(1.0) - c, flash * amount * 0.85);
+  c += vec3(1.0, 0.98, 0.92) * flash * amount * 0.5;
+  // Neon rim on the popping polygon, and a faint ghost polygon between pops.
+  c += vec3(0.35, 1.0, 0.65) * rim * amount;
+  c += vec3(0.35, 1.0, 0.65) * ghost * amount;
+  // Faint constant scanline shimmer so the picture never sits fully still.
+  c *= 1.0 - 0.05 * amount * step(0.5, fract(uv.y * 90.0 + beat * 0.37));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

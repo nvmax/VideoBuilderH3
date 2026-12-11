@@ -15,28 +15,73 @@ uniform float sway; // = 0.7 (0.0 .. 1.0)
 uniform float size; // = 0.05 (0.02 .. 0.09)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  vec3 src = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float pr = clamp(progress, 0.0, 1.0);
+  // One-shot reveal phases driven by progress.
+  float seed = 1.0 - smoothstep(0.08, 0.18, pr);
+  float bloom = smoothstep(0.08, 0.34, pr);
+  float tumble = smoothstep(0.34, 0.5, pr) * (1.0 - smoothstep(0.74, 0.86, pr));
+  float zoomOff = smoothstep(0.78, 1.0, pr);
+  // Card scale: tiny seed -> full card -> scales up while tumbling -> zooms off.
+  float cardScale = mix(0.04 * size * 20.0, 0.62, bloom);
+  cardScale = cardScale * (1.0 + tumble * 0.5);
+  cardScale = cardScale * (1.0 + zoomOff * 4.0);
+  // 3D tumble; the direction changes like the package's MotionBlur3D keyframes.
+  float angY = time * (1.5 + fall * 6.0) + sway * sin(time * 2.0);
+  float angX = time * (1.1 + fall * 4.0);
+  float cy = cos(angY), sy = sin(angY);
+  float cx = cos(angX), sx = sin(angX);
+  vec2 q = p / max(cardScale, 0.001);
+  vec3 v = vec3(q.x, q.y, 0.0);
+  v = vec3(v.x * cy + v.z * sy, v.y, -v.x * sy + v.z * cy);
+  v = vec3(v.x, v.y * cx - v.z * sx, v.y * sx + v.z * cx);
+  float persp = 1.0 / (1.0 + v.z * 0.6);
+  vec2 face = v.xy * persp;
+  float front = step(0.0, cy * cx);
+  vec2 aq = abs(face);
+  float inCard = step(aq.x, 0.5) * step(aq.y, 0.5);
+  // Polaroid window: thin top, medium sides, thick bottom chin.
+  float inWin = step(aq.x, 0.40) * step(face.y, 0.44) * step(-0.30, face.y);
+  // Sharp subject inside the window.
+  vec2 suv = uncentred(face * cardScale);
+  vec3 subj = getColor(fold(suv)).rgb;
+  // Shadow / highlight grading from the face normal.
+  float shade = 0.5 + 0.5 * (v.x * sy + v.y * sx);
+  vec3 cardBack = vec3(0.93, 0.91, 0.88) * (0.7 + 0.3 * shade);
+  vec3 faceCol = mix(cardBack, subj, front);
+  vec3 border = vec3(0.95, 0.93, 0.90) * (0.75 + 0.25 * shade);
+  vec3 cardCol = mix(border, faceCol, inWin);
+  // Motion blur along the tumble direction during the tumble window.
+  vec2 blurDir = vec2(cy, sx);
+  vec4 mb = motionBlur(suv, blurDir, 0.008 + 0.05 * tumble * fall * 8.0);
+  cardCol = mix(cardCol, mb.rgb, tumble * 0.6);
+  // Seed: tiny white square with a blueberry icon before the card blooms.
+  float seedSq = (1.0 - smoothstep(0.025, 0.035, max(abs(p.x), abs(p.y)))) * seed;
+  vec3 berry = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float ba = fi * 1.5708 + time * 0.6;
+    vec2 bc = vec2(cos(ba), sin(ba)) * 0.012;
+    berry += vec3(0.25, 0.35, 0.85) * (1.0 - smoothstep(0.006, 0.011, length(p - bc)));
+  }
+  // Blueberry sparkle accents popping around the card.
+  vec3 spark = vec3(0.0);
   for (int i = 0; i < 40; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float mask = smoothstep(sz * 0.5, sz * 0.12, r);
-    vec3 col = vec3(0.3, 0.55, 1.0);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float sa = hash11(fi * 5.7 + 1.3) * 6.28318 + time * (0.5 + hash11(fi * 9.1 + 4.7) * 1.5);
+    float sr = 0.3 + hash11(fi * 3.3 + 8.2) * 0.45 + sway * 0.08 * sin(time * 3.0 + fi);
+    vec2 sc = vec2(cos(sa), sin(sa)) * sr * cardScale;
+    spark += vec3(0.4, 0.55, 1.0) * (1.0 - smoothstep(0.0, 0.02, length(p - sc))) * alive * bloom * (1.0 - zoomOff);
   }
-  return vec4(c, 1.0);
+  // Blurred footage that resolves sharp as the border zooms off-screen.
+  vec3 bg = mix(src, blurDisc(uv, 0.025).rgb, 1.0 - bloom);
+  vec3 outC = bg;
+  outC = mix(outC, cardCol, inCard * bloom * (1.0 - zoomOff));
+  outC = mix(outC, vec3(1.0), seedSq);
+  outC += berry * seed;
+  outC += spark;
+  outC = mix(outC, src, zoomOff);
+  return vec4(clamp(outC, 0.0, 1.0), 1.0);
 }

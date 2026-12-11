@@ -13,10 +13,23 @@ uniform float fall; // = 0.12 (0.03 .. 0.4)
 uniform float sway; // = 0.7 (0.0 .. 1.0)
 // @param How big they are
 uniform float size; // = 0.05 (0.02 .. 0.09)
+// @param How strong the burst burns
+uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  // One radial burst per cycle: white-hot flash, expanding scalloped corona that
+  // cools orange -> brown -> grey smoke, then fades to black before it restarts.
+  float cyc = fract(time * fall * 4.0);
+  float flash = exp(-cyc * 6.0);
+  float cool = 1.0 - cyc;
+  float ringR = cyc * 0.55;
+  float holeR = cyc * 0.30;
+  float scallop = 1.0 + 0.18 * sin(ang * 7.0 + cyc * 3.0);
+  vec3 add = vec3(0.0);
   for (int i = 0; i < 44; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -24,21 +37,30 @@ vec4 effect(vec2 uv) {
     float h2 = hash11(fi * 9.1 + 4.7);
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float cr = smoothstep(sz * 0.06, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(sz * 0.5, 0.0, r);
-    float mask = clamp(cr + exp(-r * r / (sz * sz * 0.25)) * 0.6, 0.0, 1.0);
-    float fl = 0.55 + 0.45 * sin(time * (8.0 + h3 * 12.0) + h1 * 30.0);
-    vec3 col = mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.62, 0.16), fl);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float pa = h1 * 6.2831853 + (h3 - 0.5) * sway;
+    float pr = cyc * (0.30 + 0.30 * h2);
+    vec2 pos = vec2(cos(pa) * pr * ratio, sin(pa) * pr);
+    float sz = size * (0.5 + h4);
+    float dd = length(p - pos);
+    float spark = smoothstep(sz, 0.0, dd);
+    float heat = clamp(cool * (0.6 + 0.4 * h2) - dd * 0.5, 0.0, 1.0);
+    vec3 col = mix(vec3(0.30, 0.28, 0.27), vec3(1.0, 0.45, 0.10), smoothstep(0.0, 0.5, heat));
+    col = mix(col, vec3(1.0, 0.95, 0.85), smoothstep(0.5, 1.0, heat));
+    float fade = cool * spark;
+    add += col * fade * alive;
   }
-  return vec4(c, 1.0);
+  // Expanding corona ring, white-hot at the flash then cooling.
+  float ring = smoothstep(0.06, 0.0, abs(r * scallop - ringR)) * cool;
+  vec3 ringCol = mix(vec3(0.5, 0.2, 0.06), vec3(1.0, 0.9, 0.8), flash);
+  add += ringCol * ring * 1.2;
+  // White-hot scalloped flash disc in the first moments of the cycle.
+  float flashDisc = smoothstep(ringR * scallop + 0.05, 0.0, r) * flash;
+  add += vec3(1.0, 0.97, 0.9) * flashDisc * 1.5;
+  // The dark central hole grows as the burst expands.
+  float hole = smoothstep(holeR + 0.04, holeR - 0.02, r);
+  c = mix(c, c * 0.15, hole * cool);
+  c += add * amount;
+  // Baseline ember floor so the burst reads even between cycles.
+  c += vec3(0.5, 0.18, 0.05) * exp(-r * r * 8.0) * 0.25 * amount;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

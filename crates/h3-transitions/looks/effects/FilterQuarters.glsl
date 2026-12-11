@@ -10,16 +10,50 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float qx = step(0.5, uv.x);
-  float qy = step(0.5, uv.y);
+  float loopT = fract(time / 3.0);
+  // Grid split expands then collapses back to full frame (seamless loop).
+  float open = sin(loopT * 3.14159);
+  float sx = 0.5 + 0.06 * open * sin(time * 2.0);
+  float sy = 0.5 + 0.06 * open * cos(time * 1.7);
+  float qx = step(sx, uv.x);
+  float qy = step(sy, uv.y);
   float q = qx + qy * 2.0;
-  vec3 t0 = c * vec3(1.1, 0.9, 0.7);
-  vec3 t1 = c * vec3(0.7, 0.9, 1.2);
-  vec3 t2 = c * vec3(1.2, 0.7, 1.0);
-  vec3 t3 = c * vec3(0.8, 1.2, 0.9);
-  vec3 graded = q < 1.0 ? t0 : (q < 2.0 ? t1 : (q < 3.0 ? t2 : t3));
+  // Quadrant centre; the figure shrinks and duplicates toward it.
+  float cx = qx > 0.5 ? (sx + 1.0) * 0.5 : sx * 0.5;
+  float cy = qy > 0.5 ? (sy + 1.0) * 0.5 : sy * 0.5;
+  float shrink = 1.0 - 0.35 * open;
+  vec2 qc = vec2(cx, cy);
+  vec2 suv = qc + (uv - qc) * shrink;
+  vec3 base = getColor(fold(suv)).rgb;
+  // Per-quadrant tint cycling through the palette; assignments rotate over time.
+  float slot = fract(loopT * 2.0 + q * 0.25);
+  vec3 cool = vec3(0.45, 0.62, 1.0);
+  vec3 sepia = vec3(0.72, 0.55, 0.34);
+  vec3 green = vec3(0.45, 0.85, 0.5);
+  vec3 lavender = vec3(0.78, 0.62, 0.95);
+  vec3 rainbow = hsv2rgb(vec3(fract(slot * 2.0 + uv.x * 0.5), 0.8, 1.0));
+  float ps = slot * 5.0;
+  vec3 tint;
+  if (ps < 1.0) tint = mix(cool, sepia, ps);
+  else if (ps < 2.0) tint = mix(sepia, green, ps - 1.0);
+  else if (ps < 3.0) tint = mix(green, lavender, ps - 2.0);
+  else if (ps < 4.0) tint = mix(lavender, rainbow, ps - 3.0);
+  else tint = mix(rainbow, cool, ps - 4.0);
+  // Strobes between cool and warm states.
+  float strobe = step(0.5, fract(time * 3.0));
+  tint = mix(tint, tint * vec3(1.15, 0.95, 0.8), strobe * 0.5);
+  vec3 graded = base * tint;
+  // Posterize burst mid-loop (levels drop to ~3 then back).
+  float poster = smoothstep(0.35, 0.45, loopT) * (1.0 - smoothstep(0.6, 0.7, loopT));
+  float levels = mix(64.0, 3.0, poster);
+  graded = floor(graded * levels) / levels;
+  // Light-sensation rainbow-gradient strip sweeping across the frame.
+  float sweep = fract(uv.x * 1.5 - loopT * 2.0);
+  float strip = exp(-pow((sweep - 0.5) * 4.0, 2.0));
+  graded += hsv2rgb(vec3(fract(uv.x + loopT), 0.9, 1.0)) * strip * 0.3 * open;
+  // White cross lines at the quadrant split.
+  float line = smoothstep(0.006, 0.0, abs(uv.x - sx)) + smoothstep(0.006, 0.0, abs(uv.y - sy));
+  graded = mix(graded, vec3(1.0), line * 0.6 * open);
   c = mix(c, graded, amount);
-  float line = smoothstep(0.006, 0.0, abs(uv.x - 0.5)) + smoothstep(0.006, 0.0, abs(uv.y - 0.5));
-  c = mix(c, vec3(1.0), line * amount * 0.6);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

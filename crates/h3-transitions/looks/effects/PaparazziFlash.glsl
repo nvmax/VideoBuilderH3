@@ -10,7 +10,44 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float f = (step(0.5, fract(time * 3.2))) + (0.1);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  vec2 p = centred(uv);
+  vec3 glow = vec3(0.0);
+  for (int i = 0; i < 14; i++) {
+    float fi = float(i);
+    // Decorrelated hashes: position, size, intensity, temperature, phase, rate.
+    float hx = hash11(fi * 5.7 + 1.3);
+    float hy = hash11(fi * 9.1 + 4.7);
+    float hs = hash11(fi * 3.3 + 8.2);
+    float ht = hash11(fi * 7.7 + 2.9);
+    float hp = hash11(fi * 2.1 + 6.4);
+    float hr = hash11(fi * 8.8 + 0.7);
+    vec2 bp = vec2((hx * 2.0 - 1.0) * 0.5 * ratio, (hy * 2.0 - 1.0) * 0.5);
+    float size = 0.03 + 0.10 * hs;
+    float inten = 0.5 + 0.5 * ht;
+    // Fire envelope: fast attack, quick decay, at a random phase; small floor.
+    float ph = fract(time * (0.8 + hr * 2.2) + hp);
+    float attack = smoothstep(0.0, 0.04, ph);
+    float decay = exp(-ph * 7.0);
+    float env = attack * decay + 0.08;
+    vec2 d = p - bp;
+    float r = length(d);
+    float a = atan(d.y, d.x);
+    // Core + four-point diffraction spikes + soft halo.
+    float core = exp(-r * r / (size * size * 0.5));
+    float spike = pow(abs(cos(a * 2.0)), 12.0) + pow(abs(sin(a * 2.0)), 12.0);
+    spike *= exp(-r / (size * 1.5));
+    float halo = exp(-r / (size * 2.5)) * 0.4;
+    // Mixed cool-white / warm-amber colour temperature.
+    vec3 tint = mix(vec3(0.82, 0.9, 1.0), vec3(1.0, 0.84, 0.58), ht);
+    glow += tint * (core + spike * 0.8 + halo) * env * inten;
+    // Cyan / magenta lens-flare ghosts offset from the core along a fixed axis.
+    float ga = ht * 6.28318;
+    vec2 gdir = vec2(cos(ga), sin(ga));
+    vec2 gd = p - (bp + gdir * size * 1.6);
+    float gr = length(gd);
+    float ghost = exp(-gr * gr / (size * size * 0.3));
+    glow += mix(vec3(0.2, 0.8, 1.0), vec3(1.0, 0.3, 0.9), hs) * ghost * env * 0.5;
+  }
+  c += glow * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

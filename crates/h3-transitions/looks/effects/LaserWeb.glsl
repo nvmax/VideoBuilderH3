@@ -12,17 +12,42 @@ uniform float amount; // = 1.0 (0.0 .. 2.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // A lattice of laser lines; cells pulse on their own schedule.
-  vec2 g = uv * vec2(ratio * float(grid), float(grid));
-  vec2 cell = floor(g);
-  vec2 f = fract(g);
-  float drift = time * 0.15;
-  float lx = smoothstep(0.03, 0.0, min(f.x, 1.0 - f.x));
-  float ly = smoothstep(0.03, 0.0, min(f.y, 1.0 - f.y));
-  float line = max(lx, ly);
-  float pulse = 0.35 + 0.65 * hash21(cell + floor(time * 2.0) * 3.0);
-  float cell_glow = exp(-length(f - 0.5) * length(f - 0.5) * 18.0) * step(0.8, hash21(cell + 5.0)) * (0.5 + 0.5 * sin(time * 3.0 + hash11(cell.x + cell.y) * 6.28));
-  vec3 laser = mix(vec3(1.0, 0.25, 0.55), vec3(0.3, 0.9, 1.0), hash21(cell + floor(time * 2.0)));
-  c += laser * (line * pulse * 0.7 + cell_glow * 0.5) * amount;
+  vec2 p = centred(uv);
+  float loopT = fract(time / 3.0);
+  // Build-up / burst rhythm: grow, peak, collapse to dark minima, re-expand.
+  float build = smoothstep(0.0, 0.35, loopT);
+  float minima = smoothstep(0.42, 0.5, loopT) * (1.0 - smoothstep(0.5, 0.58, loopT));
+  float burst = smoothstep(0.58, 0.9, loopT);
+  float energy = clamp(build * (1.0 - minima) + burst * 1.2, 0.0, 1.4);
+  // Kaleidoscopic mirror about both axes, rotated to the diagonal beams.
+  vec2 k = abs(p);
+  vec2 r = rot2(k, 0.785398);
+  // Node lattice; nodes migrate along the perimeter over time.
+  float cells = float(grid);
+  float migr = loopT * 0.5;
+  vec2 g = (r + vec2(migr, migr * 0.5)) * cells;
+  vec2 f = fract(g) - 0.5;
+  // Beam lines along the two diagonal families; width grows with energy.
+  float bw = 0.07 * (0.35 + energy);
+  float beamX = smoothstep(bw, 0.0, abs(f.x));
+  float beamY = smoothstep(bw, 0.0, abs(f.y));
+  float beam = max(beamX, beamY) * energy;
+  // Four-pointed node flares at the lattice nodes.
+  float nd = length(f);
+  float na = atan(f.y, f.x);
+  float flare = exp(-nd * nd * 26.0);
+  float spikes = pow(abs(cos(na * 2.0)), 8.0) + pow(abs(sin(na * 2.0)), 8.0);
+  flare += spikes * exp(-nd * 3.0) * 0.7;
+  flare *= energy;
+  // Diamond / hourglass voids darken the cell centres at peak density.
+  float voids = 1.0 - smoothstep(0.3, 0.45, loopT) * (1.0 - smoothstep(0.45, 0.55, loopT)) * 0.6 * smoothstep(0.25, 0.0, nd);
+  // Left half white/gray fixed, right half cycles hue with cyan accents.
+  float right = step(0.0, p.x);
+  float hue = fract(0.62 + loopT * 1.4 + p.y * 0.25);
+  vec3 rightCol = hsv2rgb(vec3(hue, 0.85, 1.0));
+  rightCol = mix(rightCol, vec3(0.3, 0.9, 1.0), 0.35);
+  vec3 leftCol = vec3(0.9, 0.92, 0.96);
+  vec3 laser = mix(leftCol, rightCol, right);
+  c += laser * (beam * 0.9 + flare) * amount * voids;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

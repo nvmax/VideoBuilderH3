@@ -17,28 +17,42 @@ uniform float size; // = 0.055 (0.025 .. 0.09)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  for (int i = 0; i < 28; i++) {
+  // The package loops a 19-frame doodle sequence over a fixed lattice: the
+  // hearts never translate, spin or pop — only their style state changes and
+  // the hand-drawn lines boil in place.
+  float seq = fract(time * fall * 20.0);
+  float frame = floor(seq * 19.0);
+  for (int i = 0; i < 24; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    // Fixed lattice slot plus a time-free jitter, so the lattice never moves.
+    float cc = mod(fi, 5.0);
+    float row = floor(fi / 5.0);
+    float jx = (hash11(fi * 5.7 + 1.3) - 0.5) * 0.10;
+    float jy = (hash11(fi * 9.1 + 4.7) - 0.5) * 0.10;
+    float x = ((cc + 0.5) / 5.0 - 0.5) * 0.86 * ratio + jx;
+    float y = ((row + 0.5) / 5.0 - 0.5) * 0.86 + jy;
+    float sz = size * (0.75 + 0.50 * hash11(fi * 3.3 + 8.2));
+    // Hand-drawn boil: the whole heart jumps to a new sketchy offset every
+    // sequence frame, and the contour itself wobbles with frame-keyed noise.
+    vec2 boil = vec2(hash11(fi * 7.7 + frame * 13.1), hash11(fi * 4.1 + frame * 7.3)) - 0.5;
+    vec2 q = p - vec2(x, y) + boil * sz * 0.40 * sway;
     vec2 hq = q / (sz * 0.32);
-    float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
+    float wob = (vnoise(hq * 2.0 + fi * 10.0 + frame * 3.0) - 0.5) * 0.35 * sway;
+    float hx = hq.x * hq.x + hq.y * hq.y - 1.0 + wob;
     float heart = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
-    float mask = smoothstep(0.08, -0.06, heart);
-    vec3 col = mix(vec3(0.95, 0.25, 0.35), vec3(1.0, 0.55, 0.62), smoothstep(-0.6, 0.6, hq.y));
-    float alpha = mask * (0.6 + 0.4 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+    float fill = smoothstep(0.06, -0.05, heart);
+    float ring = smoothstep(0.22, 0.0, abs(heart + 0.02));
+    // Style state keyed on the sequence phase: hollow outlines on frames 0-3,
+    // solid fills on frames 4-10, mixed on frame 11, fading back to hollow.
+    float mainFill = smoothstep(3.5, 4.5, frame) - smoothstep(10.5, 11.5, frame);
+    float mixedP = smoothstep(10.5, 11.0, frame) * (1.0 - smoothstep(14.0, 16.5, frame));
+    float flick = step(0.72, hash11(fi * 9.13 + frame * 5.71)) * (1.0 - smoothstep(3.0, 4.0, frame));
+    float fillAmt = clamp(mainFill + 0.55 * mixedP + 0.85 * flick, 0.0, 1.0);
+    float mask = clamp(mix(ring, fill, fillAmt) + fill * 0.15, 0.0, 1.0);
+    vec3 col = vec3(0.90, 0.13, 0.20);
+    float alpha = clamp(mask, 0.0, 1.0) * alive * (0.75 + 0.25 * hash11(fi * 6.1 + 2.2)) * (0.80 + 0.20 * hash11(fi * 2.7 + frame * 4.1));
+    c = mix(c, col, alpha);
   }
   return vec4(c, 1.0);
 }

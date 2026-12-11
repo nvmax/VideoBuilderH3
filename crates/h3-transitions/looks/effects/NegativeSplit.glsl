@@ -10,8 +10,114 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float k = smoothstep(0.48, 0.52, uv.x + 0.03 * sin(time * 2.0));
-  vec3 inv = 1.0 - c;
-  c = mix(c, inv, clamp(k * amount, 0.0, 1.0));
+  vec2 p = centred(uv);
+  // The package is a 90-frame / 3 s strobing negative-inversion montage. Key every
+  // element to a looping frame counter so the whole picture hard-cuts like sprites.
+  float fr3 = floor(mod(time, 3.0) * 30.0);
+  // Base hard-cut polarity inversion: the footage flips negative every couple frames.
+  float invCut = step(0.55, hash21(vec2(floor(fr3 / 2.0), 9.0)));
+  c = mix(c, 1.0 - c, invCut * amount * 0.7);
+  // Checkerboard of diagonal-gradient tiles cycling six palettes, re-rolling fast.
+  vec2 tgrid = uv * vec2(ratio, 1.0) * 6.0;
+  vec2 tid = floor(tgrid);
+  vec2 tf = fract(tgrid);
+  float diag = tf.x + tf.y;
+  float pal = floor(hash21(tid + floor(fr3 / 6.0) * 1.3) * 6.0);
+  vec3 tileCol = vec3(0.0);
+  if (pal < 0.5) {
+    tileCol = hsv2rgb(vec3(fract(diag * 0.5 + hash21(tid) * 0.3), 0.8, 1.0));
+  } else if (pal < 1.5) {
+    tileCol = vec3(diag * (0.3 + 0.7 * hash21(tid + 3.0)));
+  } else if (pal < 2.5) {
+    tileCol = mix(vec3(0.95, 0.85, 0.15), vec3(0.05, 0.1, 0.35), step(0.5, diag));
+  } else if (pal < 3.5) {
+    tileCol = mix(vec3(0.05, 0.35, 0.4), vec3(0.6, 0.95, 0.95), diag);
+  } else if (pal < 4.5) {
+    tileCol = mix(vec3(0.1, 0.25, 0.7), vec3(0.95, 0.85, 0.2), step(0.5, diag));
+  } else {
+    tileCol = vec3(1.0 - diag * (0.4 + 0.6 * hash21(tid + 5.0)));
+  }
+  float checker = mod(tid.x + tid.y, 2.0);
+  float tileOn = step(0.5, checker) * step(0.25, hash21(tid + floor(fr3 / 3.0) * 2.1));
+  c = mix(c, tileCol, tileOn * amount * 0.9);
+  // Hard-cut inverted graphic states: teal dome with halo rings, white/red arcs,
+  // grey/white torn shapes - each owns a window of the loop.
+  float wDome = step(9.5, fr3) * (1.0 - step(20.5, fr3));
+  float wArc = step(39.5, fr3) * (1.0 - step(50.5, fr3));
+  float wTorn = step(59.5, fr3) * (1.0 - step(70.5, fr3));
+  float dr = length(p - vec2(0.0, -0.15));
+  float dome = smoothstep(0.5, 0.42, dr);
+  float halo = smoothstep(0.05, 0.0, abs(fract(dr * 6.0 - time * 2.0) - 0.5) - 0.2) * smoothstep(0.75, 0.5, dr);
+  vec3 domeCol = mix(vec3(0.05, 0.5, 0.5), vec3(0.6, 1.0, 1.0), halo);
+  c = mix(c, domeCol, dome * wDome * amount);
+  float ar = length(p);
+  float arc = smoothstep(0.06, 0.0, abs(fract(ar * 5.0 - time * 1.5) - 0.5) - 0.25);
+  vec3 arcCol = mix(vec3(1.0), vec3(0.9, 0.1, 0.15), step(0.5, fract(ar * 5.0)));
+  c = mix(c, arcCol, arc * wArc * amount);
+  float band = floor(uv.y * 18.0);
+  float torn = step(0.5, hash21(vec2(band, floor(fr3 / 4.0))));
+  vec3 tornCol = mix(vec3(0.75), vec3(0.95), hash21(vec2(band, 3.0)));
+  c = mix(c, tornCol, torn * wTorn * amount * 0.8);
+  // Large centred orange ring bloom around frame 32, expanding over its window.
+  float wRing = step(28.5, fr3) * (1.0 - step(36.5, fr3));
+  float ringT = fract((fr3 - 28.0) / 8.0);
+  float ringR = ringT * 0.6;
+  float ring = smoothstep(0.06, 0.0, abs(length(p) - ringR)) * (1.0 - ringT);
+  c += vec3(1.0, 0.55, 0.1) * ring * wRing * amount * 1.2;
+  // Full-frame teal static inversion flash around frame 73.
+  float wStat = step(70.5, fr3) * (1.0 - step(76.5, fr3));
+  float sn = hash21(floor(uv * vec2(ratio, 1.0) * 120.0) + fr3);
+  c = mix(c, 1.0 - c, wStat * amount * 0.85);
+  c = mix(c, vec3(0.1, 0.8, 0.8) * sn, wStat * amount * 0.4);
+  // One-shot orange horizontal split-line flash at frame 0.
+  float wSplit = step(fr3, 1.5);
+  float splitLine = smoothstep(0.02, 0.0, abs(uv.y - 0.5)) * wSplit;
+  c += vec3(1.0, 0.5, 0.1) * splitLine * amount * 1.5;
+  // Flickering digital timer counting 0:00:02 -> 0:00:03 -> -0:00:04 with jumps.
+  float neg = step(66.5, fr3);
+  float dv = 2.0 + step(44.5, fr3) + step(66.5, fr3);
+  float flick = 0.55 + 0.45 * step(0.35, hash11(fr3 * 1.7 + 0.3));
+  float jump = (hash11(fr3 * 0.9 + 2.2) - 0.5) * 0.05;
+  float timerMask = 0.0;
+  for (int slot = 0; slot < 8; slot++) {
+    float fs = float(slot);
+    float cx = 0.5 + (fs - 3.5) * 0.085 + jump;
+    float cw = 0.032;
+    float chh = 0.075;
+    vec2 q = vec2((uv.x - cx) / cw, (uv.y - 0.5) / chh);
+    float cell = 0.0;
+    if (slot == 0) {
+      cell = (1.0 - step(0.35, abs(q.y))) * (1.0 - step(0.7, abs(q.x))) * neg;
+    } else if (slot == 2 || slot == 5) {
+      float d1 = 1.0 - step(0.22, length(q - vec2(0.0, 0.4)));
+      float d2 = 1.0 - step(0.22, length(q - vec2(0.0, -0.4)));
+      cell = max(d1, d2);
+    } else {
+      float dval = 0.0;
+      if (slot == 7) { dval = dv; }
+      float e0 = 1.0 - step(0.5, abs(dval - 0.0));
+      float e2 = 1.0 - step(0.5, abs(dval - 2.0));
+      float e3 = 1.0 - step(0.5, abs(dval - 3.0));
+      float e4 = 1.0 - step(0.5, abs(dval - 4.0));
+      float sa = e0 + e2 + e3;
+      float sb = e0 + e2 + e3 + e4;
+      float sc = e0 + e3 + e4;
+      float sd = e0 + e2 + e3;
+      float se = e0 + e2;
+      float sf = e0 + e4;
+      float sg = e2 + e3 + e4;
+      float bar = 0.22;
+      float ha = (1.0 - step(bar, abs(q.y - 0.78))) * (1.0 - step(0.62, abs(q.x)));
+      float hb = (1.0 - step(bar, abs(q.x - 0.62))) * (1.0 - step(0.62, abs(q.y - 0.39)));
+      float hc = (1.0 - step(bar, abs(q.x - 0.62))) * (1.0 - step(0.62, abs(q.y + 0.39)));
+      float hd = (1.0 - step(bar, abs(q.y + 0.78))) * (1.0 - step(0.62, abs(q.x)));
+      float he = (1.0 - step(bar, abs(q.x + 0.62))) * (1.0 - step(0.62, abs(q.y + 0.39)));
+      float hf = (1.0 - step(bar, abs(q.x + 0.62))) * (1.0 - step(0.62, abs(q.y - 0.39)));
+      float hg = (1.0 - step(bar, abs(q.y))) * (1.0 - step(0.62, abs(q.x)));
+      cell = max(max(max(sa * ha, sb * hb), max(sc * hc, sd * hd)), max(max(se * he, sf * hf), sg * hg));
+    }
+    timerMask = max(timerMask, cell);
+  }
+  c += vec3(0.85, 0.87, 0.85) * timerMask * flick * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

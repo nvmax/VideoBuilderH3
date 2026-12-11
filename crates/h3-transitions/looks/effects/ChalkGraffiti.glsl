@@ -10,20 +10,171 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 3.0);
-  for (int s = 0; s < 8; s++) {
+  vec2 p = centred(uv);
+  // The package plays a 90-frame (3 s) chalk sequence: word patches appear one
+  // by one, two diagonal chalk smears wipe the board, then it rests and
+  // repeats, over a chalk background that strobes black<->white polarity.
+  float loopT = fract(time * 0.3333333);
+  float loopN = floor(time * 0.3333333);
+
+  // --- chalk background: polarity strobe, grain, transient scratches ---
+  float bgTick = floor(time * 3.0);
+  float pol = step(0.5, hash11(bgTick * 6.77 + 0.13));
+  float grain = vnoise(uv * vec2(110.0, 80.0) + vec2(bgTick * 1.7, bgTick * 0.9));
+  float grain2 = vnoise(uv * vec2(240.0, 170.0) - vec2(bgTick * 2.3, 0.0));
+  float scratch = 0.0;
+  for (int s = 0; s < 6; s++) {
     float fs = float(s);
-    vec2 a = vec2(hash11(fs * 3.1 + tick), hash11(fs * 7.7 + tick));
-    vec2 b = vec2(hash11(fs * 5.3 + tick), hash11(fs * 9.1 + tick));
-    a = a * 0.8 + 0.1; b = b * 0.8 + 0.1;
-    vec2 pa = (a - 0.5) * vec2(ratio, 1.0);
-    vec2 pb = (b - 0.5) * vec2(ratio, 1.0);
-    vec2 pp = centred(uv);
-    vec2 ab = pb - pa;
-    float h = clamp(dot(pp - pa, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
-    float d = length(pp - pa - ab * h);
-    float stroke = smoothstep(0.012, 0.0, d);
-    c = mix(c, vec3(0.95, 0.95, 0.9), stroke * amount * 0.85);
+    float h1 = hash11(fs * 3.7 + bgTick * 11.3);
+    float h2 = hash11(fs * 9.1 + bgTick * 7.7);
+    float on = step(0.45, hash11(fs * 2.9 + bgTick * 5.9));
+    vec2 sp = (vec2(h1, h2) - 0.5) * vec2(ratio, 1.0);
+    vec2 sdir = vec2(0.7071068, 0.7071068);
+    float st = dot(p - sp, sdir);
+    float sd = abs(dot(p - sp, vec2(-sdir.y, sdir.x)));
+    float slen = 0.08 + 0.22 * hash11(fs * 5.3 + bgTick * 3.1);
+    scratch += smoothstep(0.0035, 0.0, sd) * step(abs(st), slen) * on;
   }
+  // Bold hand-drawn marks (an X, a star scribble) only on light-polarity frames.
+  float markOn = step(0.70, hash11(bgTick * 4.31 + 0.71)) * pol;
+  vec2 mp = (vec2(hash11(bgTick * 8.13), hash11(bgTick * 6.17)) - 0.5) * vec2(ratio, 1.0) * 0.7;
+  vec2 mq = p - mp;
+  float m1 = smoothstep(0.014, 0.0, abs(mq.x - mq.y)) * step(abs(mq.x + mq.y), 0.09);
+  float m2 = smoothstep(0.014, 0.0, abs(mq.x + mq.y)) * step(abs(mq.x - mq.y), 0.09);
+  float mark = max(m1, m2) * markOn;
+  vec3 bgDark = vec3(0.04) + vec3(0.55) * scratch + vec3(0.12) * grain;
+  vec3 bgLight = vec3(0.93) - vec3(0.30) * scratch - vec3(0.10) * grain2 - vec3(0.85) * mark;
+  vec3 bg = mix(bgDark, bgLight, pol);
+  c = mix(c, bg, 0.50 * amount);
+
+  // --- two diagonal chalk-smear wipes that scrub the board ---
+  float wipe0On = smoothstep(0.235, 0.245, loopT) * (1.0 - smoothstep(0.345, 0.355, loopT));
+  float wipe1On = smoothstep(0.595, 0.605, loopT) * (1.0 - smoothstep(0.705, 0.715, loopT));
+  vec2 d0 = vec2(0.7071068, -0.7071068);
+  vec2 d1 = vec2(0.7071068, 0.7071068);
+  float f0 = mix(-0.80, 0.80, clamp((loopT - 0.24) / 0.11, 0.0, 1.0));
+  float f1 = mix(-0.80, 0.80, clamp((loopT - 0.60) / 0.11, 0.0, 1.0));
+  float proj0 = dot(p, d0);
+  float proj1 = dot(p, d1);
+  float perp0 = dot(p, vec2(0.7071068, 0.7071068));
+  float perp1 = dot(p, vec2(-0.7071068, 0.7071068));
+  float bandN = vnoise(p * 5.0 + loopT * 4.0);
+  float bandN2 = vnoise(p * 9.0 - loopT * 6.0);
+  float wipe0 = smoothstep(0.34 + 0.10 * bandN, 0.24 + 0.10 * bandN, abs(perp0)) * smoothstep(f0 + 0.10, f0 - 0.12 + 0.10 * bandN2, proj0) * wipe0On;
+  float wipe1 = smoothstep(0.34 + 0.10 * bandN2, 0.24 + 0.10 * bandN2, abs(perp1)) * smoothstep(f1 + 0.10, f1 - 0.12 + 0.10 * bandN, proj1) * wipe1On;
+  float wipeGrain = 0.72 + 0.28 * grain;
+  c = mix(c, vec3(0.92) * wipeGrain, clamp(wipe0, 0.0, 1.0) * amount);
+  c = mix(c, vec3(0.92) * wipeGrain, clamp(wipe1, 0.0, 1.0) * amount);
+
+  // --- word patches: rough white chalk blocks with black hand-drawn capitals ---
+  float third = step(0.5, hash11(loopN * 3.31 + 0.7));
+  float cw = 0.115;
+  float ch = 0.150;
+  for (int pl = 0; pl < 9; pl++) {
+    float fpl = float(pl);
+    float posx = 0.0;
+    float posy = 0.0;
+    float w0 = 0.0;
+    float w1 = 0.0;
+    float wordID = 0.0;
+    float nlet = 0.0;
+    if (fpl == 0.0) { posx = -0.02; posy = 0.30; w0 = 0.07; w1 = 0.27; wordID = 1.0; nlet = 4.0; }
+    else if (fpl == 1.0) { posx = 0.30; posy = 0.08; w0 = 0.15; w1 = 0.31; wordID = 5.0; nlet = 2.0; }
+    else if (fpl == 2.0) { posx = -0.22; posy = -0.06; w0 = 0.24; w1 = 0.37; wordID = third > 0.5 ? 10.0 : 6.0; nlet = third > 0.5 ? 7.0 : 4.0; }
+    else if (fpl == 3.0) { posx = -0.34; posy = 0.02; w0 = 0.38; w1 = 0.55; wordID = 1.0; nlet = 4.0; }
+    else if (fpl == 4.0) { posx = -0.08; posy = -0.04; w0 = 0.44; w1 = 0.59; wordID = 5.0; nlet = 2.0; }
+    else if (fpl == 5.0) { posx = 0.28; posy = 0.04; w0 = 0.52; w1 = 0.67; wordID = 6.0; nlet = 4.0; }
+    else if (fpl == 6.0) { posx = -0.28; posy = -0.06; w0 = 0.72; w1 = 0.84; wordID = 6.0; nlet = 4.0; }
+    else if (fpl == 7.0) { posx = 0.24; posy = 0.12; w0 = 0.80; w1 = 0.93; wordID = 1.0; nlet = 4.0; }
+    else { posx = 0.36; posy = -0.12; w0 = 0.86; w1 = 0.99; wordID = 5.0; nlet = 2.0; }
+    float appear = smoothstep(w0, w0 + 0.02, loopT) * (1.0 - smoothstep(w1 - 0.02, w1, loopT));
+    float erase0 = mix(1.0, smoothstep(f0 - 0.10, f0 + 0.04, proj0), wipe0On);
+    float erase1 = mix(1.0, smoothstep(f1 - 0.10, f1 + 0.04, proj1), wipe1On);
+    float vis = appear * erase0 * erase1;
+    vec2 pq = p - vec2(posx, posy);
+    // Rough chalk block: noisy rectangle with chalky speckle inside.
+    float hw = nlet * cw * 0.60 + 0.02;
+    float hh = ch * 0.80;
+    float rough = max(abs(pq.x) / hw, abs(pq.y) / hh) + (vnoise(p * 14.0 + posx * 7.0 + floor(loopT * 30.0) * 0.13) - 0.5) * 0.30;
+    float patchM = smoothstep(1.0, 0.80, rough) * (0.72 + 0.45 * vnoise(p * 26.0 + posy * 3.0 + floor(loopT * 30.0) * 0.17));
+    // Letters: black hand-drawn capitals on the white block.
+    float letterMask = 0.0;
+    for (int j = 0; j < 7; j++) {
+      float fj = float(j);
+      float aliveJ = step(fj + 0.5, nlet);
+      float lx = (pq.x - (fj - (nlet - 1.0) * 0.5) * cw) / cw + 0.5;
+      float ly = pq.y / ch + 0.5;
+      float lid = 0.0;
+      if (wordID == 1.0) { lid = fj == 0.0 ? 1.0 : (fj == 1.0 ? 2.0 : (fj == 2.0 ? 3.0 : 4.0)); }
+      else if (wordID == 5.0) { lid = fj == 0.0 ? 5.0 : 4.0; }
+      else if (wordID == 6.0) { lid = fj == 0.0 ? 6.0 : (fj == 1.0 ? 2.0 : (fj == 2.0 ? 7.0 : 4.0)); }
+      else if (wordID == 10.0) { lid = fj == 0.0 ? 6.0 : (fj == 1.0 ? 7.0 : (fj == 2.0 ? 4.0 : (fj == 3.0 ? 4.0 : (fj == 4.0 ? 8.0 : (fj == 5.0 ? 9.0 : 5.0))))); }
+      vec2 g = vec2(lx, ly);
+      float d = 9999.0;
+      float wobble = (vnoise(g * 3.0 + fj * 7.0 + floor(loopT * 30.0) * 0.31) - 0.5) * 0.05;
+      if (lid == 1.0) {
+        // G
+        vec2 e1 = vec2(0.84, 0.84) - vec2(0.16, 0.84); float t1 = clamp(dot(g - vec2(0.16, 0.84), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.16, 0.84) - e1 * t1));
+        vec2 e2 = vec2(0.16, 0.16) - vec2(0.16, 0.84); float t2 = clamp(dot(g - vec2(0.16, 0.84), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.16, 0.84) - e2 * t2));
+        vec2 e3 = vec2(0.84, 0.16) - vec2(0.16, 0.16); float t3 = clamp(dot(g - vec2(0.16, 0.16), e3) / dot(e3, e3), 0.0, 1.0); d = min(d, length(g - vec2(0.16, 0.16) - e3 * t3));
+        vec2 e4 = vec2(0.84, 0.46) - vec2(0.84, 0.16); float t4 = clamp(dot(g - vec2(0.84, 0.16), e4) / dot(e4, e4), 0.0, 1.0); d = min(d, length(g - vec2(0.84, 0.16) - e4 * t4));
+        vec2 e5 = vec2(0.84, 0.46) - vec2(0.52, 0.46); float t5 = clamp(dot(g - vec2(0.52, 0.46), e5) / dot(e5, e5), 0.0, 1.0); d = min(d, length(g - vec2(0.52, 0.46) - e5 * t5));
+      } else if (lid == 2.0) {
+        // I
+        vec2 e1 = vec2(0.50, 0.86) - vec2(0.50, 0.14); float t1 = clamp(dot(g - vec2(0.50, 0.14), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.50, 0.14) - e1 * t1));
+      } else if (lid == 3.0) {
+        // V
+        vec2 e1 = vec2(0.50, 0.14) - vec2(0.16, 0.86); float t1 = clamp(dot(g - vec2(0.16, 0.86), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.16, 0.86) - e1 * t1));
+        vec2 e2 = vec2(0.84, 0.86) - vec2(0.50, 0.14); float t2 = clamp(dot(g - vec2(0.50, 0.14), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.50, 0.14) - e2 * t2));
+      } else if (lid == 4.0) {
+        // E
+        vec2 e1 = vec2(0.22, 0.84) - vec2(0.22, 0.16); float t1 = clamp(dot(g - vec2(0.22, 0.16), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.16) - e1 * t1));
+        vec2 e2 = vec2(0.80, 0.84) - vec2(0.22, 0.84); float t2 = clamp(dot(g - vec2(0.22, 0.84), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.84) - e2 * t2));
+        vec2 e3 = vec2(0.68, 0.50) - vec2(0.22, 0.50); float t3 = clamp(dot(g - vec2(0.22, 0.50), e3) / dot(e3, e3), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.50) - e3 * t3));
+        vec2 e4 = vec2(0.80, 0.16) - vec2(0.22, 0.16); float t4 = clamp(dot(g - vec2(0.22, 0.16), e4) / dot(e4, e4), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.16) - e4 * t4));
+      } else if (lid == 5.0) {
+        // M
+        vec2 e1 = vec2(0.16, 0.84) - vec2(0.16, 0.16); float t1 = clamp(dot(g - vec2(0.16, 0.16), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.16, 0.16) - e1 * t1));
+        vec2 e2 = vec2(0.84, 0.84) - vec2(0.84, 0.16); float t2 = clamp(dot(g - vec2(0.84, 0.16), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.84, 0.16) - e2 * t2));
+        vec2 e3 = vec2(0.50, 0.34) - vec2(0.16, 0.84); float t3 = clamp(dot(g - vec2(0.16, 0.84), e3) / dot(e3, e3), 0.0, 1.0); d = min(d, length(g - vec2(0.16, 0.84) - e3 * t3));
+        vec2 e4 = vec2(0.84, 0.84) - vec2(0.50, 0.34); float t4 = clamp(dot(g - vec2(0.50, 0.34), e4) / dot(e4, e4), 0.0, 1.0); d = min(d, length(g - vec2(0.50, 0.34) - e4 * t4));
+      } else if (lid == 6.0) {
+        // F
+        vec2 e1 = vec2(0.22, 0.84) - vec2(0.22, 0.16); float t1 = clamp(dot(g - vec2(0.22, 0.16), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.16) - e1 * t1));
+        vec2 e2 = vec2(0.80, 0.84) - vec2(0.22, 0.84); float t2 = clamp(dot(g - vec2(0.22, 0.84), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.84) - e2 * t2));
+        vec2 e3 = vec2(0.68, 0.50) - vec2(0.22, 0.50); float t3 = clamp(dot(g - vec2(0.22, 0.50), e3) / dot(e3, e3), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.50) - e3 * t3));
+      } else if (lid == 7.0) {
+        // R
+        vec2 e1 = vec2(0.22, 0.84) - vec2(0.22, 0.16); float t1 = clamp(dot(g - vec2(0.22, 0.16), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.16) - e1 * t1));
+        vec2 e2 = vec2(0.74, 0.84) - vec2(0.22, 0.84); float t2 = clamp(dot(g - vec2(0.22, 0.84), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.84) - e2 * t2));
+        vec2 e3 = vec2(0.74, 0.56) - vec2(0.74, 0.84); float t3 = clamp(dot(g - vec2(0.74, 0.84), e3) / dot(e3, e3), 0.0, 1.0); d = min(d, length(g - vec2(0.74, 0.84) - e3 * t3));
+        vec2 e4 = vec2(0.74, 0.56) - vec2(0.22, 0.56); float t4 = clamp(dot(g - vec2(0.22, 0.56), e4) / dot(e4, e4), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.56) - e4 * t4));
+        vec2 e5 = vec2(0.84, 0.16) - vec2(0.46, 0.56); float t5 = clamp(dot(g - vec2(0.46, 0.56), e5) / dot(e5, e5), 0.0, 1.0); d = min(d, length(g - vec2(0.46, 0.56) - e5 * t5));
+      } else if (lid == 8.0) {
+        // D
+        vec2 e1 = vec2(0.22, 0.84) - vec2(0.22, 0.16); float t1 = clamp(dot(g - vec2(0.22, 0.16), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.16) - e1 * t1));
+        vec2 e2 = vec2(0.68, 0.84) - vec2(0.22, 0.84); float t2 = clamp(dot(g - vec2(0.22, 0.84), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.84) - e2 * t2));
+        vec2 e3 = vec2(0.68, 0.16) - vec2(0.68, 0.84); float t3 = clamp(dot(g - vec2(0.68, 0.84), e3) / dot(e3, e3), 0.0, 1.0); d = min(d, length(g - vec2(0.68, 0.84) - e3 * t3));
+        vec2 e4 = vec2(0.22, 0.16) - vec2(0.68, 0.16); float t4 = clamp(dot(g - vec2(0.68, 0.16), e4) / dot(e4, e4), 0.0, 1.0); d = min(d, length(g - vec2(0.68, 0.16) - e4 * t4));
+      } else if (lid == 9.0) {
+        // O
+        vec2 e1 = vec2(0.22, 0.80) - vec2(0.22, 0.20); float t1 = clamp(dot(g - vec2(0.22, 0.20), e1) / dot(e1, e1), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.20) - e1 * t1));
+        vec2 e2 = vec2(0.78, 0.80) - vec2(0.78, 0.20); float t2 = clamp(dot(g - vec2(0.78, 0.20), e2) / dot(e2, e2), 0.0, 1.0); d = min(d, length(g - vec2(0.78, 0.20) - e2 * t2));
+        vec2 e3 = vec2(0.78, 0.80) - vec2(0.22, 0.80); float t3 = clamp(dot(g - vec2(0.22, 0.80), e3) / dot(e3, e3), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.80) - e3 * t3));
+        vec2 e4 = vec2(0.78, 0.20) - vec2(0.22, 0.20); float t4 = clamp(dot(g - vec2(0.22, 0.20), e4) / dot(e4, e4), 0.0, 1.0); d = min(d, length(g - vec2(0.22, 0.20) - e4 * t4));
+      }
+      float stroke = smoothstep(0.10, 0.04, d + wobble) * aliveJ;
+      letterMask = max(letterMask, stroke);
+    }
+    vec3 patchCol = mix(vec3(0.93, 0.93, 0.90), vec3(0.06), clamp(letterMask, 0.0, 1.0));
+    c = mix(c, patchCol, clamp(patchM, 0.0, 1.0) * vis * amount * 0.90);
+  }
+
+  // --- tritone tint + chalk grain over everything ---
+  float l = luma(c);
+  vec3 tone = mix(vec3(0.75, 0.85, 1.10), vec3(1.10, 1.00, 0.80), smoothstep(0.15, 0.85, l));
+  c = mix(c, c * tone, 0.35 * amount);
+  float gn = hash21(floor(uv * vec2(ratio, 1.0) * 420.0) + floor(time * 24.0) * 37.0);
+  c += (gn - 0.5) * 0.10 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
