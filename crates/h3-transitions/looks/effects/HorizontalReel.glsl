@@ -13,6 +13,8 @@ uniform float speed; // = 0.35 (0.05 .. 1.5)
 uniform float blur; // = 0.35 (0.0 .. 1.0)
 // @param How big the cards are
 uniform float size; // = 0.5 (0.0 .. 1.0)
+// @param How far apart the parts of the shot each card shows
+uniform float spread; // = 0.85 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   // CapCut Horizontal Reel: LANDSCAPE 3:2 photo cards (the composition's own
@@ -70,27 +72,43 @@ vec4 effect(vec2 uv) {
     float photoM = (1.0 - smoothstep(-bw - 0.0025, -bw + 0.0025, sd)) * env;
     float band = max(tile - photoM, 0.0);
     float sh = (1.0 - smoothstep(0.0, 0.05, sd + 0.010)) * env;
-    // the window cover-fits the footage; its crop SNAPS to a new offset when
-    // this card's turn fires, plus a small live drift in between. Each card
-    // holds a DIFFERENT part of the shot: the composition's -10s/-5s/+5s/+10s
-    // per-card time stagger cannot sample other seconds from a single-frame
-    // shader, so it reads as distinct framings - later cards push deeper into
-    // the frame from their own region, and the flicker swaps to a new region.
+    // Each card shows a DIFFERENT part of the shot: the composition's
+    // -10s/-5s/+5s/+10s per-card time stagger cannot be sampled from a
+    // single-frame shader, so it reads as distinct framings - each card owns
+    // its own region of the frame (spread slider) at its own zoom, later
+    // cards push deeper in, and the flicker re-frames to a new spot.
     vec2 loc = vec2(lq.x / hwe, lq.y / hh);
     float cardA = hwe * ratio / hh;
-    float zi = 1.0 + 0.55 * fi;
+    float zi = 1.0 + fi * (0.5 + 0.9 * spread);
     float ex = min(0.5, 0.5 * cardA / ratio) / zi;
     float ey = min(0.5, 0.5 * ratio / cardA) / zi;
-    vec2 baseOff = (vec2(hash11(fi * 9.31 + 3.1), hash11(fi * 7.97 + 8.2)) - 0.5) * 0.34;
-    vec2 snOff = (vec2(hash11(snap * 3.71 + fi * 11.3 + 17.0),
-                       hash11(snap * 5.19 + fi * 7.71 + 14.3)) - 0.5) * (0.55 * A) / zi;
-    vec2 drift = vec2(0.10 * sin(time * sp * 1.6 + fi * 2.1 + snap),
-                      0.05 * sin(time * sp * 1.1 + fi * 1.7)) * A / zi;
-    vec2 pan = baseOff + snOff + drift;
+    // window CENTRE in uv units: fixed per-card region + a fresh framing on
+    // every flicker snap; clamping the CENTRE (never per-pixel) keeps the
+    // window inside the picture with no stretched-edge artifacts
+    vec2 rng = vec2(hash11(fi * 9.31 + 3.1), hash11(fi * 7.97 + 8.2));
+    vec2 snp = vec2(hash11(snap * 3.71 + fi * 11.3 + 17.0),
+                    hash11(snap * 5.19 + fi * 7.71 + 14.3));
+    vec2 wc = vec2(0.5) + (rng - 0.5) * (0.85 * spread * A)
+              + (snp - 0.5) * (0.5 * spread * A / zi);
+    wc = clamp(wc, vec2(ex, ey), vec2(1.0 - ex, 1.0 - ey));
+    // flat regions (sky, blur) at deep zoom read as a stretched smear - if
+    // the crop has little spread across its corners, pull it back toward the
+    // busy centre of the shot
+    vec3 w00 = getColor(vec2(wc.x - ex, wc.y - ey)).rgb;
+    vec3 w10 = getColor(vec2(wc.x + ex, wc.y - ey)).rgb;
+    vec3 w01 = getColor(vec2(wc.x - ex, wc.y + ey)).rgb;
+    vec3 w11 = getColor(vec2(wc.x + ex, wc.y + ey)).rgb;
+    float lmin = min(min(luma(w00), luma(w10)), min(luma(w01), luma(w11)));
+    float lmax = max(max(luma(w00), luma(w10)), max(luma(w01), luma(w11)));
+    float flatq = 1.0 - smoothstep(0.05, 0.16, lmax - lmin);
+    wc = mix(wc, vec2(0.5), flatq * 0.6);
+    wc = clamp(wc, vec2(ex, ey), vec2(1.0 - ex, 1.0 - ey));
+    vec2 drift = vec2(0.04 * sin(time * sp * 1.6 + fi * 2.1 + snap),
+                      0.03 * sin(time * sp * 1.1 + fi * 1.7)) * A * spread;
     // uv.y = 1 is the TOP in this engine and lq.y grows upward, so the card
     // content maps WITHOUT a vertical flip
-    vec2 suv = vec2(0.5 + (loc.x + pan.x) * ex, 0.5 + (loc.y + pan.y) * ey);
-    vec3 photo = getColor(clamp(suv, vec2(ex, ey), vec2(1.0 - ex, 1.0 - ey))).rgb;
+    vec2 suv = wc + loc * vec2(ex, ey) + drift;
+    vec3 photo = getColor(clamp(suv, vec2(0.002), vec2(0.998))).rgb;
     photo *= 1.0 - 0.9 * blink;
     photo += vec3(0.35, 0.33, 0.3) * pop;
     c = mix(c, c * 0.52, sh * 0.5 * A);
