@@ -34,11 +34,11 @@ vec4 effect(vec2 uv) {
   // Bright cut lines
   float la = clamp(line, 0.0, 1.0) * (0.35 + 0.55 * A);
   c = mix(c, vec3(0.96, 0.98, 1.0), la);
-  // Diagonal light-blue slash sweeping across the upper frame
+  // Subtle diagonal light-blue slash accent (not dominant)
   vec2 p = centred(uv);
   float sweep = sin(time * 1.1) * 0.10;
   float sd = abs(p.y - (0.30 + sweep) + p.x * 0.75);
-  float slash = 1.0 - smoothstep(0.0, 0.045, sd);
-  c += vec3(0.45, 0.62, 0.90) * slash * 0.55 * A;
+  float slash = 1.0 - smoothstep(0.0, 0.028, sd);
+  c += vec3(0.45, 0.62, 0.90) * slash * 0.22 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

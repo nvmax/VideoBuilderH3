@@ -11,16 +11,20 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   float L = luma(c);
-  // Wide flash pulse, clearly on at t~0.45
+  // Wide flash pulse, clearly on around t~0.45
   float pulse = 0.5 + 0.5 * sin(time * 2.1 + 0.9);
-  pulse = smoothstep(0.1, 0.9, pulse);
-  // Partial inversion: subject/bright areas invert more than flat background
-  float m = clamp(amount * (0.35 + 0.65 * smoothstep(0.15, 0.75, L)) * (0.55 + 0.45 * pulse), 0.0, 1.0);
+  pulse = smoothstep(0.05, 0.85, pulse);
+  // Full photo-negative inversion - the defining move, pushed hard.
+  float m = clamp(amount * (0.65 + 0.35 * pulse), 0.0, 1.0);
   vec3 inv = 1.0 - c;
-  inv *= vec3(0.88, 0.97, 1.08);
+  inv = clamp((inv - 0.5) * 1.45 + 0.5, 0.0, 1.0);
   c = mix(c, inv, m);
-  // White flash blow-out halo on highlights
-  float halo = smoothstep(0.45, 0.95, L) * (0.35 + 0.65 * pulse);
-  c = mix(c, vec3(1.0), halo * 0.55 * amount);
+  // A radial white flash burst from the centre - the "flash" of Negative Flash.
+  vec2 p = centred(uv);
+  float burst = exp(-2.0 * dot(p, p)) * pulse;
+  c = mix(c, vec3(1.0), burst * 0.50 * amount);
+  // Highlight blow-out on the brightest areas.
+  float halo = smoothstep(0.55, 0.95, L) * pulse;
+  c = mix(c, vec3(1.0), halo * 0.30 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
