@@ -9,9 +9,25 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + 0.18 * (0.5 + 0.5 * sin(time * 0.7)) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+    float amt = clamp(amount, 0.0, 1.0);
+    float w = 0.50 + 0.50 * sin(time * 2.6 + 1.0);
+    float k = amt * (0.45 + 0.55 * w);
+    vec2 centre = vec2(0.5, 0.5);
+    // main radial zoom-blur smear toward the focal point
+    vec4 c = radialBlur(uv, centre, 0.55 * k);
+    // phantom echo: discrete zoomed copies stacked along the radius
+    vec3 echo = vec3(0.0);
+    for (int i = 1; i <= 4; i++) {
+        float fi = float(i);
+        float sc = 1.0 - 0.055 * fi * k;
+        vec2 uvs = clamp(centre + (uv - centre) * sc, 0.0, 1.0);
+        echo += getColor(uvs).rgb;
+    }
+    echo *= 0.25;
+    c.rgb = mix(c.rgb, echo, 0.40 * amt);
+    // oversaturated phantom push
+    vec3 hsv = rgb2hsv(c.rgb);
+    hsv.y = clamp(hsv.y * (1.0 + 0.35 * amt), 0.0, 1.0);
+    c.rgb = hsv2rgb(hsv);
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

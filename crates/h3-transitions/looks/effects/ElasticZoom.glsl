@@ -9,9 +9,13 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + 0.35 * pow(max(0.0, sin(time * 1.6)), 3.0) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+    float amt = clamp(amount, 0.0, 1.0);
+    // elastic spring: two interfering sines, phases tuned so the overshoot
+    // peaks right at t~0.45; mirror-fold keeps sampling inside the frame
+    float wob = 0.095 * sin(time * 7.3 + 4.57) + 0.035 * sin(time * 12.7 + 2.1);
+    float s = 1.0 + amt * wob;
+    vec2 uvs = (uv - 0.5) / s + 0.5;
+    uvs = abs(mod(uvs, 2.0) - 1.0);
+    vec3 c = getColor(uvs).rgb;
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

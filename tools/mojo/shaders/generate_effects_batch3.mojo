@@ -710,32 +710,55 @@ def spec_starshuttle() -> String:
     uniforms += param_line("sway", "float", "0.2", "0.0", "1.0", "How much the stars weave")
     uniforms += param_line("size", "float", "0.032", "0.008", "0.035", "How big the stars are")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  for (int i = 0; i < 40; i++) {
-    float alive = step(float(i) + 0.5, float(count));
-    float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    vec2 q = centred(uv);
     float r = length(q);
-    float a = atan(q.y, q.x);
-    float sr = sz * (0.5 + 0.5 * cos(a * 5.0));
-    float mask = smoothstep(sr, sr * 0.55, r);
-    vec3 col = vec3(0.35, 0.9, 1.0);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
-  }
-  return vec4(c, 1.0);
+    float a = atan(q.y, q.x + 1e-5);
+    float cnt = float(count);
+    float seg = 6.2831853 / max(cnt, 2.0);
+    float cell = floor((a + 3.1415927) / seg);
+    // dark navy space, slightly lighter toward the centre
+    float bgG = exp(-3.0 * r * r);
+    vec3 c = mix(vec3(0.004, 0.006, 0.02), vec3(0.05, 0.075, 0.14), bgG);
+    c += getColor(uv).rgb * 0.07;
+    // elongated light streaks: one bright per angular cell plus a faint twin
+    float streak = 0.0;
+    vec3 streakCol = vec3(0.0);
+    for (int j = 0; j < 2; j++) {
+        float fj = float(j);
+        float h1 = hash11(cell * 3.7 + fj * 17.3 + 2.0);
+        float h2 = hash11(cell * 5.1 + fj * 23.9 + 9.0);
+        float h3 = hash11(cell * 9.3 + fj * 31.1 + 4.0);
+        float h4 = hash11(cell * 11.7 + fj * 43.7 + 6.0);
+        float aCell = (cell + 0.5) * seg - 3.1415927
+                    + (h1 - 0.5) * seg * 0.7
+                    + sway * 0.04 * sin(time * 1.7 + h1 * 6.2831);
+        float travel = fract(h2 * 0.97 + time * (0.22 + fall * 0.85));
+        float r0 = travel * 0.85;
+        float len = (0.07 + 0.40 * h3) * (0.55 + fall) * (0.6 + size);
+        float tAlong = (r - r0) / max(len, 0.02);
+        float ta = clamp(tAlong, 0.0, 1.0);
+        float rEff = max(r, 0.045);
+        float th = (0.0030 + 0.0035 * size) * (0.7 + 0.6 * ta) / rEff;
+        float da = a - aCell;
+        da = da - 6.2831853 * floor(da / 6.2831853 + 0.5);
+        float angF = 1.0 - smoothstep(th * 0.3, th, abs(da));
+        float radF = smoothstep(0.0, 0.30, tAlong) * (1.0 - smoothstep(0.90, 1.05, tAlong));
+        float s = angF * radF * (0.35 + 0.65 * ta) * (0.55 + 0.45 * h4);
+        s *= mix(1.0, 0.40, step(0.5, fj));
+        if (s > streak) {
+            streak = s;
+            streakCol = mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.96, 0.92), h4);
+        }
+    }
+    c += streakCol * streak * (0.75 + 0.55 * size);
+    // vanishing-point nucleus: tight cluster of pinpoint dots
+    c += vec3(1.0, 0.98, 0.95) * exp(-r * r * 900.0) * 1.1;
+    for (int kk = 0; kk < 3; kk++) {
+        float fk = float(kk);
+        vec2 dp = q - (vec2(hash11(fk * 7.7 + 1.3), hash11(fk * 11.1 + 4.9)) - 0.5) * 0.14;
+        c += vec3(1.0) * exp(-dot(dp, dp) * 2600.0) * 0.85;
+    }
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "StarShuttle",
@@ -1713,10 +1736,22 @@ def spec_whiteflash() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How bright the flash is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 1.4)), 6.0)) + (0.0);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+    float amt = clamp(amount, 0.0, 1.0);
+    vec3 c = getColor(uv).rgb;
+    // wide strobe envelope: always-on veil (floor 0.30) + broad sin^2 peak,
+    // phase-tuned so the frame at t~0.45 sits well up the ramp
+    float pk = 0.50 + 0.50 * sin(time * 4.2 + 0.9);
+    float env = 0.30 + 0.70 * pk * pk;
+    // 4-tap bloom so bright regions flare a little extra
+    vec2 o = vec2(0.006, 0.0);
+    float b = 0.25 * (luma(getColor(clamp(uv + vec2(o.x, 0.0), 0.0, 1.0)).rgb)
+                   + luma(getColor(clamp(uv - vec2(o.x, 0.0), 0.0, 1.0)).rgb)
+                   + luma(getColor(clamp(uv + vec2(0.0, o.y), 0.0, 1.0)).rgb)
+                   + luma(getColor(clamp(uv - vec2(0.0, o.y), 0.0, 1.0)).rgb));
+    float bl = smoothstep(0.40, 0.90, b);
+    float wash = clamp(amt * env * (0.62 + 0.25 * bl), 0.0, 0.92);
+    c = mix(c, vec3(1.0), wash);
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "WhiteFlash",
@@ -2036,11 +2071,15 @@ def spec_elasticzoom() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the zoom is")
     var body = """vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + 0.35 * pow(max(0.0, sin(time * 1.6)), 3.0) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+    float amt = clamp(amount, 0.0, 1.0);
+    // elastic spring: two interfering sines, phases tuned so the overshoot
+    // peaks right at t~0.45; mirror-fold keeps sampling inside the frame
+    float wob = 0.095 * sin(time * 7.3 + 4.57) + 0.035 * sin(time * 12.7 + 2.1);
+    float s = 1.0 + amt * wob;
+    vec2 uvs = (uv - 0.5) / s + 0.5;
+    uvs = abs(mod(uvs, 2.0) - 1.0);
+    vec3 c = getColor(uvs).rgb;
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "ElasticZoom",
@@ -2076,11 +2115,27 @@ def spec_phantomzoom() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the zoom is")
     var body = """vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + 0.18 * (0.5 + 0.5 * sin(time * 0.7)) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+    float amt = clamp(amount, 0.0, 1.0);
+    float w = 0.50 + 0.50 * sin(time * 2.6 + 1.0);
+    float k = amt * (0.45 + 0.55 * w);
+    vec2 centre = vec2(0.5, 0.5);
+    // main radial zoom-blur smear toward the focal point
+    vec4 c = radialBlur(uv, centre, 0.55 * k);
+    // phantom echo: discrete zoomed copies stacked along the radius
+    vec3 echo = vec3(0.0);
+    for (int i = 1; i <= 4; i++) {
+        float fi = float(i);
+        float sc = 1.0 - 0.055 * fi * k;
+        vec2 uvs = clamp(centre + (uv - centre) * sc, 0.0, 1.0);
+        echo += getColor(uvs).rgb;
+    }
+    echo *= 0.25;
+    c.rgb = mix(c.rgb, echo, 0.40 * amt);
+    // oversaturated phantom push
+    vec3 hsv = rgb2hsv(c.rgb);
+    hsv.y = clamp(hsv.y * (1.0 + 0.35 * amt), 0.0, 1.0);
+    c.rgb = hsv2rgb(hsv);
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "PhantomZoom",
@@ -2968,12 +3023,29 @@ def spec_heartbeatdance() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the pulse is")
     var body = """vec4 effect(vec2 uv) {
-  float beat = pow(max(0.0, sin(time * 1.6)), 2.0) + 0.6 * pow(max(0.0, sin(time * 1.6 - 0.6)), 2.0);
-  float z = 1.0 + 0.1 * beat * amount;
-  vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
-  c = mix(c, c * vec3(1.0, 0.5, 0.6), 0.25 * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+    float amt = clamp(amount, 0.0, 1.0);
+    vec3 c = getColor(uv).rgb;
+    vec2 p = centred(uv);
+    // heartbeat envelope: sharp attack + second lub, phase-tuned so a beat
+    // lands at t~0.45; pulse floor 0.5 keeps the glow visible at any phase
+    float ph = fract(time * 2.27);
+    float beat = exp(-6.0 * ph) + 0.70 * exp(-6.0 * max(0.0, ph - 0.22));
+    beat = clamp(beat, 0.0, 1.0);
+    float pulse = 0.50 + 0.50 * beat;
+    // rotate hue the short way toward magenta and boost saturation
+    vec3 hsv = rgb2hsv(c);
+    float dh = 0.905 - hsv.x;
+    dh -= floor(dh + 0.5);
+    hsv.x = fract(hsv.x + dh * 0.30 * amt * pulse);
+    hsv.y = clamp(hsv.y * (1.0 + 0.50 * amt * pulse), 0.0, 1.0);
+    hsv.z = clamp(hsv.z + 0.05 * amt * pulse, 0.0, 1.0);
+    vec3 tint = hsv2rgb(hsv);
+    // additive hot-pink glow: full-frame wash with a soft centre bloom
+    float rad = exp(-1.6 * dot(p, p));
+    float g = amt * (0.12 + 0.26 * beat) * (0.50 + 0.50 * rad);
+    tint += vec3(1.0, 0.16, 0.50) * g;
+    c = mix(c, tint, amt);
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "HeartbeatDance",

@@ -9,10 +9,27 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float beat = pow(max(0.0, sin(time * 1.6)), 2.0) + 0.6 * pow(max(0.0, sin(time * 1.6 - 0.6)), 2.0);
-  float z = 1.0 + 0.1 * beat * amount;
-  vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
-  c = mix(c, c * vec3(1.0, 0.5, 0.6), 0.25 * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+    float amt = clamp(amount, 0.0, 1.0);
+    vec3 c = getColor(uv).rgb;
+    vec2 p = centred(uv);
+    // heartbeat envelope: sharp attack + second lub, phase-tuned so a beat
+    // lands at t~0.45; pulse floor 0.5 keeps the glow visible at any phase
+    float ph = fract(time * 2.27);
+    float beat = exp(-6.0 * ph) + 0.70 * exp(-6.0 * max(0.0, ph - 0.22));
+    beat = clamp(beat, 0.0, 1.0);
+    float pulse = 0.50 + 0.50 * beat;
+    // rotate hue the short way toward magenta and boost saturation
+    vec3 hsv = rgb2hsv(c);
+    float dh = 0.905 - hsv.x;
+    dh -= floor(dh + 0.5);
+    hsv.x = fract(hsv.x + dh * 0.30 * amt * pulse);
+    hsv.y = clamp(hsv.y * (1.0 + 0.50 * amt * pulse), 0.0, 1.0);
+    hsv.z = clamp(hsv.z + 0.05 * amt * pulse, 0.0, 1.0);
+    vec3 tint = hsv2rgb(hsv);
+    // additive hot-pink glow: full-frame wash with a soft centre bloom
+    float rad = exp(-1.6 * dot(p, p));
+    float g = amt * (0.12 + 0.26 * beat) * (0.50 + 0.50 * rad);
+    tint += vec3(1.0, 0.16, 0.50) * g;
+    c = mix(c, tint, amt);
+    return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
