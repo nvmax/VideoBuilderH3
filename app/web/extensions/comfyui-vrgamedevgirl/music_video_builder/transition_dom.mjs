@@ -2,6 +2,13 @@
 
 export const transitionName = (id) => String(id).replace(/([a-z0-9])([A-Z])/g, "$1 $2");
 
+// Search matching for the pickers: spaces and punctuation do not matter ("astral 2" and "Astral-2" find "Astral2"),
+// and each typed word must appear somewhere in the name, category or tags, in any order.
+export const transitionSearchMatch = (text, search) => {
+  const hay = String(text).toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return String(search).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).every((word) => hay.includes(word));
+};
+
 export const transitionSceneName = (segment, index) => String(segment?.label || "").trim() || `Scene ${index + 1}`;
 
 export const transitionSeconds = (value) => `${Number(value).toFixed(2)} s`;

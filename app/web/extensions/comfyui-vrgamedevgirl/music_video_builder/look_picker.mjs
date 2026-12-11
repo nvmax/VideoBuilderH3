@@ -9,7 +9,7 @@ import { loadLookLibrary } from "./look_library.mjs";
 import { createLookGl } from "./look_gl.mjs";
 import { LOOK_KINDS, LOOK_MAX_SECONDS, LOOK_MIN_SECONDS, normalizeLookEntries, placeNewLook, trimLookEnd } from "./look_model.mjs";
 import { transitionShared } from "./transition_actions.mjs";
-import { transitionElement, transitionName, transitionSceneName, transitionSeconds } from "./transition_dom.mjs";
+import { transitionElement, transitionName, transitionSceneName, transitionSearchMatch, transitionSeconds } from "./transition_dom.mjs";
 import { transitionCover, transitionPlaceholder, transitionSceneFrame } from "./transition_frames.mjs";
 import { transitionParamRow } from "./transition_picker.mjs";
 
@@ -186,7 +186,7 @@ export async function openLookPicker(kind, { state, pushHistory, commit, mode = 
     queue.length = 0;
     grid.textContent = "";
     const query = search.trim().toLowerCase();
-    const shown = items.filter((item) => (!query || lookSearchText(item).includes(query)) && (!category || (item.category || "Other") === category));
+    const shown = items.filter((item) => (!query || transitionSearchMatch(lookSearchText(item), query)) && (!category || (item.category || "Other") === category));
     if (!shown.length) {
       grid.append(transitionElement("div", "padding:14px;color:#a1a1aa;", { textContent: `No ${config.singular} matches.` }));
       return;

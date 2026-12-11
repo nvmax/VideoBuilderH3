@@ -6,7 +6,7 @@
 import {
   freshTransitionId, removeTransition, transitionCutTimes, transitionEntries, transitionSelectedRange, transitionShared, transitionTimelineEnd,
 } from "./transition_actions.mjs";
-import { transitionElement, transitionFromHex, transitionName, transitionSceneName, transitionSeconds, transitionToHex } from "./transition_dom.mjs";
+import { transitionElement, transitionFromHex, transitionName, transitionSceneName, transitionSearchMatch, transitionSeconds, transitionToHex } from "./transition_dom.mjs";
 import { transitionCover, transitionPlaceholder, transitionSceneFrame } from "./transition_frames.mjs";
 import { createTransitionGl } from "./transition_gl.mjs";
 import { loadTransitionLibrary } from "./transition_library.mjs";
@@ -212,7 +212,7 @@ export async function openTransitionPicker({ state, pushHistory, commit, mode = 
     const ordered = [...items].sort((a, b) => (a.origin === "original" ? 0 : 1) - (b.origin === "original" ? 0 : 1) || a.id.localeCompare(b.id));
     for (const item of ordered) {
       const text = `${item.id} ${transitionName(item.id)} ${(item.tags || []).join(" ")}`.toLowerCase();
-      if (query && !text.includes(query)) continue;
+      if (query && !transitionSearchMatch(text, query)) continue;
       if (tag && !(item.tags || []).includes(tag)) continue;
       row(item.id, transitionName(item.id), (item.tags || []).join(", "));
     }
