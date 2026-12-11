@@ -9,23 +9,23 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  c = mix(c, c * vec3(0.80, 0.96, 1.02), 0.45 * amount);
-  float sweep = 0.30 + 0.45 * (0.5 + 0.5 * sin(time * 1.6 + 1.2));
+  // shadow scrubs: a deep mottled shadow washes the frame toward black
+  float sweep = 0.55 + 0.42 * (0.5 + 0.5 * sin(time * 1.6 + 1.2));
   float n1 = vnoise(vec2(uv.y * 5.0 + 3.7, time * 0.8 + 1.1)) - 0.5;
   float n2 = vnoise(vec2(uv.y * 9.0 + 7.3, time * 1.3)) - 0.5;
-  float edge = sweep + n1 * 0.12 + n2 * 0.04;
-  float dark = 1.0 - smoothstep(edge - 0.28, edge + 0.05, uv.x);
-  float mottle = 0.82 + 0.36 * vnoise(vec2(uv.x * 6.0 + 2.5, uv.y * 6.0 + 4.5) + time * 0.2);
-  float amt = clamp(dark * mottle, 0.0, 1.0) * amount;
-  c = mix(c, vec3(0.015, 0.015, 0.030), amt);
-  float sweep2 = 0.55 + 0.40 * sin(time * 2.3 + 2.6);
-  float band = smoothstep(sweep2 - 0.10, sweep2 + 0.10, uv.x)
-             * (1.0 - smoothstep(sweep2 + 0.10, sweep2 + 0.24, uv.x));
-  c = mix(c, vec3(0.030, 0.030, 0.050), band * 0.30 * amount);
-  float warm = smoothstep(0.35, 0.90, uv.x)
-             * (1.0 - smoothstep(0.15, 0.65, uv.y))
-             * (1.0 - dark) * 0.5;
-  c = mix(c, vec3(0.45, 0.16, 0.12), warm * amount * 0.40);
+  float edge = sweep + n1 * 0.12 + n2 * 0.05;
+  float dark = 1.0 - smoothstep(edge - 0.50, edge + 0.02, uv.x);
+  float mottle = 0.62 + 0.58 * vnoise(vec2(uv.x * 5.0 + 2.5, uv.y * 5.0 + 4.5) + time * 0.2);
+  float amt = clamp(dark * mottle, 0.0, 1.0) * A;
+  c = mix(c, vec3(0.010, 0.010, 0.024), amt);
+  // heavy overall exposure collapse - the frame reads near-black
+  c *= mix(1.0, 0.15, A);
+  // faint scrubbed band near the right edge - the only tonal hint
+  float sweep2 = 0.64 + 0.32 * sin(time * 2.3 + 2.6);
+  float band = smoothstep(sweep2 - 0.11, sweep2 + 0.03, uv.x)
+             * (1.0 - smoothstep(sweep2 + 0.03, sweep2 + 0.20, uv.x));
+  c += vec3(0.075, 0.075, 0.105) * band * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
