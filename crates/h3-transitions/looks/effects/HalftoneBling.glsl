@@ -10,10 +10,43 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 g = fract(uv * vec2(ratio, 1.0) * 18.0) - 0.5;
+  vec2 sc = vec2(ratio, 1.0) * 18.0;
+  vec2 cell = floor(uv * sc);
+  vec2 g = fract(uv * sc) - 0.5;
+  float d = length(g);
   float l = luma(getColor(uv).rgb);
-  float rad = (1.0 - l) * 0.45;
-  float dot = smoothstep(rad, rad - 0.08, length(g));
-  c = mix(c, vec3(1.0, 0.85, 0.3), dot * amount);
+
+  // pulsing halftone dots: per-cell phase, global breathing, baseline floor
+  float phase = hash21(cell + vec2(0.17, 0.93)) * 6.2831;
+  float breathe = 0.82 + 0.18 * sin(time * 1.9);
+  float base = (1.0 - l) * 0.45 * breathe + 0.035;
+  float rad = clamp(base * (0.6 + 0.4 * sin(time * 5.2 + phase)), 0.02, 0.62);
+  float dotM = smoothstep(rad, rad - 0.08, d);
+
+  // bling tint cycling between gold and cyan (CapCut alternates screens);
+  // per-cell POLARITY flips on time-tick so whole cells invert ink <-> colour
+  float pol = step(0.55, hash21(cell * 2.17 + vec2(13.7, 7.3) * floor(time * 1.7)));
+  vec3 gold  = vec3(1.00, 0.85, 0.30);
+  vec3 cyanC = vec3(0.45, 0.85, 1.00);
+  vec3 blingCol = mix(gold, cyanC, 0.5 + 0.5 * sin(time * 1.15));
+  vec3 blingInk = mix(vec3(0.06, 0.05, 0.08), blingCol, pol);
+  c = mix(c, blingInk, dotM * amount);
+
+  // SPARKLE: random cells flash white (radial halo + fast flicker)
+  float gtick = floor(time * 7.0);
+  float flick = 0.55 + 0.45 * sin(time * 23.0 + phase * 3.0);
+  float gA = step(0.90, hash21(cell + gtick * vec2(13.7, 7.3)));
+  float gB = step(0.965, hash21(cell * 1.31 + gtick * vec2(5.1, 11.9)));
+  float halo = pow(max(0.0, 1.0 - d / 0.5), 4.0);
+  c += vec3(1.0) * gA * halo * flick * (0.35 + 0.65 * amount);
+
+  // cross-star glints on the rarer sparkle cells
+  float sxA = max(0.0, 1.0 - abs(g.x) * 14.0) * max(0.0, 1.0 - abs(g.y) * 3.0);
+  float syA = max(0.0, 1.0 - abs(g.y) * 14.0) * max(0.0, 1.0 - abs(g.x) * 3.0);
+  c += vec3(1.0, 0.95, 0.85) * (sxA + syA) * gB * flick * 0.8 * amount;
+
+  // shimmer floor keeps the bling alive across the whole loop
+  c += blingCol * 0.05 * amount * (0.5 + 0.5 * sin(time * 3.0 + l * 6.0));
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

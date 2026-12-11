@@ -9,12 +9,18 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Dolly-zoom vertigo: a strong radial smear surges from the centre while a
-  // warm magenta wash floods the frame.
-  float breathe = 0.5 + 0.5 * sin(time * 1.2);
-  float amt = 0.42 * amount * (0.35 + 0.65 * breathe);
-  vec4 c = radialBlur(uv, vec2(0.5), amt);
+  // Dolly-zoom vertigo: radial smear PULSES from the centre while a
+  // counter-zoom pulls the picture back as the blur grows, and a warm
+  // magenta wash floods the frame (with a floor so it never drops out).
+  vec2 ctr = vec2(0.5);
+  float pulse = pow(0.5 + 0.5 * sin(time * 1.8), 2.0);
+  float amt = amount * (0.12 + 0.30 * pulse);
+  float ang = 0.022 * amount * sin(time * 0.7);
+  vec2 pp = rot2(uv - ctr, ang);
+  vec2 uvz = fold(ctr + pp / (1.0 - 0.06 * pulse));
+  vec4 c = radialBlur(uvz, ctr, amt);
   vec3 col = c.rgb;
-  col = mix(col, col * vec3(1.30, 0.70, 0.95) + vec3(0.08, 0.0, 0.05), 0.55 * amount);
+  float mag = (0.45 + 0.25 * pulse) * amount;
+  col = mix(col, col * vec3(1.30, 0.70, 0.95) + vec3(0.08, 0.0, 0.05), mag);
   return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

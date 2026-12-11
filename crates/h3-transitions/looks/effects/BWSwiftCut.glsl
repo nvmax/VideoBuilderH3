@@ -9,9 +9,24 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 1.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  vec3 c = getColor(fold(uv)).rgb;
+  float bw = luma(c);
+  // Strobe rhythm: hashed beats, about 2.5 hard cuts per second.
+  float beat = hash11(floor(time * 2.5));
+  float mono = step(0.86, beat);
+  float on = step(0.42, beat);
+  // "Off" state: the old B&W grade sunk to dark red.
+  vec3 darkRed = vec3(bw) * vec3(0.92, 0.20, 0.14) * 1.9;
+  vec3 grey = vec3(bw) * vec3(0.98, 0.98, 1.02);
+  // "On" state: saturated colour with a slight overexposure.
+  vec3 pop = mix(vec3(bw), c, 1.5);
+  pop = clamp(pow(max(pop, vec3(0.0)), vec3(0.78)) * 1.18 + vec3(0.02), 0.0, 1.0);
+  vec3 strobed = mix(darkRed, pop, on);
+  // The occasional pure B&W beat - the "BW" cut itself.
+  strobed = mix(strobed, grey * 1.12, mono);
+  // Baseline floor: part of the mono treatment stays in the bright beats and part of
+  // the red treatment stays in the dark ones, so any single frame reads as this look.
+  strobed = mix(strobed, vec3(luma(strobed)) * vec3(1.06, 0.92, 0.82), 0.18);
+  c = mix(c, strobed, amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

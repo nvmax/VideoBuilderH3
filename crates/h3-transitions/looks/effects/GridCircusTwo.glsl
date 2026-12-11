@@ -10,9 +10,34 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(5.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(4.0)) - 0.5);
-  float line = smoothstep(0.02, 0.02 * 0.4, min(gx, gy));
-  c = mix(c, vec3(1.0, 0.8, 0.2), line * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec2 grid = vec2(5.0, 4.0);
+  vec2 cell = floor(uv * grid);
+  vec2 ff = fract(uv * grid);
+  // Hash-staggered phase per cell: a wave of rotation, scale pulse and brightness pop.
+  float ph = hash21(cell + vec2(3.0, 7.0));
+  float wob = sin(time * 2.2 + ph * 6.2831);
+  float bump = smoothstep(0.15, 0.95, wob);
+  float ang = bump * (PI * 0.25);
+  float sc = 1.0 + 0.18 * sin(time * 2.2 + ph * 6.2831 + 1.8) + 0.22 * bump;
+  float popv = 0.90 + 0.45 * pow(bump, 3.0);
+  // Cell-local point in height units; undo the rotation and the pulse, map it back
+  // to the picture so every cell shows its own rotated, scaled crop.
+  vec2 lc = vec2((ff.x - 0.5) * ratio / grid.x, (ff.y - 0.5) / grid.y);
+  vec2 lr = rot2(lc, -ang) / sc;
+  vec2 suv = (cell + 0.5 + vec2(lr.x * grid.x / ratio, lr.y * grid.y)) / grid;
+  vec3 cellCol = getColor(fold(suv)).rgb * popv;
+  cellCol += vec3(1.0, 0.95, 0.85) * pow(bump, 6.0) * 0.35;
+  float hx = 0.5 * ratio / grid.x;
+  float hy = 0.5 / grid.y;
+  float inCell = step(abs(lr.x), hx * 0.97) * step(abs(lr.y), hy * 0.97);
+  vec3 circus = cellCol * inCell;
+  // The yellow circus seams, flickering cell by cell.
+  float gx = abs(ff.x - 0.5);
+  float gy = abs(ff.y - 0.5);
+  float seam = smoothstep(0.455, 0.494, max(gx, gy));
+  float seamFlick = step(0.5, hash11(floor(ph * 91.0) + floor(time * 3.0) * 1.7 + cell.x * 3.0 + cell.y * 7.0));
+  vec3 seamCol = vec3(1.0, 0.8, 0.2) * (0.70 + 0.50 * seamFlick);
+  vec3 col = mix(circus, seamCol, seam * amount);
+  col = mix(c, col, amount);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

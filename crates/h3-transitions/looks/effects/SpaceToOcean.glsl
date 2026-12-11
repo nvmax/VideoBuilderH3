@@ -9,9 +9,43 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, 0.0, -0.35, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.2, 0.1, 0.4), vec3(0.4, 0.6, 1.0), 0.4, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  // Looping radial zoom-warp: content rushes outward past the frame, one journey
+  // per ~0.9 s, cross-fading into the next pass at the peak so the loop is seamless.
+  vec2 centre = vec2(0.5);
+  float q = fract(time * 0.8);
+  float z0 = exp(-2.2 * q);
+  float z1 = exp(-2.2 * fract(q + 0.5));
+  vec3 cA = getColor(fold((uv - centre) * z0 + centre)).rgb;
+  vec3 cB = getColor(fold((uv - centre) * z1 + centre)).rgb;
+  vec3 zoomed = mix(cA, cB, smoothstep(0.75, 1.0, q));
+  // Radial smear building to the warp peak: taps at deeper zooms, like a tunnel.
+  float warp = smoothstep(0.25, 0.8, q) * (1.0 - smoothstep(0.8, 1.0, q));
+  if (warp > 0.02) {
+    vec3 smeared = vec3(0.0);
+    float wSum = 0.0;
+    for (int i = 0; i < 12; i++) {
+      float u = float(i) / 11.0;
+      float zi = exp(-2.2 * q - 1.2 * warp * u);
+      float wt = 1.0 - 0.6 * u;
+      smeared += getColor(fold((uv - centre) * zi + centre)).rgb * wt;
+      wSum += wt;
+    }
+    zoomed = mix(zoomed, smeared / wSum, 0.65 * warp);
+  }
+  // A saturation lift, then the colour cycle: cool space-blue to warm sunset once per loop.
+  float sat = luma(zoomed);
+  zoomed = mix(vec3(sat), zoomed, 1.18);
+  float hot = 0.5 + 0.5 * sin(time * 1.4960 - 1.9);
+  vec3 shadowCol = mix(vec3(0.30, 0.20, 0.46), vec3(0.32, 0.26, 0.20), hot);
+  vec3 highCol = mix(vec3(0.46, 0.68, 1.08), vec3(1.16, 0.82, 0.56), hot);
+  float zL = luma(zoomed);
+  vec3 tone = mix(shadowCol, highCol, smoothstep(0.15, 0.85, zL));
+  vec3 toned = zoomed * tone * 2.0;
+  toned *= (zL + 0.002) / (luma(toned) + 0.002);
+  vec3 c = mix(zoomed, toned, 0.65 * amount);
+  // A glint at the centre of the tunnel, always on, swelling with the warp.
+  float rad = length(centred(uv));
+  c += vec3(0.85, 0.92, 1.0) * (1.0 - smoothstep(0.0, 0.25, rad))
+       * (0.05 + 0.30 * warp + 0.03 * sin(time * 2.3)) * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

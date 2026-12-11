@@ -9,15 +9,40 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  vec3 c = getColor(fold(uv)).rgb;
   vec2 p = centred(uv);
   p.y -= 0.05;
-  p *= 2.6;
-  float hx = abs(p.x);
-  float hy = p.y;
+  // The photo card sways: the picture turns gently to and fro.
+  float tilt = 0.07 * sin(time * 0.8);
+  vec3 pc = getColor(fold(uncentred(rot2(centred(uv), tilt)))).rgb;
+  // Heart mask, scaling in a reveal pulse.
+  vec2 hp = p * (2.6 * (1.0 + 0.24 * sin(time * 2.1)));
+  float hx = abs(hp.x);
+  float hy = hp.y;
   float d = hx * hx + hy * hy - 0.5;
-  float heart = smoothstep(0.02, -0.02, d * d * d - hx * hx * hy * hy * hy);
-  c = mix(c * 0.15, c, heart);
-  c += vec3(1.0, 0.3, 0.5) * (1.0 - heart) * 0.1 * amount;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float field = d * d * d - hx * hx * hy * hy * hy;
+  float heart = smoothstep(0.02, -0.02, field);
+  // Outside the heart: a blurred, dimmed echo of the picture.
+  vec3 blurBg = blurDisc(uv, 0.03 + 0.012 * sin(time * 0.7)).rgb;
+  vec3 outer = blurBg * 0.15 + vec3(0.16, 0.05, 0.09) * 0.6;
+  vec3 col = mix(outer, pc, heart);
+  // A rim glow on the heart edge, pulsing with the mask.
+  float rim = clamp(1.0 - abs(field) / 0.06, 0.0, 1.0);
+  col += vec3(1.0, 0.35, 0.55) * rim * (0.30 + 0.22 * sin(time * 1.5)) * amount;
+  col += vec3(1.0, 0.3, 0.5) * (1.0 - heart) * 0.1 * amount;
+  // Soft bokeh blooms drifting over the frame.
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float sp = 0.22 + hash11(fi * 9.0 + 2.0) * 0.30;
+    vec2 bp = vec2(sin(time * sp + fi * 2.1) * (0.16 + 0.05 * fi),
+                   cos(time * sp * 0.8 + fi * 1.7) * 0.15 + 0.05);
+    float disc = 1.0 - smoothstep(0.008, 0.075 + 0.03 * fi, length(p - bp));
+    col += vec3(1.0, 0.85, 0.72) * disc * (0.14 + 0.08 * sin(time * 1.2 + fi)) * amount;
+  }
+  // A gentle flash per loop with a steady baseline under it.
+  float pulse = pow(0.5 + 0.5 * sin(time * 1.49 - 1.3), 6.0);
+  col += vec3(1.0, 0.78, 0.8) * (0.07 + 0.38 * pulse) * amount;
+  col *= 1.0 + 0.10 * pulse;
+  col = mix(c, col, amount);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

@@ -10,20 +10,58 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 3.0);
+  vec2 pp = centred(uv);
+  // CapCut strobes a whole blue speckle field behind the tags: a background
+  // block that toggles on hashed ticks, so the frame itself swaps like the cover.
+  float bgTick = floor(time * 2.6);
+  float bgSel = step(0.45, hash11(bgTick * 6.77 + 0.13));
+  vec3 bgA = vec3(0.16, 0.36, 0.72);
+  float field = vnoise(uv * vec2(14.0, 9.0) + vec2(hash11(bgTick * 1.31) * 7.0, 0.0));
+  c = mix(c, bgA + vec3(0.12) * field, bgSel * (0.30 + 0.35 * field) * amount);
+  float halfW = ratio * 0.5;
+
   for (int s = 0; s < 12; s++) {
     float fs = float(s);
-    vec2 a = vec2(hash11(fs * 3.1 + tick), hash11(fs * 7.7 + tick));
-    vec2 b = vec2(hash11(fs * 5.3 + tick), hash11(fs * 9.1 + tick));
-    a = a * 0.8 + 0.1; b = b * 0.8 + 0.1;
+    // Fixed endpoints (time-free hashes: no more per-tick jitter).
+    vec2 a = vec2(hash11(fs * 3.1 + 11.0), hash11(fs * 7.7 + 23.0)) * 0.8 + 0.1;
+    vec2 b = vec2(hash11(fs * 5.3 + 41.0), hash11(fs * 9.1 + 67.0)) * 0.8 + 0.1;
     vec2 pa = (a - 0.5) * vec2(ratio, 1.0);
     vec2 pb = (b - 0.5) * vec2(ratio, 1.0);
-    vec2 pp = centred(uv);
+
+    // Hash-staggered cycle: SLIDE ON from an edge -> DRAW ON (reveal ramps
+    // the visible length) -> hold -> SLIDE OUT.
+    float stag = hash11(fs * 1.7 + 5.0);
+    float alwaysOn = step(fs, 2.0);   // 3 background strokes stay: baseline floor
+    float cyc = fract(time * 0.45 + stag);
+    float enter = smoothstep(0.00, 0.18, cyc);
+    float exitm = smoothstep(0.76, 0.94, cyc);
+    float reveal = clamp(smoothstep(0.06, 0.50, cyc), 0.0, 1.0);
+    float offAmt = max(1.0 - enter, exitm);
+    float side = step(0.5, hash11(fs * 2.9 + 9.0)) * 2.0 - 1.0;
+    float vSide = step(0.5, hash11(fs * 6.3 + 3.0)) * 2.0 - 1.0;
+    vec2 off = offAmt * vec2(side * (halfW + 0.35), vSide * 0.85);
+    off = mix(off, vec2(0.0), alwaysOn);
+    reveal = mix(reveal, 1.2, alwaysOn);
+
+    pa += off;
+    pb += off;
     vec2 ab = pb - pa;
     float h = clamp(dot(pp - pa, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
     float d = length(pp - pa - ab * h);
-    float stroke = smoothstep(0.012, 0.0, d);
-    c = mix(c, vec3(1.0, 0.4, 0.7), stroke * amount * 0.85);
+
+    float w = 0.010 + 0.016 * hash11(fs * 4.4 + 3.0);
+    float drawM = 1.0 - smoothstep(reveal - 0.05, reveal + 0.02, h);
+    float stroke = (1.0 - smoothstep(w * 0.55, w, d)) * drawM;
+    float outer = 1.0 - smoothstep(w * 0.55, w + 0.006, d);
+    float rim = clamp(outer * drawM - stroke, 0.0, 1.0);
+
+    float cs = hash11(fs * 6.1 + 2.2);
+    vec3 scol = (cs < 0.30) ? vec3(0.25, 0.55, 1.0)
+              : ((cs < 0.55) ? vec3(1.00, 0.35, 0.75)
+              : ((cs < 0.80) ? vec3(1.00, 0.98, 0.94) : vec3(0.70, 0.50, 0.30)));
+
+    c = mix(c, scol, clamp(stroke * amount * (0.70 + 0.30 * hash11(fs * 8.8 + 1.0)), 0.0, 1.0));
+    c = mix(c, scol * 0.45, clamp(rim * amount * 0.6, 0.0, 1.0));
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

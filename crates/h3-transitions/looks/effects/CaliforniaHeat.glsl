@@ -22,5 +22,28 @@ vec4 effect(vec2 uv) {
   // A hot haze glows near the ground and breathes.
   c += vec3(1.0, 0.62, 0.3) * 0.22 * amount * smoothstep(0.5, 0.0, uv.y);
   c += vec3(1.0, 0.8, 0.55) * 0.08 * amount * (0.6 + 0.4 * sin(time * 0.9));
+  // The warm grade pulses, swelling once per loop.
+  float warmPulse = 0.5 + 0.5 * sin(time * 1.5 - 1.0);
+  c = mix(c, c * vec3(1.14, 0.96, 0.78) + vec3(0.05, 0.02, 0.0), (0.20 + 0.45 * warmPulse) * amount);
+  // A glowing rounded-rectangle frame ring, sliding and scaling over the subject,
+  // its colour cycling white -> orange -> yellow -> pink.
+  vec2 p = centred(uv);
+  vec2 ringPos = vec2(0.16 * sin(time * 0.7), 0.20 * cos(time * 0.55));
+  float ringSc = 0.55 + 0.5 * (0.5 + 0.5 * sin(time * 0.72));
+  vec2 ringHalf = vec2(0.26, 0.34) * ringSc;
+  vec2 rr = abs(p - ringPos) - ringHalf;
+  float rsd = length(max(rr, vec2(0.0))) + min(max(rr.x, rr.y), 0.0) - 0.05 * ringSc;
+  float ring = (1.0 - smoothstep(0.0, 0.030, abs(rsd))) + 0.55 * exp(-abs(rsd) * 45.0);
+  float cw = fract(time * 0.31);
+  vec3 ringCol = vec3(1.0, 0.97, 0.92);
+  ringCol = mix(ringCol, vec3(1.0, 0.55, 0.12), smoothstep(0.10, 0.35, cw));
+  ringCol = mix(ringCol, vec3(1.0, 0.88, 0.25), smoothstep(0.35, 0.60, cw));
+  ringCol = mix(ringCol, vec3(1.0, 0.35, 0.65), smoothstep(0.60, 0.85, cw));
+  ringCol = mix(ringCol, vec3(1.0, 0.97, 0.92), smoothstep(0.85, 1.00, cw));
+  c += ringCol * ring * (0.35 + 0.25 * sin(time * 2.1)) * amount;
+  // One white flash per ~4.2 s loop, over a steady heat-glow floor.
+  float flashF = pow(0.5 + 0.5 * sin(time * 1.4958 - 4.083), 16.0);
+  c += vec3(1.0, 0.96, 0.88) * (0.045 + 0.60 * flashF) * amount;
+  c *= 1.0 + 0.35 * flashF;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

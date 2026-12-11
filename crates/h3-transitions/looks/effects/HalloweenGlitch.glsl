@@ -47,5 +47,34 @@ vec4 effect(vec2 uv) {
   c *= 1.0 - 0.22 * step(0.5, fract(uv.y * 220.0)) * amount;
   c = mix(c, vec3(luma(c)) * vec3(0.55, 0.5, 0.95), 0.35 * amount);
 
+  // STROBE: constant darkening floor + hash-gated deep dips (never fully clear).
+  float vtick = floor(time * 4.5);
+  float burst = step(0.55, hash11(vtick * 1.71 + 0.3));
+  float dim = 0.12 * amount + 0.30 * amount * burst * (0.5 + 0.5 * sin(time * 11.0));
+  c *= 1.0 - clamp(dim, 0.0, 0.5);
+
+  // VERTICAL white streak glitches: column blocks displaced + brightened,
+  // gated by hash(floor(time * 4.5) + col).
+  float nCol = 24.0;
+  float colId = floor(uv.x * nCol);
+  float colGate = step(0.62, hash11(colId + vtick * 3.13));
+  float cSel = smoothstep(0.50, 0.34, abs(fract(uv.x * nCol) - 0.5) * 2.0);
+  float sh = (hash11(colId * 5.31 + vtick * 2.7) - 0.5) * 0.10 * amount;
+  vec3 colShift = getColor(fold(vec2(uv.x + sh, uv.y))).rgb;
+  float whiten = clamp(colGate * cSel * (0.30 + 0.55 * hash11(colId * 2.13 + vtick))
+                     * (0.5 + 0.5 * amount), 0.0, 1.0);
+  c = mix(c, min(vec3(1.0), colShift * 1.20 + vec3(0.55, 0.52, 0.62)), whiten);
+
+  // Sparse full-height white scars: position + on/off gated by the same tick.
+  for (int s = 0; s < 3; s++) {
+    float fs = float(s);
+    float on = step(0.5, hash11(fs * 7.77 + vtick * 1.37));
+    float sx = 0.20 + 0.60 * hash11(fs * 3.31 + vtick * 0.9);
+    float wdt = 0.010 + 0.022 * hash11(fs * 9.11 + vtick * 1.7);
+    float scarM = 1.0 - smoothstep(wdt * 0.35, wdt, abs(uv.x - sx));
+    float fl = 0.55 + 0.45 * sin(time * (6.0 + 3.0 * fs) + fs * 2.0);
+    c = mix(c, vec3(1.0, 0.97, 0.99), scarM * on * fl * (0.30 + 0.55 * amount));
+  }
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

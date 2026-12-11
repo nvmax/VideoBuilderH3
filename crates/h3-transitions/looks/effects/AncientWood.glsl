@@ -9,11 +9,42 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  vec3 c = getColor(fold(uv)).rgb;
   vec2 w = vec2(uv.x * 3.0, uv.y * 22.0);
   float grain = vnoise(w) * 0.6 + vnoise(w * 2.7) * 0.3;
   float rings = 0.5 + 0.5 * sin(w.y * 3.0 + grain * 6.0);
   vec3 wood = mix(vec3(0.35, 0.22, 0.12), vec3(0.55, 0.38, 0.2), rings);
   c = mix(c, c * wood * 1.6, 0.5 * amount);
+  // Faint scanlines creeping slowly upward.
+  float scan = 0.94 + 0.06 * sin((uv.y + time * 0.04) * 340.0);
+  c *= mix(vec3(1.0), vec3(scan), amount);
+  // Sepia wood lock-in.
+  float woodL = luma(c);
+  c = mix(c, vec3(woodL) * vec3(1.10, 0.84, 0.58), 0.35 * amount);
+  // Leaf flecks orbiting the centre: a growing angle, radii staggered per leaf.
+  vec2 p = centred(uv);
+  float swirl = time * 1.1 + 0.4 * sin(time * 0.6);
+  for (int i = 0; i < 20; i++) {
+    float fi = float(i);
+    float a0 = hash11(fi * 7.0 + 1.0) * 6.2831;
+    float leafR = 0.15 + hash11(fi * 13.0 + 3.0) * 0.27;
+    float spd = 0.7 + hash11(fi * 3.0 + 5.0) * 0.9;
+    float a = swirl * spd + a0;
+    vec2 leafPos = vec2(cos(a), sin(a)) * leafR;
+    float s = 0.014 + hash11(fi * 11.0 + 9.0) * 0.016;
+    float fleck = 1.0 - smoothstep(s * 0.5, s * 2.2, length(p - leafPos));
+    float tint = hash11(fi * 5.0 + 2.0);
+    vec3 leafCol = mix(vec3(0.16, 0.30, 0.10), vec3(0.58, 0.50, 0.16), tint);
+    c = mix(c, leafCol * 1.6 + vec3(0.04), fleck * amount * 0.9);
+  }
+  // One radial white-gold burst per loop, gated by a smooth window; the ring and the
+  // sepia wash keep running underneath, so the flash is never the only activity.
+  float burstF = pow(0.5 + 0.5 * sin(time * 1.5), 18.0);
+  float rad = length(p);
+  c += vec3(1.0, 0.93, 0.72) * (1.0 - smoothstep(0.0, 0.45, rad)) * (0.10 + 0.85 * burstF) * amount;
+  if (burstF > 0.05) {
+    vec4 burst = radialBlur(uv, vec2(0.5), 0.22 * burstF * amount);
+    c = mix(c, burst.rgb, 0.55 * burstF);
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
