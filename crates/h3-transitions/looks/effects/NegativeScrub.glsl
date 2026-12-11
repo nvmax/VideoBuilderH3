@@ -9,9 +9,23 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float k = smoothstep(0.02, 0.0, abs(fract(uv.x - time * 0.3) - 0.5) - 0.06);
-  vec3 inv = 1.0 - c;
-  c = mix(c, inv, clamp(k * amount, 0.0, 1.0));
+  float a = amount;
+  // scrub seam sweeping across; mid-frame near t=0.45
+  float s = fract(time * 0.25 + 0.35) * 1.25 - 0.12;
+  // torn / noisy edge
+  float n = (vnoise(vec2(uv.y * 16.0, time * 1.3 + 2.0)) - 0.5) * 0.22;
+  // weak horizontal glitch slices
+  float bandId = floor(uv.y * 13.0);
+  float jit = (hash11(bandId + floor(time * 5.0) * 7.13) - 0.5) * 0.035 * a;
+  vec2 guv = fold(uv + vec2(jit, 0.0));
+  vec3 src = getColor(guv).rgb;
+  // slight RGB split hugging the seam
+  float near = 1.0 - clamp(abs(uv.x - s - n) * 7.0, 0.0, 1.0);
+  float dsp = near * 0.01 * a;
+  vec3 csp = vec3(getColor(fold(guv + vec2(dsp, 0.0))).r, src.g,
+                  getColor(fold(guv - vec2(dsp, 0.0))).b);
+  vec3 inv = 1.0 - csp;
+  float side = step(uv.x, s + n);
+  vec3 c = mix(csp, inv, side * a);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

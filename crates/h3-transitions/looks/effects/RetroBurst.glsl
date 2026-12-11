@@ -10,7 +10,30 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 1.6)), 6.0)) + (0.0);
-  c = mix(c, vec3(1.0, 0.6, 0.3), clamp(f * amount, 0.0, 1.0));
+  float g = luma(c);
+  c = mix(c, vec3(g), 0.30 * amount);
+  c = c * vec3(0.96, 1.0, 1.02) + vec3(0.015, 0.03, 0.04);
+  c = 0.5 + (c - 0.5) * 1.05;
+  vec2 p = centred(uv);
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  float rays = 0.5 + 0.5 * sin(a * 16.0 - time * 1.3);
+  rays = smoothstep(0.45, 0.85, rays);
+  float rayBand = smoothstep(0.10, 0.28, r) * (1.0 - smoothstep(0.52, 0.85, r));
+  c = mix(c, vec3(0.92, 0.86, 0.70), rays * rayBand * 0.45 * amount);
+  float g2 = luma(c);
+  vec2 hc = fract(uv * vec2(ratio, 1.0) * 52.0) - 0.5;
+  float dotm = 1.0 - smoothstep(0.16, 0.30, length(hc));
+  c *= 1.0 - 0.10 * amount * dotm * (1.0 - g2);
+  c *= 1.0 - 0.28 * amount * smoothstep(0.20, 0.60, r);
+  float ex = ratio * 0.5 - abs(p.x);
+  float ey = 0.5 - abs(p.y);
+  float dist = min(ex, ey);
+  float n = vnoise((uv + 3.5) * 26.0);
+  float bw = (0.085 + (n - 0.5) * 0.05) * (0.45 + 0.55 * amount);
+  float border = 1.0 - smoothstep(bw - 0.010, bw + 0.010, dist);
+  c = mix(c, vec3(0.035), border);
+  float spk = step(0.88, hash21(floor(uv * vec2(ratio, 1.0) * 170.0) + 7.0));
+  c = mix(c, vec3(0.88), spk * border * 0.8);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,13 +9,38 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float t2 = fract(time * 0.4);
-  float ang = t2 * 1.5707 * amount;
   vec2 p = centred(uv);
-  float skew = sin(ang) * 0.3;
-  vec2 sp = vec2(p.x + p.y * skew, p.y);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  float face = smoothstep(0.45, 0.4, max(abs(p.x), abs(p.y)));
-  c = mix(c * 0.4, c, face);
+  // Continuous roll; scale pulse gives the roll-in feel (both live at t~0.45)
+  float ang = time * 1.9;
+  float pulse = 0.62 + 0.38 * sin(time * 2.4 + 0.7);
+  float s = 0.20 * pulse;
+  float k = 0.6 * s;
+  float aa = 0.004;
+  vec2 q = rot2(p, ang);
+  float ax = abs(q.x);
+  // Front face: square |q| <= s, shows the picture
+  float f = (1.0 - smoothstep(s - aa, s + aa, ax)) * (1.0 - smoothstep(s - aa, s + aa, abs(q.y)));
+  // Top face: sheared parallelogram above
+  float dTop = 0.9 * (q.y - s);
+  float tmask = smoothstep(-aa, aa, q.y - s) * (1.0 - smoothstep(k - aa, k + aa, q.y - s));
+  tmask *= 1.0 - smoothstep(s - aa, s + aa, abs(q.x - dTop));
+  // Right face: sheared parallelogram to the right
+  float eR = 0.9 * (q.x - s);
+  float rmask = smoothstep(-aa, aa, q.x - s) * (1.0 - smoothstep(k - aa, k + aa, q.x - s));
+  rmask *= smoothstep(-s + eR - aa, -s + eR + aa, q.y) * (1.0 - smoothstep(s + eR - aa, s + eR + aa, q.y));
+  // Face shading
+  vec3 img = getColor(fold(uncentred(p))).rgb;
+  vec3 frontCol = mix(img * vec3(0.80, 0.78, 1.0), vec3(0.55, 0.50, 0.75), 0.40);
+  float ty = clamp((q.y - s) / k, 0.0, 1.0);
+  vec3 topCol = vec3(0.94, 0.92, 0.87) * (0.72 + 0.28 * ty);
+  float tx = clamp((q.x - s) / k, 0.0, 1.0);
+  vec3 rightCol = vec3(0.45, 0.40, 0.62) * (0.55 + 0.45 * (1.0 - tx));
+  vec3 cube = frontCol;
+  cube = mix(cube, topCol, clamp(tmask, 0.0, 1.0));
+  cube = mix(cube, rightCol, clamp(rmask, 0.0, 1.0));
+  float cov = clamp(f + tmask + rmask, 0.0, 1.0);
+  // Dark field around the cube; cube overlay fades in with amount
+  vec3 dark = vec3(0.04, 0.035, 0.06);
+  vec3 c = mix(getColor(uv).rgb, mix(dark, cube, cov), amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

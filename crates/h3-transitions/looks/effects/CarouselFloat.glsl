@@ -9,18 +9,39 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = time * 0.6;
-  for (int i = 0; i < 4; i++) {
+  vec3 src = getColor(uv).rgb;
+  float amt = amount;
+  float sl = luma(src);
+  float hue = fract(uv.x * 0.85 + (1.0 - uv.y) * 0.75);
+  vec3 grad = hsv2rgb(vec3(hue, 0.62, 0.55 + 0.45 * sl));
+  vec3 c = mix(src, grad, 0.55 * amt);
+  for (int i = 0; i < 5; i++) {
     float fi = float(i);
-    float a = t2 + fi * 1.5708;
-    vec2 pos = vec2(sin(a) * 0.55, cos(a * 0.7) * 0.1);
-    vec2 q = centred(uv) - pos;
-    float panel = step(abs(q.x), 0.16) * step(abs(q.y), 0.24);
-    float shade = 0.6 + 0.4 * cos(a);
-    float edge = smoothstep(0.02, 0.0, abs(abs(q.x) - 0.16)) + smoothstep(0.02, 0.0, abs(abs(q.y) - 0.24));
-    c = mix(c, c * shade, panel * amount * 0.6);
-    c = mix(c, vec3(0.9, 0.9, 1.0), edge * amount * 0.5);
+    vec2 pos;
+    float sx; float sy; float ang;
+    if (i == 0) { sx = 0.26; sy = 0.19; ang = -0.30; pos = vec2(-0.34 * ratio, 0.38); }
+    else if (i == 1) { sx = 0.185; sy = 0.135; ang = 0.22; pos = vec2(-0.10 * ratio, 0.18); }
+    else if (i == 2) { sx = 0.15; sy = 0.11; ang = -0.10; pos = vec2(0.03 * ratio, -0.01); }
+    else if (i == 3) { sx = 0.26; sy = 0.185; ang = 0.26; pos = vec2(0.0 * ratio, -0.36); }
+    else { sx = 0.095; sy = 0.235; ang = 0.48; pos = vec2(ratio * 0.5 - sx - 0.02, 0.06); }
+    pos.y += 0.02 * sin(time * 0.9 + fi * 2.1);
+    pos.x += 0.012 * cos(time * 0.7 + fi * 1.6);
+    ang += 0.045 * sin(time * 0.8 + fi * 1.3);
+    vec2 d = centred(uv) - pos;
+    vec2 qq = rot2(d, -ang);
+    float incard = step(abs(qq.x), sx) * step(abs(qq.y), sy);
+    float bt = 0.015;
+    float inner = step(abs(qq.x), sx - bt) * step(abs(qq.y), sy - bt);
+    vec2 qs = qq - vec2(0.016, -0.016);
+    float shad = step(abs(qs.x), sx) * step(abs(qs.y), sy) * (1.0 - incard);
+    c = mix(c, c * 0.62, shad * 0.7 * amt);
+    vec2 local = qq / vec2(sx, sy);
+    vec2 suv = clamp(vec2(0.5 + local.x * 0.22, 0.5 - local.y * 0.2), vec2(0.0), vec2(1.0));
+    vec3 photo = getColor(suv).rgb;
+    float pl = luma(photo);
+    vec3 content = mix(vec3(pl), photo, 0.35) * 1.06;
+    vec3 cardCol = mix(vec3(0.97, 0.97, 0.96), content, inner);
+    c = mix(c, cardCol, incard * amt);
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

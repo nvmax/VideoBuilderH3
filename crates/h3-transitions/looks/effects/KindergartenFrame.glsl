@@ -9,9 +9,91 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float a = amount;
   vec3 c = getColor(uv).rgb;
-  float m = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    float border = smoothstep(0.05, 0.05 * 0.5, m);
-    c = mix(c, vec3(1.0, 0.7, 0.2), border * amount);
+  vec2 ar = vec2(ratio, 1.0);
+  // yellow star, top-left (gently bobbing + rotating)
+  {
+    vec2 q = (uv - vec2(0.13, 0.85) - vec2(0.0, 0.012 * sin(time * 2.1))) * ar;
+    q = rot2(q, 0.12 * sin(time * 1.7));
+    float rr = length(q);
+    float an = atan(q.y, q.x);
+    float sd = rr - 0.085 * (0.6 + 0.4 * cos(5.0 * an));
+    float m = 1.0 - smoothstep(0.0, 0.014, sd);
+    c = mix(c, vec3(1.0, 0.83, 0.18), m * a);
+  }
+  // white cloud with a cute face, top-right
+  {
+    vec2 q = (uv - vec2(0.84, 0.83) - vec2(0.0, 0.014 * sin(time * 1.9 + 1.3))) * ar;
+    float cs = 0.085;
+    float d = length(q - vec2(-0.5 * cs, -0.1 * cs)) - 0.5 * cs;
+    d = min(d, length(q - vec2(0.05 * cs, 0.3 * cs)) - 0.6 * cs);
+    d = min(d, length(q - vec2(0.55 * cs, -0.1 * cs)) - 0.48 * cs);
+    d = max(d, -(q.y + 0.42 * cs));
+    float m = 1.0 - smoothstep(0.0, 0.014, d);
+    c = mix(c, vec3(1.0), m * a);
+    float e1 = length(q - vec2(-0.18 * cs, 0.05 * cs)) - 0.07 * cs;
+    float e2 = length(q - vec2(0.2 * cs, 0.05 * cs)) - 0.07 * cs;
+    float eyes = 1.0 - smoothstep(0.0, 0.012, min(e1, e2));
+    float ring = abs(length(q - vec2(0.0, 0.22 * cs)) - 0.24 * cs);
+    float mouth = (1.0 - smoothstep(0.0, 0.016, ring)) * (1.0 - smoothstep(-0.05, 0.08, q.y / cs));
+    float face = clamp(eyes + mouth, 0.0, 1.0) * m;
+    c = mix(c, vec3(0.3, 0.25, 0.3), face * a);
+  }
+  // rainbow bands with a little cloud, bottom-left
+  {
+    vec2 q = (uv - vec2(0.17, 0.06) - vec2(0.0, 0.01 * sin(time * 2.3 + 2.0))) * ar;
+    float rl = length(q);
+    float up = smoothstep(-0.01, 0.02, q.y);
+    float b1 = 1.0 - smoothstep(0.012, 0.02, abs(rl - 0.16));
+    float b2 = 1.0 - smoothstep(0.012, 0.02, abs(rl - 0.125));
+    float b3 = 1.0 - smoothstep(0.012, 0.02, abs(rl - 0.09));
+    c = mix(c, vec3(0.98, 0.55, 0.72), b1 * up * a);
+    c = mix(c, vec3(0.72, 0.45, 0.92), b2 * up * a);
+    c = mix(c, vec3(0.5, 0.62, 0.95), b3 * up * a);
+    vec2 cq = q - vec2(0.19, -0.01);
+    float cd = min(length(cq - vec2(-0.02, 0.0)) - 0.03,
+                   length(cq - vec2(0.02, 0.012)) - 0.026);
+    float cm = 1.0 - smoothstep(0.0, 0.012, cd);
+    c = mix(c, vec3(1.0), cm * a);
+  }
+  // pink flower with yellow centre, bottom-right
+  {
+    vec2 q = (uv - vec2(0.85, 0.16) - vec2(0.0, 0.012 * sin(time * 2.0 + 0.7))) * ar;
+    q = rot2(q, 0.15 * sin(time * 1.5 + 2.5));
+    float fr = length(q);
+    float fa = atan(q.y, q.x);
+    float petals = 0.5 + 0.5 * cos(6.0 * fa);
+    float fd = fr - 0.075 * (0.45 + 0.55 * petals);
+    float fm = 1.0 - smoothstep(0.0, 0.013, fd);
+    float fc = 1.0 - smoothstep(0.0, 0.011, fr - 0.03);
+    c = mix(c, vec3(0.99, 0.55, 0.72), fm * a);
+    c = mix(c, vec3(1.0, 0.85, 0.25), fc * a);
+  }
+  // small yellow star near bottom-right
+  {
+    vec2 q = (uv - vec2(0.68, 0.11) - vec2(0.0, 0.01 * sin(time * 2.4 + 3.0))) * ar;
+    q = rot2(q, -0.1 * sin(time * 1.8 + 1.0));
+    float rr = length(q);
+    float an = atan(q.y, q.x);
+    float sd = rr - 0.05 * (0.6 + 0.4 * cos(5.0 * an));
+    float m = 1.0 - smoothstep(0.0, 0.012, sd);
+    c = mix(c, vec3(1.0, 0.83, 0.18), m * a);
+  }
+  // small smiling cloud, bottom-centre
+  {
+    vec2 q = (uv - vec2(0.42, 0.09) - vec2(0.0, 0.012 * sin(time * 2.2 + 4.2))) * ar;
+    float cs = 0.06;
+    float d = length(q - vec2(-0.5 * cs, -0.1 * cs)) - 0.5 * cs;
+    d = min(d, length(q - vec2(0.0, 0.3 * cs)) - 0.58 * cs);
+    d = min(d, length(q - vec2(0.5 * cs, -0.1 * cs)) - 0.46 * cs);
+    d = max(d, -(q.y + 0.4 * cs));
+    float m = 1.0 - smoothstep(0.0, 0.012, d);
+    c = mix(c, vec3(1.0), m * a);
+    float e1 = length(q - vec2(-0.16 * cs, 0.06 * cs)) - 0.06 * cs;
+    float e2 = length(q - vec2(0.16 * cs, 0.06 * cs)) - 0.06 * cs;
+    float eyes = 1.0 - smoothstep(0.0, 0.01, min(e1, e2));
+    c = mix(c, vec3(0.3, 0.25, 0.3), eyes * m * a);
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

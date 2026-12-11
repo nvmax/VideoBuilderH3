@@ -9,13 +9,38 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float scan = 0.5 + 0.5 * sin(uv.y * 220.0 + time * 6.0);
-  float bar = smoothstep(0.06, 0.0, abs(fract(uv.y - time * 0.25) - 0.5));
-  c = mix(c, c * vec3(0.2, 1.0, 0.4), 0.35 * amount);
-  c += vec3(0.1, 0.9, 0.3) * scan * 0.06 * amount;
-  c += vec3(0.4, 1.0, 0.6) * bar * 0.5 * amount;
-  float grid = step(0.97, fract(uv.x * 40.0)) + step(0.97, fract(uv.y * 24.0));
-  c += vec3(0.1, 0.6, 0.3) * grid * 0.15 * amount;
+  vec3 src = getColor(uv).rgb;
+  float amt = amount;
+  vec2 p = centred(uv) * 3.0 + 0.5;
+  vec2 cell = floor(p);
+  vec2 f = p - cell;
+  float h = hash21(cell + vec2(7.31, 3.17));
+  float kind = floor(h * 4.0);
+  vec3 target = src;
+  if (kind < 0.5) {
+    target = vec3(0.25, 0.86, 0.17);
+  } else if (kind < 1.5) {
+    target = vec3(0.94, 0.94, 0.9);
+  } else if (kind < 2.5) {
+    target = vec3(0.06, 0.065, 0.055);
+  } else {
+    float sl = luma(src);
+    target = src * vec3(0.22, 0.34, 0.2) + vec3(0.02, 0.05, 0.02) * sl;
+  }
+  float strokeY = 0.15 + 0.7 * hash21(cell + vec2(5.21, 1.93));
+  float stroke = (1.0 - smoothstep(0.0, 0.045, abs(f.y - strokeY))) * (1.0 - step(1.5, kind));
+  target = mix(target, vec3(0.04, 0.07, 0.045), stroke * 0.9);
+  float gd = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+  float gut = 1.0 - smoothstep(0.02, 0.055, gd);
+  target = mix(target, vec3(0.045, 0.05, 0.045), gut);
+  vec3 c = mix(src, target, amt);
+  float darkCell = step(1.5, kind) * (1.0 - step(2.5, kind));
+  vec2 sq = f - 0.5;
+  float dl = abs(sq.x - sq.y) * 0.7071;
+  float along = (sq.x + sq.y) * 0.7071;
+  float seg = 1.0 - smoothstep(0.3, 0.48, abs(along));
+  float pulse = 0.55 + 0.45 * sin(time * 3.5 + h * 6.2831);
+  float glow = exp(-dl * dl * 160.0) * seg * darkCell * pulse;
+  c += vec3(0.55, 1.0, 0.62) * glow * 0.9 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

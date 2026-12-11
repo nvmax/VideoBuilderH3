@@ -11,17 +11,27 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   float r = length(p);
-  float bulge = 1.0 + 0.4 * amount;
-  vec2 sp;
-  if (r < 0.5) {
-    float k = sqrt(max(0.0, 1.0 - r * r)) * bulge;
-    sp = p * (1.0 + 0.3 * amount) / max(k, 0.2);
-  } else {
-    sp = p * (1.0 + 0.5 * amount);
+  float a = atan(p.y, p.x);
+  float rr = clamp(r / 0.72, 0.0, 1.0);
+  // spin over time (visible at t~0.45) + vortex twist that grows toward the rim
+  float spin = time * 1.1 * amount;
+  float swirl = 2.4 * amount * smoothstep(0.0, 1.0, rr);
+  float zoom = 1.0 + 0.22 * amount * rr;
+  // tangential smear: average taps along an arc window
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float fi = float(i);
+    float jit = (fi / 11.0 - 0.5) * 0.75 * amount;
+    float aa = a + spin + swirl + jit;
+    vec2 sp = vec2(cos(aa), sin(aa)) * (r * zoom);
+    float w = 1.0 - 0.5 * abs(fi / 11.0 - 0.5);
+    acc += getColor(fold(uncentred(sp))).rgb * w;
+    wsum += w;
   }
-  sp = rot2(sp, time * 0.5 * amount);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  float rim = smoothstep(0.42, 0.5, r) * amount;
-  c = mix(c, vec3(0.1, 0.12, 0.2), rim * 0.6);
+  vec3 c = acc / wsum;
+  // mild vignette; corners slightly darker, centre coherent
+  float vig = 1.0 - smoothstep(0.45, 1.05, r);
+  c *= mix(1.0, 0.84 + 0.16 * vig, amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

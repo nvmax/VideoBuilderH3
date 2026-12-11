@@ -9,8 +9,17 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  // wide flash pulse - clearly on at t~0.45
+  float beat = 0.5 + 0.5 * sin(time * 2.4 + 0.6);
+  float f = pow(beat, 1.6) * amount;
   vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 1.8)), 6.0)) + (0.0);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  // full-frame white flash
+  c = mix(c, vec3(1.0), clamp(f * 0.65, 0.0, 1.0));
+  // soft rounded-square hot zone (the "square" flash)
+  vec2 p = (uv - 0.5) * vec2(ratio, 1.0);
+  vec2 q = abs(p) - vec2(0.26, 0.30);
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  float sq = 1.0 - smoothstep(-0.02, 0.10, d);
+  c = mix(c, vec3(1.0), clamp(sq * f * 0.5, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

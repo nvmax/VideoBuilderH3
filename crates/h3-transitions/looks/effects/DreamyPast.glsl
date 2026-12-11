@@ -9,9 +9,60 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, -0.3, 0.2, 0.0, 0.0, 0.0, 0.4, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 0.95, 0.85), 0.25, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  vec3 src = getColor(uv).rgb;
+  // ---- dreamy pink-sepia grade for photo content ----
+  float l0 = luma(src);
+  vec3 dreamy = mix(src, vec3(l0), 0.30 * amount);
+  dreamy = dreamy * (1.0 - 0.20 * amount) + 0.17 * amount;
+  dreamy = mix(dreamy, dreamy * vec3(1.00, 0.80, 0.88) * 1.05, 0.55 * amount);
+  vec4 bl = blurDisc(uv, 0.02);
+  dreamy += bl.rgb * smoothstep(0.55, 0.95, luma(bl.rgb)) * 0.45 * amount;
+  dreamy += (hash21(uv * vec2(917.0, 731.0) + vec2(fract(time * 3.0) * 11.0)) - 0.5) * 0.07 * amount;
+  // ---- grungy mauve background ----
+  float n1 = vnoise(uv * 8.0 + 3.5);
+  float n2 = vnoise(uv * 21.0 + 7.3);
+  vec3 c = mix(vec3(0.67, 0.51, 0.59), vec3(0.50, 0.35, 0.45), clamp(n1 * 0.75 + n2 * 0.45, 0.0, 1.0));
+  c += vec3(0.10, 0.07, 0.08) * smoothstep(0.62, 0.90, n2);
+  c -= vec3(0.07, 0.03, 0.05) * (1.0 - smoothstep(0.22, 0.48, n1));
+  // ---- back print peeking in from the left ----
+  vec2 p = centred(uv);
+  float hw = 0.44 * ratio;
+  float hh = 0.47;
+  float tilt = amount * (0.20 + 0.08 * sin(time * 1.15));
+  float tilt2 = -(0.34 + 0.10 * sin(time * 0.9 + 2.0)) * amount;
+  vec2 q2 = rot2(p - vec2(-0.74 * hw, 0.05), -tilt2);
+  float hw2 = hw * 0.92;
+  float hh2 = hh * 0.96;
+  vec2 d2 = abs(q2) - vec2(hw2, hh2);
+  float sd2 = length(max(d2, vec2(0.0))) - 0.02;
+  float inPol2 = 1.0 - smoothstep(-0.002, 0.004, sd2);
+  float eIn2 = min(min(hw2 - 0.09 * hw - abs(q2.x), hh2 - 0.09 * hw - q2.y), q2.y + hh2 - 0.16 * hw);
+  float inPhoto2 = smoothstep(0.0, 0.004, eIn2) * inPol2;
+  vec3 src2 = getColor(fold(uv * 0.92 + vec2(-0.13, 0.06))).rgb;
+  vec3 dreamy2 = mix(src2, vec3(luma(src2)), 0.45) * 0.82 + vec3(0.09, 0.06, 0.08);
+  vec3 col2 = mix(vec3(0.90, 0.88, 0.86), dreamy2, inPhoto2);
+  c = mix(c, col2, inPol2);
+  // ---- main polaroid ----
+  vec2 q = rot2(p, -tilt);
+  float rad = 0.028;
+  vec2 dq = abs(q) - (vec2(hw, hh) - rad);
+  float sd = length(max(dq, vec2(0.0))) - rad;
+  float inPol = 1.0 - smoothstep(-0.002, 0.004, sd);
+  // soft drop shadow under the print
+  vec2 qsh = q - vec2(0.020, -0.032);
+  vec2 dsh = abs(qsh) - (vec2(hw, hh) - rad);
+  float sdsh = length(max(dsh, vec2(0.0))) - rad;
+  float shadow = (1.0 - smoothstep(0.0, 0.05, sdsh)) * (1.0 - inPol);
+  c = mix(c, c * vec3(0.60, 0.56, 0.60), shadow * (0.45 + 0.40 * amount));
+  // white border (thicker at bottom, polaroid proportion) + dreamy photo inside
+  float sideB = 0.15 * hw;
+  float topB = 0.15 * hw;
+  float botB = 0.28 * hw;
+  float eIn = min(min(hw - sideB - abs(q.x), hh - topB - q.y), q.y + hh - botB);
+  float inPhoto = smoothstep(0.0, 0.004, eIn);
+  vec3 borderCol = vec3(0.955, 0.940, 0.915) * (1.0 - 0.06 * smoothstep(-0.03, -0.004, sd));
+  vec3 mainCol = mix(borderCol, dreamy, inPhoto);
+  c = mix(c, mainCol, inPol);
+  c = mix(src, c, amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

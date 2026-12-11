@@ -9,12 +9,20 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.5);
-  float w = 0.3 * t2 * amount;
-  float rect = step(abs(uv.x - 0.5), w) * step(abs(uv.y - 0.5), w * 0.6);
-  vec2 off = vec2(0.05, 0.03) * amount;
-  c = mix(c, getColor(fold(uv + off)).rgb, rect * 0.8);
-  c = mix(c, vec3(1.0), smoothstep(w, w * 0.8, max(abs(uv.x - 0.5) / ratio, abs(uv.y - 0.5) / 0.6)) * 0.0);
+  // A rectangular window breathes open and shut; inside it the picture is re-cut,
+  // zoomed and shifted, and a bright border marks the cut.
+  float pulse = 0.5 + 0.5 * sin(time * 0.8 + 1.1);
+  float w = max((0.14 + 0.20 * pulse) * amount, 0.001);
+  float h = max(w * 0.66, 0.001);
+  vec2 d = abs(uv - 0.5);
+  vec2 e = d / vec2(w, h);
+  float m = max(e.x, e.y);
+  float rect = 1.0 - smoothstep(0.96, 1.05, m);
+  vec2 off = vec2(0.07, 0.05) * amount * (0.5 + 0.5 * sin(time * 1.2));
+  vec2 zin = (uv - 0.5) * (1.0 - 0.22 * amount) + 0.5;
+  vec3 inner = getColor(fold(zin + off)).rgb;
+  vec3 c = mix(getColor(fold(uv)).rgb, inner, rect);
+  float band = 1.0 - smoothstep(0.0, 0.05, abs(m - 1.0));
+  c = mix(c, vec3(1.0), band * 0.8 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

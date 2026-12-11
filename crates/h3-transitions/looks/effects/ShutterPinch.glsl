@@ -9,10 +9,25 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.5);
-    float pinch = smoothstep(0.0, 0.35, t2) * smoothstep(1.0, 0.65, t2);
-    float bar = smoothstep(0.0, 0.12, abs(uv.y - 0.5) - (0.5 - 0.42 * pinch));
-    c *= 1.0 - bar * pinch * amount * 0.85;
+  // pinch breathes; clearly on at t~0.45
+  float pinch = clamp((0.55 + 0.45 * sin(time * 1.7 + 1.2)) * amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+  vec2 n = vec2(p.x / max(ratio * 0.5, 1e-4), p.y / 0.5);
+  // pinch the photo itself toward the vertical centre line
+  n.x *= 1.0 + 0.18 * pinch * (1.0 - n.y * n.y);
+  float ax = abs(n.x);
+  float ay = abs(n.y);
+  float depth = 0.45 * pinch;
+  float dr = depth * (1.0 + 0.35 * clamp(n.x, 0.0, 1.0)); // stronger on the right
+  float hw = 0.92 * ((1.0 - dr) + dr * n.y * n.y);        // concave sides (pinch)
+  float hh = 0.95 * (1.0 - 0.18 * n.x * n.x);             // slightly convex top/bottom
+  float d = min(hw - ax, hh - ay);
+  vec2 suv = n * 0.5 + 0.5;
+  vec3 c = getColor(fold(suv)).rgb;
+  float mask = smoothstep(0.0, 0.02, d);
+  float glow = exp(-abs(d) * 22.0) * (0.45 + 0.55 * pinch);
+  // black corners outside the shutter aperture, glowing white outline
+  c = mix(vec3(0.0), c, mask);
+  c = mix(c, vec3(1.0), clamp(glow, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

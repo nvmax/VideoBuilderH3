@@ -9,9 +9,26 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + 0.2 * (0.5 + 0.5 * sin(time * 1.0)) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  // black field carrying five equal opaque copies (quincunx: 4 corners + centre)
+  vec3 c = vec3(0.0);
+  vec2 h = vec2(0.14, 0.16);
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 ctr;
+    if (i == 0) ctr = vec2(0.21, 0.76);
+    else if (i == 1) ctr = vec2(0.79, 0.76);
+    else if (i == 2) ctr = vec2(0.50, 0.50);
+    else if (i == 3) ctr = vec2(0.21, 0.24);
+    else ctr = vec2(0.79, 0.24);
+    ctr += 0.008 * vec2(sin(time * 1.1 + fi), cos(time * 0.9 + fi * 1.3));
+    vec2 lo = ctr - h;
+    if (uv.x >= lo.x && uv.x <= lo.x + 2.0 * h.x && uv.y >= lo.y && uv.y <= lo.y + 2.0 * h.y) {
+      vec2 local = (uv - lo) / (2.0 * h);
+      // per-clone staggered zoom, always animating at t~0.45
+      float z = 1.0 + 0.30 * amount * (0.5 + 0.5 * sin(time * 1.4 + fi * 1.2566));
+      vec2 suv = (local - 0.5) / z + 0.5;
+      c = getColor(fold(suv)).rgb;
+    }
+  }
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

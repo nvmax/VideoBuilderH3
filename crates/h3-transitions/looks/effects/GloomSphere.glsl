@@ -9,9 +9,21 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  vec2 p = centred(uv);
+  float d = length(p);
+  // Sphere breathes: radius wobble, clearly animated at t~0.45
+  float breath = 0.5 + 0.5 * sin(time * 1.6);
+  float R = 0.38 + 0.05 * breath * amount;
+  float soft = 0.02;
+  // Hard-ish circular crop: everything outside the sphere becomes a white field
+  float mask = 1.0 - smoothstep(R - soft, R + soft, d);
+  // Soft inner vignette: dark blurred rim fading to a bright clear centre
+  float vig = smoothstep(R * 0.35, R, d);
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float v = smoothstep(0.35, 0.95, d) * 0.5 * (0.75 + 0.25 * sin(time * 0.5));
-  c *= 1.0 - clamp(v * amount, 0.0, 1.0);
+  c *= 1.0 - 0.55 * vig * amount * (0.75 + 0.25 * breath);
+  // Slightly cool, gloomy tint on the rim
+  c = mix(c, c * vec3(0.90, 0.92, 0.98), vig * amount);
+  // Flat near-white field outside the sphere
+  c = mix(vec3(0.965, 0.965, 0.97), c, mask);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

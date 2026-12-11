@@ -9,7 +9,24 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = vec2(sin(time * 4.0), cos(time * 4.0 * 1.3)) * 0.03 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float sx = sin(time * 10.5 + 0.6);
+  float sy = sin(time * 7.8);
+  // shake offset, vertical-dominant (visible at t~0.45)
+  vec2 off = vec2(0.30 * sx, sy) * 0.045 * amount;
+  // directional smear: ghost taps along the shake axis
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i) / 6.0 - 0.5;
+    acc += getColor(fold(uv + off * fi * 3.2)).rgb;
+  }
+  vec3 c = acc / 7.0;
+  // mild chromatic fringing from the shake
+  c.r *= 1.0 + 0.04 * sx * amount;
+  c.b *= 1.0 - 0.04 * sx * amount;
+  // white flash, top-weighted, strong at mid-animation
+  float fl = amount * (0.72 + 0.28 * sin(time * 5.2 + 0.9));
+  float weight = mix(0.18, 1.0, uv.y);
+  float flash = clamp(fl * weight * 1.55, 0.0, 1.0);
+  c = mix(c, vec3(1.0), flash);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

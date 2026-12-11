@@ -9,12 +9,43 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.35);
-  float d = uv.x + uv.y * 0.4 - pos * 1.4;
-  float sheen = smoothstep(0.25, 0.0, abs(d));
-  float core = smoothstep(0.08, 0.0, abs(d));
-  c = mix(c, vec3(luma(c)) * 1.3 + 0.2, sheen * 0.4 * amount);
-  c += vec3(1.0) * core * 0.5 * amount;
+  vec3 src = getColor(uv).rgb;
+  float amt = amount;
+  vec2 q = centred(uv);
+  vec2 qq = q / vec2(ratio, 1.0);
+  float d = length(q * vec2(1.0, 1.15));
+  float rings = 0.5 + 0.5 * sin(d * 42.0 - time * 1.6);
+  vec3 vortex = mix(vec3(0.16, 0.1, 0.05), vec3(0.85, 0.6, 0.28), rings);
+  vortex = mix(vortex * 1.15, vortex * 0.45, smoothstep(0.05, 0.62, d));
+  vec3 c = mix(src, vortex, 0.35 + 0.5 * amt);
+  float e1 = length(qq / vec2(0.34, 0.125));
+  float body = 1.0 - smoothstep(0.88, 1.0, e1);
+  float tx = clamp((-0.30 - qq.x) / 0.2, 0.0, 1.0);
+  float halfH = 0.03 + 0.14 * tx;
+  float tail = (1.0 - smoothstep(halfH - 0.02, halfH, abs(qq.y))) * step(-0.52, qq.x) * (1.0 - step(-0.28, qq.x));
+  float fin1 = 1.0 - smoothstep(0.8, 1.0, length((qq - vec2(-0.02, 0.14)) / vec2(0.14, 0.08)));
+  float fin2 = 1.0 - smoothstep(0.8, 1.0, length((qq - vec2(-0.1, -0.13)) / vec2(0.1, 0.06)));
+  float mask = clamp(body + tail + fin1 * 0.8 + fin2 * 0.7, 0.0, 1.0);
+  float sheen = 0.5 + 0.5 * sin(qq.y * 55.0 + qq.x * 8.0 + time * 2.2);
+  float rr = (qq.y - 0.075) / 0.035;
+  float ridge = exp(-rr * rr);
+  vec3 chrome = mix(vec3(0.18, 0.2, 0.23), vec3(0.92, 0.94, 0.97), clamp(sheen * 0.75 + ridge * 0.55, 0.0, 1.0));
+  chrome += vec3(0.2, 0.13, 0.05) * sheen * sheen * sheen * sheen * 0.5;
+  float eye = 1.0 - smoothstep(0.016, 0.026, length(qq - vec2(0.235, 0.045)));
+  chrome = mix(chrome, vec3(0.08, 0.09, 0.1), eye);
+  c = mix(c, chrome, mask * amt);
+  float rim = (1.0 - smoothstep(0.0, 0.05, abs(e1 - 0.92))) * body;
+  c += vec3(0.9, 0.93, 1.0) * rim * 0.5 * amt;
+  for (int w = 0; w < 3; w++) {
+    float fw = float(w);
+    float ph = fw * 2.1 + 0.7;
+    float curve = sin(qq.x * (7.0 + fw * 2.0) + ph + time * 0.8) * (0.16 + 0.06 * fw) + (fw - 1.0) * 0.09 - 0.02;
+    float dl = abs(qq.y - curve);
+    float wire = exp(-dl * dl * 9000.0);
+    float barbs = exp(-dl * dl * 900.0) * (0.5 + 0.5 * sin(qq.x * 46.0 + fw * 3.0));
+    float wm = clamp(wire + barbs * 0.5, 0.0, 1.0);
+    vec3 wcol = mix(vec3(0.35, 0.37, 0.4), vec3(0.95, 0.96, 0.98), 0.5 + 0.5 * sin(qq.x * 30.0 + time * 3.0 + fw));
+    c = mix(c, wcol, wm * 0.85 * amt);
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

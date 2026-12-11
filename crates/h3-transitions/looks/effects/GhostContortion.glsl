@@ -9,13 +9,31 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
+  // Contortion warp: animated wobble applied to every lookup
+  float wob = sin(uv.y * 7.0 + time * 2.1) * 0.014 * A;
+  vec2 wuv = uv + vec2(wob, sin(uv.x * 5.0 - time * 1.6) * 0.008 * A);
+  // Smeared vertical shadow trailing behind the subject
+  vec3 sm = getColor(fold(wuv + vec2(-0.020, 0.022))).rgb
+          + getColor(fold(wuv + vec2(-0.020, 0.000))).rgb
+          + getColor(fold(wuv + vec2(-0.020, -0.022))).rgb;
+  sm *= 0.3333;
+  sm = mix(sm, vec3(luma(sm)), 0.30) * vec3(0.88, 0.94, 1.06);
+  float ms = 1.0 - smoothstep(0.25, 0.55, luma(sm));
   vec3 c = getColor(uv).rgb;
+  c = mix(c, sm, 0.50 * A * (0.30 + 0.70 * ms));
+  // Echo trails: progressively faded, smeared copies stacked to one side
   for (int e = 1; e <= 5; e++) {
     float fe = float(e);
-    vec2 off = vec2(sin(time * 1.5 + fe), cos(time * 1.2 + fe * 1.7)) * 0.03 * fe * amount;
-    vec3 gc = getColor(fold(uv + off)).rgb;
-    c = max(c, gc * (0.6 / fe));
+    float sway = sin(time * 1.8 + fe * 0.9) * 0.5 + 0.5;
+    vec2 off = vec2((0.030 + 0.018 * sway) * fe * A,
+                    sin(time * 1.3 + fe * 1.7) * 0.012 * A);
+    vec3 tc = getColor(fold(wuv + off)).rgb;
+    tc = mix(tc, getColor(fold(wuv + off + vec2(0.010 * fe, 0.0))).rgb, 0.45);
+    tc = mix(tc, vec3(luma(tc)), 0.30) * vec3(0.90, 0.95, 1.05);
+    float m = 1.0 - smoothstep(0.25, 0.55, luma(tc));
+    float w = (0.52 / fe) * A * (0.45 + 0.55 * sway) * (0.30 + 0.70 * m);
+    c = mix(c, tc, w);
   }
-  c += vec3(1.0, 1.0, 1.0) * 0.0;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

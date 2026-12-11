@@ -9,9 +9,19 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float sx = sin(time * 1.6) * 0.05 * amount;
-  float sy = cos(time * 1.3) * 0.05 * amount;
-  vec2 duv = uv + vec2(sx * (uv.y - 0.5), sy * (uv.x - 0.5));
-  vec3 c = getColor(fold(duv)).rgb;
-  return vec4(c, 1.0);
+  // dual-axis shear, always active with wide envelope at t~0.45
+  float sx = (0.6 + 0.4 * sin(time * 1.6)) * 0.16 * amount;
+  float sy = (0.6 + 0.4 * cos(time * 1.3)) * 0.10 * amount;
+  float beat = 0.5 + 0.5 * sin(time * 2.0 + 0.8);
+  // horizontal band split across the waist: top half slides sideways
+  float split = (beat - 0.5) * 0.22 * amount;
+  float band = smoothstep(0.40, 0.50, uv.y);
+  vec2 duv = uv;
+  duv.x += sx * (uv.y - 0.5) + band * split;
+  duv.y += sy * (uv.x - 0.5);
+  // ghosted double image (smear)
+  vec3 c1 = getColor(fold(duv)).rgb;
+  vec3 c2 = getColor(fold(duv + vec2(0.035 * amount * beat, 0.0))).rgb;
+  vec3 c = mix(c1, c2, 0.35);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

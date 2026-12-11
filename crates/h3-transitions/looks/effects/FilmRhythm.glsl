@@ -10,11 +10,29 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float beat = floor(time * 4.0);
-  float jump = (hash21(vec2(beat, 3.0)) - 0.5) * 0.02 * amount;
-  vec2 duv = uv + vec2(0.0, jump);
-  vec3 c = getColor(fold(duv)).rgb;
-  float flash = step(0.8, hash21(vec2(beat, 7.0))) * 0.3;
-  c += vec3(flash) * amount;
-  c *= 1.0 - 0.12 * amount * hash21(vec2(beat, 11.0));
+  float jump = (hash21(vec2(beat, 3.0)) - 0.5) * 0.014 * amount;
+  vec3 c = getColor(fold(uv + vec2(0.0, jump))).rgb;
+  vec2 p = centred(uv);
+  float ex = ratio * 0.5 - abs(p.x);
+  float ey = 0.5 - abs(p.y);
+  float dist = min(ex, ey);
+  float bw = 0.085;
+  float photo = smoothstep(bw - 0.004, bw + 0.012, dist);
+  float flash = amount * (0.24 + 0.10 * (0.5 + 0.5 * sin(time * 5.3 + 1.2)));
+  c = mix(c, vec3(1.0), flash * photo);
+  float g = luma(c);
+  c = mix(c, vec3(g), 0.14 * amount * photo);
+  c = 0.5 + (c - 0.5) * (1.0 - 0.16 * amount * photo);
+  float key = smoothstep(bw - 0.002, bw + 0.006, dist) * (1.0 - smoothstep(bw + 0.014, bw + 0.024, dist));
+  c = mix(c, vec3(0.40, 0.15, 0.11), key * amount);
+  float border = 1.0 - photo;
+  float colX = ratio * 0.5 - bw * 0.5;
+  float hx = abs(abs(p.x) - colX);
+  float hyU = abs(fract(uv.y * 7.0 + 0.5) - 0.5) / 7.0;
+  float hw = bw * 0.30;
+  float hh = 0.030;
+  float hole = (1.0 - smoothstep(hw * 0.72, hw, hx)) * (1.0 - smoothstep(hh * 0.72, hh, hyU));
+  c = mix(c, vec3(0.90, 0.89, 0.85), hole * border * min(1.0, amount * 1.2));
+  c = mix(c, vec3(0.045), border * (1.0 - hole));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

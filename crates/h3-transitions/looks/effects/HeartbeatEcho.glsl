@@ -9,9 +9,24 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float beat = pow(max(0.0, sin(time * 1.2)), 2.0) + 0.6 * pow(max(0.0, sin(time * 1.2 - 0.6)), 2.0);
-  float z = 1.0 + 0.14 * beat * amount;
   vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
+  // Heartbeat double-thump, widened so it is clearly visible at t~0.45
+  float ph = time * 2.6;
+  float beat = pow(0.5 + 0.5 * sin(ph), 2.0) + 0.55 * pow(0.5 + 0.5 * sin(ph - 0.85), 2.0);
+  beat = clamp(beat, 0.0, 1.3);
+  vec3 c = getColor(uv).rgb;
+  // Ghost echo 1: scaled up, offset upward, screen-blended
+  float z1 = 1.0 + 0.10 * beat * amount;
+  vec2 g1 = uncentred(p * z1 - vec2(0.0, 0.05 * beat * amount));
+  vec3 e1 = getColor(fold(g1)).rgb;
+  // Ghost echo 2: larger scale, larger offset (fainter)
+  float z2 = 1.0 + 0.20 * beat * amount;
+  vec2 g2 = uncentred(p * z2 - vec2(0.0, 0.11 * beat * amount));
+  vec3 e2 = getColor(fold(g2)).rgb;
+  float op = 0.34 * amount;
+  c = mix(c, c + e1 * (1.0 - c), op);
+  c = mix(c, c + e2 * (1.0 - c), op * 0.65);
+  // Faint white pulse glow on the beat
+  c += vec3(0.06) * beat * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

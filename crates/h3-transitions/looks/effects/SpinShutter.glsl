@@ -9,15 +9,24 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 6.0);
-    for (int s = 0; s < 8; s++) {
-      float fs = float(s);
-      float y0 = fs / float(8.0);
-      float band = step(y0, uv.y) * step(uv.y, y0 + 1.0 / float(8.0));
-      float on = step(0.6, hash11(fs + tick));
-      float shift = (hash11(fs * 3.1 + tick) - 0.5) * 0.3 * on * amount;
-      c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * on);
-    }
+  float spin = amount * (0.55 + 0.45 * sin(time * 2.6));
+  vec2 p = centred(uv);
+  float r = length(p);
+  float swirl = spin * (1.0 - 0.55 * clamp(r, 0.0, 1.0));
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  for (int k = 0; k < 7; k++) {
+    float fk = float(k) / 6.0;
+    float a = (fk - 0.5) * swirl;
+    vec2 sp = rot2(p, a);
+    vec2 duv = uncentred(sp) + vec2((fk - 0.5) * 0.11 * amount, 0.0);
+    vec3 s = getColor(fold(duv)).rgb;
+    acc += s;
+    wsum += 1.0;
+  }
+  vec3 c = acc / wsum;
+  float g = luma(c);
+  c = mix(c, vec3(g), 0.35 * amount);
+  c += 0.012 * amount * sin(uv.x * ratio * 240.0);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

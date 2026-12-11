@@ -9,9 +9,40 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  // Convergence pulse, clearly mid-flight at t ~ 0.45.
+  float conv = ease(0.5 + 0.5 * sin(time * 1.4));
+  float pull = conv * amount;
+
   vec2 p = centred(uv);
-  float z = 1.0 + 0.4 * pow(max(0.0, sin(time * 0.8)), 3.0) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+
+  // Base plate: gentle zoom toward the centre; centre stays the stable hero.
+  float z = 1.0 + 0.10 * pull;
+  vec3 c = getColor(fold(uncentred(p / z))).rgb;
+
+  // Tilted photo panels around the periphery, long axes aimed at the centre,
+  // sliding inward as the effect converges.
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float ang = 2.2 + fi * 1.35;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    float rad = 0.30 + 0.12 * hash11(fi * 3.3 + 0.7);
+    vec2 pc = dir * vec2(rad * ratio, rad) * (1.0 - 0.42 * pull);
+    float a = atan(dir.y, dir.x) + 1.5707963;
+    float scl = 0.85 + 0.35 * pull;
+    float hw = 0.075 * ratio * scl;
+    float hh = 0.115 * scl;
+    vec2 q = rot2(p - pc, -a);
+    vec2 lq = q / vec2(hw, hh);
+    float m = max(abs(lq.x), abs(lq.y));
+    float cov = 1.0 - smoothstep(0.96, 1.0, m);
+    if (cov > 0.001) {
+      // Panel shows a zoomed crop of the picture, framed like a polaroid.
+      vec2 home = vec2(0.5) + dir * 0.18;
+      vec3 pcol = getColor(fold(home + q * 1.7)).rgb;
+      float border = smoothstep(0.80, 0.90, m);
+      pcol = mix(pcol, vec3(0.94, 0.92, 0.88), border * 0.85);
+      c = mix(c, pcol, cov);
+    }
+  }
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

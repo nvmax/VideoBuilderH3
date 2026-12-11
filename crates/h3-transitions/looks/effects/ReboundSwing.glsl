@@ -9,8 +9,20 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float sh = sin(time * 2.0) * 0.06 * amount;
-  vec2 duv = uv + vec2(0.0, sh * (uv.x - 0.5));
-  vec3 c = getColor(fold(duv)).rgb;
-  return vec4(c, 1.0);
+  float A = amount;
+  // Swing: pendulum rotation + rebound shear + bounce zoom, clearly moving at t~0.45
+  float ang = (sin(time * 2.20) + 0.35 * sin(time * 4.40 + 0.70)) * 0.050 * A;
+  float shear = sin(time * 1.70 + 0.40) * 0.075 * A;
+  float pulse = 1.0 - 0.030 * max(0.0, sin(time * 2.60)) * A;
+  vec2 p = centred(uv) / pulse;
+  p = rot2(p, ang);
+  p.x += shear * p.y * 0.6;
+  vec3 c = getColor(fold(uncentred(p))).rgb;
+  // Diagonal pink -> violet duotone wash across the whole frame
+  float g = smoothstep(0.12, 0.88, clamp(uv.x * 0.82 + uv.y * 0.18, 0.0, 1.0));
+  vec3 tint = mix(vec3(1.00, 0.55, 0.62), vec3(0.52, 0.52, 1.00), g);
+  vec3 castCol = c * mix(vec3(1.0), tint * 1.30, 0.75);
+  c = mix(c, castCol, 0.85 * A);
+  c += tint * 0.05 * A;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

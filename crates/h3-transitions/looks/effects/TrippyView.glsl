@@ -11,12 +11,22 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   float r = length(p);
-  float warp = sin(r * 12.0 - time * 3.0) * 0.04 * amount;
-  vec2 duv = p + normalize(p + 0.0001) * warp;
-  vec3 c = getColor(fold(uncentred(duv))).rgb;
+  float swirl = 0.6 * amount * sin(r * 5.0 - time * 1.8);
+  vec2 w = rot2(p, swirl * 0.35);
+  w += vec2(sin(w.y * 9.0 + time * 2.0), cos(w.x * 8.0 - time * 1.6)) * 0.020 * amount;
+  float ca = 0.020 * amount * (0.30 + r);
+  vec2 dir = normalize(p + vec2(1e-4));
+  float cr = getColor(fold(uncentred(w + dir * ca))).r;
+  float cg = getColor(fold(uncentred(w))).g;
+  float cb = getColor(fold(uncentred(w - dir * ca))).b;
+  vec3 c = vec3(cr, cg, cb);
   vec3 hsv = rgb2hsv(c);
-  hsv.x = fract(hsv.x + time * 0.1 + r * 0.3 * amount);
-  hsv.y = clamp(hsv.y * (1.0 + 0.4 * amount), 0.0, 1.0);
+  hsv.x = fract(hsv.x + r * 0.18 * amount + time * 0.02);
+  hsv.y = clamp(hsv.y * (1.0 - 0.25 * amount) + 0.08 * amount, 0.0, 1.0);
+  hsv.z = clamp(hsv.z * (1.0 + 0.12 * amount) + 0.05 * amount, 0.0, 1.0);
   c = hsv2rgb(hsv);
+  vec4 bl = blurDisc(uv, 0.02);
+  c = mix(c, max(c, bl.rgb), 0.35 * amount);
+  c = mix(c, c * vec3(1.03, 1.00, 1.06), 0.60);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

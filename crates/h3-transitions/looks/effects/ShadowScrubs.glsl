@@ -10,7 +10,22 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 1.2)), 6.0) + 0.6 * pow(max(0.0, sin(time * 1.2 * 2.3)), 6.0)) + (0.0);
-  c = mix(c, vec3(0.0, 0.0, 0.0), clamp(f * amount, 0.0, 1.0));
+  c = mix(c, c * vec3(0.80, 0.96, 1.02), 0.45 * amount);
+  float sweep = 0.30 + 0.45 * (0.5 + 0.5 * sin(time * 1.6 + 1.2));
+  float n1 = vnoise(vec2(uv.y * 5.0 + 3.7, time * 0.8 + 1.1)) - 0.5;
+  float n2 = vnoise(vec2(uv.y * 9.0 + 7.3, time * 1.3)) - 0.5;
+  float edge = sweep + n1 * 0.12 + n2 * 0.04;
+  float dark = 1.0 - smoothstep(edge - 0.28, edge + 0.05, uv.x);
+  float mottle = 0.82 + 0.36 * vnoise(vec2(uv.x * 6.0 + 2.5, uv.y * 6.0 + 4.5) + time * 0.2);
+  float amt = clamp(dark * mottle, 0.0, 1.0) * amount;
+  c = mix(c, vec3(0.015, 0.015, 0.030), amt);
+  float sweep2 = 0.55 + 0.40 * sin(time * 2.3 + 2.6);
+  float band = smoothstep(sweep2 - 0.10, sweep2 + 0.10, uv.x)
+             * (1.0 - smoothstep(sweep2 + 0.10, sweep2 + 0.24, uv.x));
+  c = mix(c, vec3(0.030, 0.030, 0.050), band * 0.30 * amount);
+  float warm = smoothstep(0.35, 0.90, uv.x)
+             * (1.0 - smoothstep(0.15, 0.65, uv.y))
+             * (1.0 - dark) * 0.5;
+  c = mix(c, vec3(0.45, 0.16, 0.12), warm * amount * 0.40);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

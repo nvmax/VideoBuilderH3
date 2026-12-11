@@ -10,8 +10,25 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 1.0, vec3(0.33, 0.33, 0.33), 0.2, 0.0);
-  c = mix(c, graded, amount);
+  float g = luma(c);
+  g = clamp((g - 0.5) * 1.08 + 0.5, 0.0, 1.0);
+  vec3 mono = vec3(g);
+  vec2 grid = vec2(10.0, 14.0);
+  vec2 cell = floor(uv * grid);
+  vec2 fc = fract(uv * grid);
+  float tick = floor(time * 5.0);
+  float base = hash21(cell * 1.13 + 3.7);
+  float alt = hash21(cell * 2.31 + vec2(tick * 7.7, tick * 3.1) + 11.0);
+  float h = mix(base, alt, step(0.70, hash21(cell + tick * 3.3 + 5.0)));
+  float band = 0.34 + 0.26 * (0.5 + 0.5 * sin(cell.y * 1.9 + 2.0));
+  float present = step(band, h);
+  float tone = 0.18 + 0.74 * floor(hash21(cell * 3.71 + 9.2) * 4.0) / 3.0;
+  float inner = hash21(cell * 9.13 + 2.4);
+  float sq = step(max(abs(fc.x - 0.5), abs(fc.y - 0.5)), 0.24) * step(0.80, inner);
+  tone = mix(tone, 0.10, sq);
+  float edge = min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y));
+  float inset = smoothstep(0.02, 0.09, edge);
+  float blockMask = present * inset;
+  c = mix(mono, vec3(tone), blockMask * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

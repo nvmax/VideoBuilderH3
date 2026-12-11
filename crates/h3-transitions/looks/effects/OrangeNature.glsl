@@ -13,5 +13,25 @@ vec4 effect(vec2 uv) {
   vec3 graded = applyLook(c, uv, 0.0, 0.0, 0.15, 0.5, 0.0, 0.2, 0.0, 0.0, 1.0,
                          vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
   c = mix(c, graded, amount);
+  c = mix(c, c * vec3(1.06, 0.97, 0.88) + vec3(0.02, 0.008, 0.0), 0.55 * amount);
+  vec2 p = centred(uv);
+  for (int i = 0; i < 7; i++) {
+    float fi = float(i);
+    float s1 = hash11(fi * 12.9 + 1.7);
+    float s2 = hash11(fi * 7.3 + 4.2);
+    float s3 = hash11(fi * 3.1 + 9.6);
+    float side = (s1 < 0.5) ? -1.0 : 1.0;
+    float bx = side * (0.30 + 0.18 * s2) * ratio;
+    float by = mix(-0.46, 0.46, s3 * 0.65 + s2 * s2 * 0.35);
+    bx += 0.025 * sin(time * 0.7 + fi * 2.3);
+    by += 0.03 * cos(time * 0.55 + fi * 1.9);
+    float r = 0.055 + 0.05 * s1;
+    float d = length(p - vec2(bx, by));
+    float blob = 1.0 - smoothstep(r * 0.25, r, d);
+    float tcore = 1.0 - smoothstep(0.0, r * 0.7, d);
+    vec3 pcol = mix(vec3(1.0, 0.74, 0.24), vec3(1.0, 0.44, 0.08), tcore);
+    c = mix(c, pcol, blob * 0.8 * amount);
+    c += pcol * blob * blob * blob * 0.14 * amount;
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,7 +9,27 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = (vec2(hash21(vec2(floor(time * 20.0), 1.0)), hash21(vec2(floor(time * 20.0), 2.0))) - 0.5) * 0.06 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float amt = amount;
+  float frameSeed = floor(time * 13.0);
+  float sn = sin(time * 3.1);
+  float burst = sn * sn;
+  float env = 0.45 + 0.55 * burst;
+  float rows = 26.0;
+  float row = floor(uv.y * rows);
+  float rh = hash21(vec2(row + 3.7, frameSeed + 1.3));
+  float tear = step(0.85, rh);
+  float dx = (rh - 0.5) * (0.045 + 0.09 * tear) * env * amt;
+  float dy = (hash21(vec2(frameSeed + 7.9, 2.4)) - 0.5) * 0.014 * env * amt;
+  vec2 uv2 = fold(vec2(uv.x + dx, uv.y + dy));
+  float split = (0.004 + 0.005 * burst) * amt;
+  vec3 c;
+  c.r = getColor(fold(uv2 + vec2(split, 0.0))).r;
+  c.g = getColor(uv2).g;
+  c.b = getColor(fold(uv2 - vec2(split, 0.0))).b;
+  float streak = step(0.93, hash21(vec2(row + 9.1, frameSeed + 5.5)));
+  float sl = 1.0 - smoothstep(0.0, 0.35, abs(fract(uv.y * rows) - 0.5));
+  c += vec3(0.5, 0.55, 0.6) * streak * sl * 0.25 * amt;
+  float tint = step(0.9, hash21(vec2(row + 4.4, frameSeed + 8.8)));
+  c = mix(c, c.gbr, tint * 0.22 * amt);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

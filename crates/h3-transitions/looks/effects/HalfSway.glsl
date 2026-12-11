@@ -9,9 +9,22 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float half_mask = step(0.5, uv.x);
-  float sway = sin(time * 1.8) * 0.04 * amount * half_mask;
-  vec2 duv = uv + vec2(sway * (uv.y - 0.5), 0.0);
+  float seam = 0.62;
+  float half_mask = step(seam, uv.x);
+
+  // One half rides up and down while the other stays put: a clean vertical
+  // cut with a step, no overlap.
+  float sway = (0.7 * sin(time * 1.8) + 0.3 * sin(time * 0.53 + 1.0)) * 0.06 * amount;
+  float lean = 0.018 * sin(time * 1.8 + 1.2) * amount;
+  vec2 duv = uv;
+  duv.y -= sway * half_mask;
+  duv.x += lean * half_mask * (uv.y - 0.5);
+  duv.x += 0.008 * amount * half_mask;
+
   vec3 c = getColor(fold(duv)).rgb;
-  return vec4(c, 1.0);
+
+  // Faint shading along the seam so the step reads.
+  float seamLine = 1.0 - smoothstep(0.0, 0.006, abs(uv.x - seam));
+  c *= 1.0 - 0.10 * seamLine * amount;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

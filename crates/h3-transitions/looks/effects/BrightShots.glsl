@@ -10,7 +10,15 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float f = (step(0.5, fract(time * 3.5))) + (0.12);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  c = pow(max(c, vec3(0.0)), vec3(0.86));
+  c = c + (1.0 - c) * 0.14;
+  vec4 bl = blurDisc(uv, 0.024);
+  float hi = smoothstep(0.45, 0.95, luma(bl.rgb));
+  c += bl.rgb * hi * 0.45 * amount;
+  float flash = 0.12 + 0.10 * sin(time * 2.2);
+  c += (1.0 - c) * flash * amount * 0.55;
+  vec3 hsv = rgb2hsv(c);
+  hsv.y = clamp(hsv.y * (1.0 + 0.12 * amount), 0.0, 1.0);
+  c = hsv2rgb(hsv);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

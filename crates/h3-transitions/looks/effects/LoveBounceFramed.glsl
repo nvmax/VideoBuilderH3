@@ -9,16 +9,51 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float bounce = abs(sin(time * 3.0));
+  vec3 c = vec3(0.012, 0.0, 0.028);
   vec2 p = centred(uv);
-  p.y += 0.3 - bounce * 0.5;
-  float hx = abs(p.x);
-  float hy = p.y;
-  float d = hx * hx + hy * hy - 0.12;
-  float heart = smoothstep(0.01, -0.01, d * d * d - hx * hx * hy * hy * hy);
-  float frame = smoothstep(0.02, 0.0, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) - 0.02);
-  c = mix(c, vec3(1.0, 0.3, 0.5), heart * amount);
-  c = mix(c, vec3(0.95, 0.85, 0.9), frame * amount);
+  float kx = min(0.42 * ratio, 0.62) / 16.0;
+  float ky = 0.0285;
+  float glow = 0.0;
+  float hglow = 0.0;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float a = fi * 0.62831853;
+    float sa = sin(a);
+    float ca = cos(a);
+    vec2 hp = vec2(16.0 * sa * sa * sa * kx,
+                   (13.0 * ca - 5.0 * cos(2.0 * a) - 2.0 * cos(3.0 * a) - cos(4.0 * a) + 2.5) * ky);
+    float e = 0.03;
+    float sa2 = sin(a + e);
+    float ca2 = cos(a + e);
+    vec2 hp2 = vec2(16.0 * sa2 * sa2 * sa2 * kx,
+                    (13.0 * ca2 - 5.0 * cos(2.0 * (a + e)) - 2.0 * cos(3.0 * (a + e)) - cos(4.0 * (a + e)) + 2.5) * ky);
+    vec2 tang = hp2 - hp;
+    float ang = atan(tang.y, tang.x + 1e-5);
+    float bounce = 0.055 * sin(time * 3.1 + fi * 1.2566);
+    vec2 tp = hp + vec2(0.0, bounce);
+    float hx = 0.075 * ratio;
+    float hy = 0.062;
+    vec2 q = rot2(p - tp, -ang);
+    float nx = q.x / hx;
+    float ny = q.y / hy;
+    vec2 ev = vec2(abs(nx), abs(ny)) - 1.0;
+    float distN = length(max(ev, vec2(0.0))) + min(max(ev.x, ev.y), 0.0);
+    float outer = 1.0 - smoothstep(-0.02, 0.02, distN);
+    float bt = 0.24;
+    float ix = 1.0 - smoothstep(1.0 - bt - 0.02, 1.0 - bt + 0.02, abs(nx));
+    float iy = 1.0 - smoothstep(1.0 - bt - 0.03, 1.0 - bt + 0.03, abs(ny));
+    float inner = ix * iy;
+    float hl = 1.0 - smoothstep(0.0, 0.9, abs(fi - 3.0));
+    float pulse = 0.55 + 0.45 * sin(time * 3.7 + fi * 2.1);
+    float g = exp(-max(distN, 0.0) * 3.2);
+    glow += g * (0.22 + 0.5 * hl * pulse);
+    hglow += g * hl * pulse;
+    vec3 frameCol = mix(vec3(0.93, 0.42, 0.60), vec3(1.0, 0.30, 0.62), hl * pulse);
+    vec2 suv = clamp(vec2(nx * 0.33 + 0.5, ny * 0.33 + 0.56), 0.0, 1.0);
+    vec3 tileCol = mix(frameCol, getColor(suv).rgb, inner);
+    c = mix(c, tileCol, outer);
+  }
+  c += vec3(1.0, 0.35, 0.62) * clamp(hglow * 0.35, 0.0, 0.85) * amount;
+  c += vec3(0.85, 0.35, 0.60) * glow * 0.16 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,13 +9,24 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
   vec3 c = getColor(uv).rgb;
-  for (int e = 1; e <= 3; e++) {
+  // Two enlarged, mirrored (flipped), rising echo copies
+  for (int e = 1; e <= 2; e++) {
     float fe = float(e);
-    vec2 off = vec2(sin(time * 1.5 + fe), cos(time * 1.2 + fe * 1.7)) * 0.06 * fe * amount;
-    vec3 gc = getColor(fold(uv + off)).rgb;
-    c = max(c, gc * (0.6 / fe));
+    float scale = 1.30 + 0.30 * fe;
+    float sway = sin(time * 1.5 + fe * 2.1) * 0.05 * A;
+    float rise = (0.05 + 0.04 * fe) + sin(time * 1.1 + fe * 1.3) * 0.03 * A;
+    vec2 euv = vec2(0.5 - (uv.x - 0.5) / scale + sway,
+                    0.5 + (uv.y - 0.5) / scale - rise);
+    // Mirror-wrap so out-of-frame echoes fold back instead of smearing
+    euv = abs(mod(euv + 1.0, 2.0) - 1.0);
+    vec3 ec = getColor(euv).rgb;
+    float el = luma(ec);
+    ec = mix(ec, vec3(el), 0.45);                    // desaturate
+    ec = mix(ec, vec3(0.97, 0.52, 0.62), 0.38);      // pinkish tint
+    float w = ((e == 1) ? 0.72 : 0.36) * A;
+    c = mix(c, ec, w);
   }
-  c += vec3(1.0, 1.0, 1.0) * 0.0;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

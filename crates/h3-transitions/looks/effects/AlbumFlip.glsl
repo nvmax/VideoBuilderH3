@@ -9,10 +9,41 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.5);
-    float pinch = smoothstep(0.0, 0.35, t2) * smoothstep(1.0, 0.65, t2);
-    float bar = smoothstep(0.0, 0.12, abs(uv.y - 0.5) - (0.5 - 0.42 * pinch));
-    c *= 1.0 - bar * pinch * amount * 0.85;
+  vec4 bg = blurDisc(uv, 0.02);
+  vec3 c = bg.rgb * 0.40;
+  float phi = 0.95 * sin(time * 1.35 + 0.75);
+  float cs = cos(phi);
+  float hinge = 0.22;
+  float spanW = 0.60 * (0.30 + 0.70 * cs);
+  float cy = 0.5;
+  float hh = 0.30 * (0.74 + 0.26 * cs);
+  float lx = (uv.x - hinge) / spanW;
+  float lyn = (uv.y - cy) / hh;
+  float cardM = smoothstep(-0.012, 0.012, lx)
+              * (1.0 - smoothstep(1.0 - 0.012, 1.0 + 0.012, lx))
+              * (1.0 - smoothstep(1.0 - 0.015, 1.0 + 0.015, abs(lyn)));
+  float bt = 0.045;
+  float btv = 0.075;
+  float inImgX = smoothstep(bt - 0.012, bt + 0.012, lx)
+               * (1.0 - smoothstep(1.0 - bt - 0.012, 1.0 - bt + 0.012, lx));
+  float inImgY = 1.0 - smoothstep(1.0 - btv - 0.02, 1.0 - btv + 0.02, abs(lyn));
+  float imgM = inImgX * inImgY;
+  float s = mix(0.62, 1.10, clamp(lx, 0.0, 1.0));
+  s *= 0.88 + 0.24 * sin(clamp(lx, 0.0, 1.0) * 3.14159);
+  vec2 suv = vec2(clamp(lx, 0.0, 1.0), clamp(0.5 + 0.5 * lyn, 0.0, 1.0));
+  vec3 img = getColor(suv).rgb;
+  vec3 paper = vec3(0.95, 0.945, 0.92);
+  vec3 face = mix(paper, img, imgM);
+  face *= s;
+  face *= mix(0.50, 1.00, smoothstep(0.0, 0.16, lx));
+  face += vec3(0.30) * smoothstep(0.86, 1.0, lx) * 0.30;
+  float dEdge = uv.x - (hinge + spanW);
+  float shM = (1.0 - smoothstep(0.0, 0.12, dEdge)) * step(-0.02, dEdge)
+            * (1.0 - smoothstep(1.15, 1.45, abs(lyn))) * (1.0 - cardM);
+  c *= 1.0 - shM * 0.55 * amount;
+  float spine = (1.0 - smoothstep(0.0, 0.014, abs(uv.x - hinge)))
+              * (1.0 - smoothstep(1.0, 1.3, abs(lyn)));
+  c = mix(c, vec3(0.10, 0.09, 0.11), spine * 0.7 * amount);
+  c = mix(c, face, cardM * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

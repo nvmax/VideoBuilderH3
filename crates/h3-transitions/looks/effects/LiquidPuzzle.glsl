@@ -9,12 +9,23 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float wob = sin(p.x * 9.0 + time * 2.0) * cos(p.y * 7.0 - time * 1.6) * 0.02 * amount;
-  vec2 duv = uv + vec2(wob, wob * 0.7);
-  vec3 c = getColor(fold(duv)).rgb;
-  float cell = floor(uv.x * 6.0) + floor(uv.y * 5.0) * 6.0;
-  float shift = (hash21(vec2(cell, floor(time * 1.5))) - 0.5) * 0.03 * amount;
-  c = mix(c, getColor(fold(uv + vec2(shift, 0.0))).rgb, 0.5);
+  // Coarse puzzle cells slide on their own rhythm while a slow liquid wobble runs
+  // underneath; each tile keeps a faint warm or cool tint and a seam, so the grid reads.
+  vec2 g = vec2(5.0, 4.0);
+  vec2 cell = floor(uv * g);
+  vec2 f = fract(uv * g);
+  float h1 = hash21(cell + 0.37);
+  float h2 = hash21(cell * 1.73 + 9.1);
+  float ph = time * 1.4;
+  vec2 sh = vec2(sin(ph + h1 * 6.2831), cos(ph * 0.83 + h2 * 6.2831)) * 0.045 * amount;
+  vec2 wob = vec2(vnoise((uv + 3.5 + vec2(time * 0.22, 0.0)) * 6.0),
+                  vnoise((uv + 7.3 + vec2(0.0, -time * 0.18)) * 6.0)) - 0.5;
+  vec2 suv = uv + sh + wob * 0.025 * amount;
+  vec3 c = getColor(fold(suv)).rgb;
+  vec3 tint = mix(vec3(1.05, 1.0, 0.94), vec3(0.94, 1.0, 1.06), h2);
+  c *= mix(vec3(1.0), tint, clamp(amount, 0.0, 1.0));
+  vec2 fe = min(f, 1.0 - f);
+  float seam = smoothstep(0.0, 0.06, min(fe.x, fe.y));
+  c *= mix(1.0, mix(0.85, 1.0, seam), clamp(amount, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

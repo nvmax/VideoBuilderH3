@@ -9,9 +9,19 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float st = step(0.5, fract(time * 2.4));
-  vec2 off = (vec2(hash21(vec2(floor(time * 12.0), 1.0)), hash21(vec2(floor(time * 12.0), 2.0))) - 0.5) * 0.03 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  c = mix(c, vec3(1.0), st * 0.25 * amount);
+  // Tremor: small per-step jitter offsets
+  float ft = floor(time * 8.0);
+  vec2 jit = vec2(hash21(vec2(ft, 3.7)), hash21(vec2(ft, 9.1))) - 0.5;
+  vec2 juv = fold(uv + jit * 0.014 * amount);
+  // Dreamy soft defocus blur over the whole frame
+  vec4 b = blurDisc(juv, 0.006 + 0.012 * amount);
+  vec3 c = b.rgb;
+  // Strobe pulse: wide sine so it is clearly visible at t~0.45
+  float pulse = 0.5 + 0.5 * sin(time * 2.6);
+  // Warm pink -> cool lavender tint grade
+  vec3 tint = mix(vec3(1.0, 0.80, 0.87), vec3(0.80, 0.79, 0.99), uv.x);
+  c = mix(c, c * tint, 0.55 * amount);
+  // Gentle glow rather than a hard white flash
+  c += vec3(0.10, 0.05, 0.08) * pulse * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

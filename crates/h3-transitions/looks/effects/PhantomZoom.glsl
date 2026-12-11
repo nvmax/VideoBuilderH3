@@ -29,5 +29,5 @@ vec4 effect(vec2 uv) {
     vec3 hsv = rgb2hsv(c.rgb);
     hsv.y = clamp(hsv.y * (1.0 + 0.35 * amt), 0.0, 1.0);
     c.rgb = hsv2rgb(hsv);
-    return vec4(clamp(c, 0.0, 1.0), 1.0);
+    return vec4(clamp(c.rgb, 0.0, 1.0), 1.0);
 }

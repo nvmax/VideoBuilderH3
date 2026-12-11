@@ -9,9 +9,36 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.15, 0.0, -0.2, -0.1, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.2, 0.5, 0.7), vec3(1.0, 1.0, 1.0), 0.3, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  float A = amount;
+  vec3 src = getColor(uv).rgb;
+  vec3 c = src;
+  // Faded filmic grade: desaturated, low contrast, cool lifted shadows
+  float l = luma(c);
+  c = mix(c, vec3(l), 0.18);
+  c = c * 0.82 + 0.12;
+  c += vec3(0.03, 0.05, 0.09) * (1.0 - l);
+  // Halftone dither grain across the frame
+  vec2 dg = floor(uv * vec2(ratio, 1.0) * 240.0);
+  c += (hash21(dg + 0.37) - 0.5) * 0.05;
+  c = mix(src, c, A);
+  // Two vertical cut lines near the left/right edges, gently drifting
+  float x1 = 0.065 + 0.020 * sin(time * 1.7);
+  float x2 = 0.935 - 0.020 * sin(time * 1.3 + 1.9);
+  float lw = 0.0045 + 0.0020 * A;
+  float line = (1.0 - smoothstep(0.0, lw, abs(uv.x - x1)))
+             + (1.0 - smoothstep(0.0, lw, abs(uv.x - x2)));
+  // Slightly darken the narrow side panels outside the cuts
+  float outL = 1.0 - smoothstep(x1 - 0.008, x1 + 0.008, uv.x);
+  float outR = smoothstep(x2 - 0.008, x2 + 0.008, uv.x);
+  c *= 1.0 - (outL + outR) * 0.16 * A;
+  // Bright cut lines
+  float la = clamp(line, 0.0, 1.0) * (0.35 + 0.55 * A);
+  c = mix(c, vec3(0.96, 0.98, 1.0), la);
+  // Diagonal light-blue slash sweeping across the upper frame
+  vec2 p = centred(uv);
+  float sweep = sin(time * 1.1) * 0.10;
+  float sd = abs(p.y - (0.30 + sweep) + p.x * 0.75);
+  float slash = 1.0 - smoothstep(0.0, 0.045, sd);
+  c += vec3(0.45, 0.62, 0.90) * slash * 0.55 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

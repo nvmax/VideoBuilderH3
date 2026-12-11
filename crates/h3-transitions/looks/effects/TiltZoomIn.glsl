@@ -10,8 +10,20 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
-  float z = 1.0 + 0.25 * (0.5 + 0.5 * sin(time * 1.0)) * amount;
-  vec2 sp = rot2(p * z, 0.3 * sin(time * 0.8) * amount);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  // The frame tilts through a diagonal angle and pushes in; both breathe with time.
+  float ang = amount * (0.34 + 0.18 * sin(time * 1.1));
+  float zm = 1.0 + 0.16 * amount * (0.5 + 0.5 * sin(time * 0.8 + 1.2));
+  vec2 sp = rot2(p, -ang) / zm;
+  vec2 suv = uncentred(sp);
+  // Where the tilted photo lands: its rectangle in the source. Outside it, black.
+  vec2 q = abs(suv - 0.5);
+  float d = min(0.5 - q.x, 0.5 - q.y);
+  float cover = smoothstep(-0.002, 0.006, d);
+  // A touch soft, like the reference's hazy edges.
+  vec3 col = blurDisc(fold(suv), 0.004 + 0.003 * amount).rgb;
+  vec3 c = mix(vec3(0.0), col, cover);
+  // A thin warm glow hugging the photo's edge, over the picture and over the black alike.
+  float glow = 1.0 - smoothstep(0.0, 0.05, abs(d));
+  c += vec3(1.0, 0.97, 0.9) * glow * (0.30 + 0.35 * amount);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

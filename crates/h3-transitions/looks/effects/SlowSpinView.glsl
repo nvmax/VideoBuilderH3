@@ -10,9 +10,14 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
+  // Slow spin: the picture turns behind a fixed window.
   float ang = time * 0.3 * amount;
-  float z = 1.0 + 0.0;
-  vec2 sp = rot2(p * z, ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  vec3 c = getColor(fold(uncentred(rot2(p, ang)))).rgb;
+  // Hard corner vignette: straight-edged black wedges cut the corners to an octagon.
+  float u = abs(p.x) * 2.0 / ratio;
+  float v = abs(p.y) * 2.0;
+  float mask = 1.0 - smoothstep(1.14, 1.22, u + v);
+  float vig = clamp(amount * 1.25, 0.0, 1.0);
+  c *= mix(1.0, mask, vig);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

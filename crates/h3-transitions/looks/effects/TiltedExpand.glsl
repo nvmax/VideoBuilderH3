@@ -10,8 +10,19 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
-  float z = 1.0 + 0.15 * (0.5 + 0.5 * sin(time * 0.9)) * amount;
-  vec2 sp = rot2(p * z, 0.4 * sin(time * 0.8) * amount);
+  // animated tilt (~17 deg at t~0.45, amount=0.8) and expand (zoom ~1.35x)
+  float ang = amount * (0.30 + 0.16 * sin(time * 1.25));
+  float zoom = 1.0 + amount * (0.30 + 0.14 * sin(time * 1.7 + 0.8));
+  vec2 q = rot2(p, -ang);
+  float hx = 0.53 * ratio;
+  float hy = 0.56;
+  float mx = 1.0 - smoothstep(hx - 0.006, hx + 0.006, abs(q.x));
+  float my = 1.0 - smoothstep(hy - 0.006, hy + 0.006, abs(q.y));
+  float m = mx * my;
+  // expanded (cropped, magnified) content inside the tilted rect
+  vec2 sp = q / zoom;
   vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  // uncovered frame corners fall to black background
+  c = mix(vec3(0.0), c, m);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

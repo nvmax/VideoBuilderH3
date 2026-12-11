@@ -9,9 +9,19 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + 0.3 * pow(max(0.0, sin(time * 2.0)), 3.0) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  vec2 c0 = vec2(0.5, 0.58);
+  float pulse = 0.5 + 0.5 * sin(time * 2.4);
+  float depth = amount * (0.05 + 0.24 * pulse);
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  for (int k = 0; k < 6; k++) {
+    float fk = float(k);
+    float s = 1.0 + fk * depth * 0.6;
+    float w = exp(-fk * 0.55);
+    vec3 sc = getColor(fold((uv - c0) / s + c0)).rgb;
+    acc += sc * w;
+    wsum += w;
+  }
+  vec3 c = acc / wsum;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

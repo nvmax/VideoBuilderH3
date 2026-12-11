@@ -9,8 +9,14 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 2.0)), 6.0)) + (0.0);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  // A hard vertical seam: left of it a flash keeps washing the picture out to a pale
+  // ghost; right of it the picture shows re-cut, rotated and pushed in.
+  float split = 0.40 + 0.04 * sin(time * 0.6);
+  float flash = clamp(amount * (0.62 + 0.30 * sin(time * 1.6 + 0.8)), 0.0, 0.95);
+  vec3 leftC = mix(getColor(fold(uv)).rgb, vec3(1.0), flash);
+  vec2 rp = rot2((uv - 0.5) * vec2(ratio, 1.0), 0.30 * amount) / 0.80;
+  vec3 rightC = getColor(fold(uncentred(rp))).rgb;
+  float side = smoothstep(split - 0.003, split + 0.003, uv.x);
+  vec3 c = mix(leftC, rightC, side);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

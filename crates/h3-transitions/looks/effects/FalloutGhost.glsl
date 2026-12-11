@@ -10,12 +10,37 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  for (int e = 1; e <= 3; e++) {
-    float fe = float(e);
-    vec2 off = vec2(sin(time * 1.5 + fe), cos(time * 1.2 + fe * 1.7)) * 0.05 * fe * amount;
-    vec3 gc = getColor(fold(uv + off)).rgb;
-    c = max(c, gc * (0.6 / fe));
+
+  // Horizontal glitch bands nudged sideways on the beat.
+  float tick = floor(time * 10.0);
+  for (int b = 0; b < 6; b++) {
+    float fb = float(b);
+    float y0 = hash11(fb * 3.7 + tick * 1.3);
+    float bh = 0.04 + 0.08 * hash11(fb * 9.1 + tick * 0.7);
+    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.6, hash11(fb * 5.3 + tick * 2.0));
+    float shift = (hash11(fb * 7.9 + tick) - 0.5) * 0.09 * amount;
+    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
   }
-  c += vec3(0.6, 1.0, 0.7) * 0.0;
+
+  // Moderate horizontal chromatic split: warm edge one way, cool edge the other.
+  float sp = (0.020 + 0.010 * sin(time * 2.3)) * amount;
+  c = vec3(
+    getColor(fold(vec2(uv.x - sp, uv.y))).r,
+    c.g,
+    getColor(fold(vec2(uv.x + sp, uv.y))).b
+  );
+
+  // Offset echo copies: layered double/triple-exposure ghosting.
+  for (int e = 1; e <= 2; e++) {
+    float fe = float(e);
+    float ph = 1.7 + fe * 2.1;
+    vec2 off = vec2(sin(time * 1.9 + ph), cos(time * 1.3 + ph)) * (0.035 * fe) * amount;
+    vec3 gc = getColor(fold(uv + off)).rgb;
+    c = max(c, gc * (0.45 / fe));
+  }
+
+  // Cool green-grey fallout tone.
+  float l = luma(c);
+  c = mix(c, vec3(0.72, 0.78, 0.74) * (0.4 + 0.6 * l), 0.30 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

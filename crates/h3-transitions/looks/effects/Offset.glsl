@@ -9,7 +9,13 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = vec2(sin(time * 1.5), cos(time * 1.5 * 1.3)) * 0.02 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  // Horizontal RGB split: red drifts one way and blue the other while green stays near
+  // centre, the anaglyph colour fringe of the reference. The split breathes with time.
+  float pulse = 0.65 + 0.35 * sin(time * 1.8);
+  vec2 off = vec2(0.05 * amount * pulse, 0.012 * amount * sin(time * 1.3));
+  float cr = getColor(fold(uv + off)).r;
+  float cg = getColor(fold(uv + off * 0.3)).g;
+  float cb = getColor(fold(uv - off)).b;
+  vec3 c = vec3(cr, cg, cb);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

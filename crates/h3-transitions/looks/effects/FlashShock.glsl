@@ -9,8 +9,40 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 1.6)), 6.0) + 0.6 * pow(max(0.0, sin(time * 1.6 * 2.3)), 6.0)) + (0.0);
-  c = mix(c, vec3(1.0, 0.95, 0.9), clamp(f * amount, 0.0, 1.0));
+  // Flash envelope, near full strength at t ~ 0.45.
+  float pulse = 0.55 + 0.45 * sin(time * 3.1);
+  float f = clamp(pulse, 0.0, 1.0) * amount;
+
+  vec2 p = centred(uv);
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+
+  // Slight impact zoom on the picture.
+  vec3 c = getColor(fold(uncentred(p * (1.0 + 0.045 * f)))).rgb;
+
+  // Cool cyan grade and heavy vignette.
+  vec2 q = p * 2.0 / vec2(ratio, 1.0);
+  float rr = length(q);
+  float vig = 1.0 - 0.55 * smoothstep(0.70, 1.35, rr);
+  c *= vec3(0.88, 0.96, 1.10) * vig;
+
+  // White-hot blown-out core.
+  float dc = r * 7.5;
+  float core = exp(-dc * dc) * f;
+
+  // Glowing ring halo.
+  float dr = (r - 0.24) * 12.0;
+  float ring = exp(-dr * dr) * f;
+
+  // Starburst rays inside the ring.
+  float rays = pow(0.5 + 0.5 * cos(ang * 7.0 + time * 0.7), 3.0);
+  rays *= (1.0 - smoothstep(0.05, 0.30, r)) * f;
+
+  // Anamorphic horizontal streak across the frame.
+  float dy2 = p.y * 46.0;
+  float streak = exp(-dy2 * dy2) * (1.0 - smoothstep(ratio * 0.42, ratio * 0.50, abs(p.x))) * f;
+
+  c += vec3(1.00, 0.99, 0.96) * core;
+  c += vec3(0.72, 0.90, 1.00) * (ring * 0.85 + rays * 0.45 + streak * 0.55);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

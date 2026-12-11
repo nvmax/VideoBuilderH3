@@ -9,11 +9,29 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float f = pow(max(0.0, sin(time * 1.8)), 6.0);
-  float warp = f * 0.05 * amount;
-  vec2 p = centred(uv);
-  vec2 duv = uv + normalize(p + 0.0001) * warp / vec2(ratio, 1.0);
-  vec3 c = getColor(fold(duv)).rgb;
-  c = mix(c, vec3(1.0), f * amount * 0.7);
+  // wide flash envelope - clearly on at t~0.45
+  float beat = 0.5 + 0.5 * sin(time * 2.2);
+  float flash = pow(beat, 2.0) * amount;
+  // banded horizontal glitch displacement -> vertical glitch streaks
+  float band = floor(uv.y * 14.0);
+  float n = hash21(vec2(band, floor(time * 7.0) + band * 0.37)) - 0.5;
+  float streak = n * 0.14 * amount * (0.35 + 0.65 * beat);
+  // vertical smear: average several vertical samples for a stretched streak
+  vec3 c = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i) - 2.0;
+    float o = fi * 0.012 * amount;
+    float w = 1.0 - abs(fi) * 0.22;
+    vec2 suv = vec2(uv.x + streak * (1.0 + abs(fi) * 0.5), uv.y + o);
+    c += getColor(fold(suv)).rgb * w;
+    wsum += w;
+  }
+  c /= wsum;
+  // fainter offset ghost streak to the right
+  vec3 g = getColor(fold(vec2(uv.x + streak * 2.4 + 0.03, uv.y))).rgb;
+  c = mix(c, g, 0.30 * amount);
+  // flash wash
+  c = mix(c, vec3(1.0), flash * 0.22);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

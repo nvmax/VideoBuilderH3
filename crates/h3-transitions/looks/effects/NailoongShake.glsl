@@ -9,7 +9,20 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = (vec2(hash21(vec2(floor(time * 14.0), 1.0)), hash21(vec2(floor(time * 14.0), 2.0))) - 0.5) * 0.035 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float tick = floor(time * 14.0);
+  vec2 jit = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.05 * amount;
+  vec3 ghost = getColor(fold(uv - jit)).rgb;
+  float rr = getColor(fold(uv + jit * 1.7 + vec2(0.005, 0.0))).r;
+  vec3 mid = getColor(fold(uv + jit * 0.4)).rgb;
+  float bb = getColor(fold(uv - jit * 1.7 - vec2(0.005, 0.0))).b;
+  vec3 c = vec3(rr, mid.g, bb);
+  c = mix(c, ghost, 0.30 * amount);
+  float g = luma(c);
+  c = mix(c, vec3(g), 0.16 * amount);
+  c = c * vec3(1.07, 0.99, 0.92) + vec3(0.04, 0.026, 0.02);
+  c = c * 0.94 + 0.035;
+  vec2 p = centred(uv);
+  float r = length(p);
+  c *= 1.0 - 0.20 * amount * smoothstep(0.28, 0.72, r);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

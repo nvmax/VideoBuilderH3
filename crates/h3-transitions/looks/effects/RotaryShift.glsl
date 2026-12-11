@@ -10,9 +10,28 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
-  float ang = time * 0.5 * amount;
-  float z = 1.0 + 0.1;
-  vec2 sp = rot2(p * z, ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float r = length(p);
+  float R = 0.46;
+  float rr = clamp(r / R, 0.0, 1.0);
+  float a = atan(p.y, p.x);
+  // swirl: zero at the eye, grows toward the rim; plus rotation over time
+  float swirl = amount * (3.2 * smoothstep(0.0, 1.0, rr) + time * 0.8);
+  float squeeze = 1.0 - 0.28 * amount * rr;
+  // tangential smear taps -> dark annulus of streaks
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float jit = (fi / 9.0 - 0.5) * 1.05 * amount;
+    float aa = a + swirl + jit;
+    vec2 sp = vec2(cos(aa), sin(aa)) * (r * squeeze);
+    acc += getColor(fold(uncentred(sp))).rgb;
+  }
+  vec3 swirled = acc / 10.0;
+  // pale inner ring separating the core from the smeared annulus
+  float ring = smoothstep(0.16, 0.24, rr) * (1.0 - smoothstep(0.30, 0.40, rr));
+  swirled = mix(swirled, vec3(0.93, 0.92, 0.90), ring * 0.40);
+  // disc mask: warm-white background in the corners
+  float disc = 1.0 - smoothstep(R - 0.005, R + 0.005, r);
+  vec3 c = mix(vec3(0.965, 0.952, 0.930), swirled, disc);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

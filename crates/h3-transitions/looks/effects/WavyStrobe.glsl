@@ -9,9 +9,17 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float st = step(0.5, fract(time * 2.0));
-  float w = sin(uv.y * 20.0 + time * 6.0) * 0.02 * amount;
+  float a = amount;
+  // liquid horizontal ripple: two travelling sine waves
+  float w = sin(uv.y * 22.0 + time * 5.0) * 0.035
+          + sin(uv.y * 9.0 - time * 3.2) * 0.022;
+  w *= a;
   vec3 c = getColor(fold(uv + vec2(w, 0.0))).rgb;
-  c = mix(c, vec3(1.0), st * 0.3 * amount);
+  // strobe: widened periodic flash (clearly non-zero at t=0.45)
+  float pulse = 0.5 + 0.5 * sin(time * 5.0 + uv.y * 1.5);
+  pulse *= pulse;
+  c = mix(c, vec3(1.0), pulse * 0.38 * a);
+  // faint cool shimmer riding the wave crests
+  c += vec3(0.05, 0.06, 0.09) * (0.5 + 0.5 * sin(uv.y * 22.0 + time * 5.0)) * a * 0.5;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

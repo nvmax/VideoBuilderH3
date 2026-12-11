@@ -9,13 +9,26 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  for (int e = 1; e <= 2; e++) {
+  vec3 src = getColor(uv).rgb;
+  float amt = amount;
+  vec3 c = mix(vec3(luma(src)), src, 0.65);
+  c = c * 0.9 + 0.07;
+  c += vec3(-0.012, 0.0, 0.025);
+  for (int e = 1; e <= 3; e++) {
     float fe = float(e);
-    vec2 off = vec2(sin(time * 1.5 + fe), cos(time * 1.2 + fe * 1.7)) * 0.07 * fe * amount;
+    float wob = sin(time * 0.9 + fe * 2.1);
+    vec2 off = vec2(wob * 0.05, 0.6 + 0.4 * cos(time * 0.7 + fe * 1.6)) * 0.06 * fe * amt;
     vec3 gc = getColor(fold(uv + off)).rgb;
-    c = max(c, gc * (0.6 / fe));
+    vec3 pale = mix(vec3(luma(gc)), vec3(0.88, 0.92, 1.0), 0.5);
+    c = mix(c, pale, (0.34 / fe) * amt);
   }
-  c += vec3(1.0, 1.0, 1.0) * 0.0;
+  vec4 zb = radialBlur(uv, vec2(0.5, 0.52), 0.22 * amt);
+  c = mix(c, zb.rgb, 0.3 * amt);
+  vec4 hb = blurDisc(uv, 0.02);
+  c = mix(c, hb.rgb, 0.25 * amt);
+  float d = length(centred(uv));
+  c *= 1.0 - 0.3 * amt * smoothstep(0.28, 0.75, d);
+  float gr = hash21(uv * vec2(ratio, 1.0) * 320.0 + floor(time * 18.0) * 0.0131);
+  c += (gr - 0.5) * 0.05 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

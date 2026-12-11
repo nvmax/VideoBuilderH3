@@ -9,16 +9,40 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float sx = step(0.0, p.x) * 2.0 - 1.0;
-  float sy = step(0.0, p.y) * 2.0 - 1.0;
-  float quad = step(0.0, p.x) + step(0.0, p.y) * 2.0;
-  float t2 = fract(time * 0.4);
-  float open = ease(clamp(t2 * 3.5 - quad * 0.6, 0.0, 1.0));
-  vec2 qc = vec2(sx * 0.26, sy * 0.26);
-  vec2 local = p - qc;
-  vec2 gp = local / max(open, 0.15) + qc;
-  vec3 c = getColor(fold(uncentred(gp))).rgb;
-  c *= open;
+  float A = amount;
+  float w = 0.25;
+  // Ping-pong unfold phase so the stagger is always mid-motion
+  float tri = abs(fract(time * 0.35) * 2.0 - 1.0);
+  vec3 c = vec3(0.93, 0.94, 0.96); // pale paper back showing through
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    // 4-step staggered unfold: each panel hinges open after the previous
+    float o = ease(clamp(tri * 1.4 - fi * 0.22, 0.0, 1.0)) * A;
+    bool left = (mod(fi, 2.0) < 0.5);
+    float hinge = left ? fi * w : (fi + 1.0) * w;
+    float local = left ? (uv.x - hinge) : (hinge - uv.x);
+    float cover = o * w;
+    // The flap silhouette is a trapezoid: its free edge tilts with height,
+    // as a hinged panel viewed off-axis would project.
+    float coverY = cover * (1.0 + 0.20 * (uv.y - 0.5) * 2.0);
+    if (local >= 0.0 && local <= coverY && o > 0.001) {
+      float depth = local / max(cover, 0.001);     // >1 past the flat projection
+      float m = clamp(local / o, 0.0, w);          // foreshortened image coordinate
+      float sx = clamp(left ? (hinge + m) : (hinge - m), 0.0, 1.0);
+      vec3 sc = getColor(vec2(sx, uv.y)).rgb;
+      // Fold shading: dark in the hinge valley, bright toward the free edge
+      float shade = 0.50 + 0.62 * min(depth, 1.0) * o + 0.10 * (1.0 - o);
+      sc *= shade;
+      // Past the flat projection the tilted flap edge catches less light
+      sc *= mix(1.0, 0.55, clamp(depth - 1.0, 0.0, 1.0));
+      // Soft flap edges against the paper
+      float edge = smoothstep(0.0, 0.010, local) * (1.0 - smoothstep(coverY - 0.010, coverY, local));
+      c = mix(c, sc, edge);
+    }
+  }
+  // Cast seam shadows at the panel boundaries
+  float fb = fract(uv.x * 4.0);
+  float seamD = min(fb, 1.0 - fb);
+  c *= 1.0 - 0.25 * (1.0 - smoothstep(0.0, 0.05, seamD)) * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

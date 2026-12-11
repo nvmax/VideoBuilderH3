@@ -9,14 +9,128 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float ang = time * 0.8 * amount;
+  float A = amount;
   vec2 p = centred(uv);
-  vec2 face = rot2(p, ang * 0.3);
-  float sq = max(abs(face.x), abs(face.y));
-  vec3 c = getColor(fold(uncentred(face * (1.0 + 0.3 * amount)))).rgb;
-  float edge = smoothstep(0.3, 0.34, sq);
-  c = mix(c, vec3(0.15, 0.16, 0.2), edge * amount * 0.7);
-  float glare = smoothstep(0.05, 0.0, abs(face.x + face.y - 0.2 * sin(ang))) * 0.3;
-  c += vec3(glare) * amount;
+  // Dark void with a cool glow bleeding out around the pedestal
+  vec3 c = vec3(0.035, 0.040, 0.050);
+  vec2 ped = vec2(0.0, -0.30);
+  vec2 gp = (p - ped) / vec2(0.42, 0.16);
+  c += vec3(0.30, 0.34, 0.42) * exp(-dot(gp, gp) * 2.2) * 0.55;
+  // Elliptical platform
+  float pd = length((p - ped) / vec2(0.34, 0.075));
+  float plat = 1.0 - smoothstep(0.86, 1.0, pd);
+  float platShade = 1.0 - smoothstep(0.10, 1.0, pd);
+  c = mix(c, vec3(0.13, 0.14, 0.17) * (0.40 + 0.60 * platShade), plat);
+  // Phone lying on the platform, screen showing the source image
+  vec2 ph = p - vec2(0.0, -0.295);
+  float inPhone = (1.0 - smoothstep(0.115, 0.130, abs(ph.x)))
+                * (1.0 - smoothstep(0.030, 0.045, abs(ph.y)));
+  float inScreen = (1.0 - smoothstep(0.100, 0.115, abs(ph.x)))
+                 * (1.0 - smoothstep(0.020, 0.030, abs(ph.y)));
+  vec2 suv = clamp(ph / vec2(0.21, 0.052) + 0.5, 0.0, 1.0);
+  vec3 scr = getColor(suv).rgb * 0.45 + vec3(0.04, 0.07, 0.13);
+  c = mix(c, vec3(0.08, 0.085, 0.105), inPhone);
+  c = mix(c, scr, inScreen);
+  // Projector beam rising out of the phone
+  float beam = (1.0 - smoothstep(0.02, 0.075, abs(p.x)))
+             * smoothstep(-0.28, -0.10, p.y)
+             * (1.0 - smoothstep(0.05, 0.30, p.y));
+  c += vec3(0.35, 0.45, 0.60) * beam * 0.30;
+  // Rotating 3D cube rising from the phone (front + right + top faces)
+  float yaw = -0.42 + sin(time * 0.70) * 0.20 * A;
+  float pitch = 0.45;
+  float cy = 0.11 + sin(time * 1.20) * 0.018 * A;
+  float s = 0.21;
+  float ca = cos(yaw), sa = sin(yaw);
+  float cp = cos(pitch), sp = sin(pitch);
+  float glarePos = 1.05 + 0.30 * sin(time * 1.10);
+  // --- top face (y = +s), painted first ---
+  {
+    float x1, z1, y2, z2;
+    x1 = ca * (-s) + sa * (-s); z1 = -sa * (-s) + ca * (-s);
+    y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
+    vec2 A0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    x1 = ca * s + sa * (-s);    z1 = -sa * s + ca * (-s);
+    y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
+    vec2 B0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    x1 = ca * (-s) + sa * s;    z1 = -sa * (-s) + ca * s;
+    y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
+    vec2 C0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    float ex = B0.x - A0.x, ey = B0.y - A0.y;
+    float fx = C0.x - A0.x, fy = C0.y - A0.y;
+    float det = ex * fy - fx * ey;
+    float u = ((p.x - A0.x) * fy - fx * (p.y - A0.y)) / det;
+    float v = (ex * (p.y - A0.y) - (p.x - A0.x) * ey) / det;
+    float al = smoothstep(-0.006, 0.006, u) * (1.0 - smoothstep(0.994, 1.006, u))
+             * smoothstep(-0.006, 0.006, v) * (1.0 - smoothstep(0.994, 1.006, v));
+    if (al > 0.001) {
+      float uu = clamp(u, 0.0, 1.0), vv = clamp(v, 0.0, 1.0);
+      float eg = smoothstep(0.0, 0.035, uu) * (1.0 - smoothstep(0.965, 1.0, uu))
+               * smoothstep(0.0, 0.035, vv) * (1.0 - smoothstep(0.965, 1.0, vv));
+      vec3 tc = getColor(vec2(uu, 0.90)).rgb * 1.12;
+      tc *= 0.72 + 0.28 * eg;
+      c = mix(c, tc, al);
+    }
+  }
+  // --- right side face (x = +s) ---
+  {
+    float x1, z1, y2, z2;
+    x1 = ca * s + sa * (-s);    z1 = -sa * s + ca * (-s);
+    y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
+    vec2 A0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    x1 = ca * s + sa * s;       z1 = -sa * s + ca * s;
+    y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
+    vec2 B0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    x1 = ca * s + sa * (-s);    z1 = -sa * s + ca * (-s);
+    y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
+    vec2 C0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    float ex = B0.x - A0.x, ey = B0.y - A0.y;
+    float fx = C0.x - A0.x, fy = C0.y - A0.y;
+    float det = ex * fy - fx * ey;
+    float u = ((p.x - A0.x) * fy - fx * (p.y - A0.y)) / det;
+    float v = (ex * (p.y - A0.y) - (p.x - A0.x) * ey) / det;
+    float al = smoothstep(-0.006, 0.006, u) * (1.0 - smoothstep(0.994, 1.006, u))
+             * smoothstep(-0.006, 0.006, v) * (1.0 - smoothstep(0.994, 1.006, v));
+    if (al > 0.001) {
+      float uu = clamp(u, 0.0, 1.0), vv = clamp(v, 0.0, 1.0);
+      float eg = smoothstep(0.0, 0.035, uu) * (1.0 - smoothstep(0.965, 1.0, uu))
+               * smoothstep(0.0, 0.035, vv) * (1.0 - smoothstep(0.965, 1.0, vv));
+      vec3 tc = getColor(vec2(clamp(uu * 0.80 + 0.12, 0.0, 1.0), vv)).rgb * 0.68;
+      tc *= 0.72 + 0.28 * eg;
+      c = mix(c, tc, al);
+    }
+  }
+  // --- front face (z = +s), painted last ---
+  {
+    float x1, z1, y2, z2;
+    x1 = ca * (-s) + sa * s;    z1 = -sa * (-s) + ca * s;
+    y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
+    vec2 A0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    x1 = ca * s + sa * s;       z1 = -sa * s + ca * s;
+    y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
+    vec2 B0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    x1 = ca * (-s) + sa * s;    z1 = -sa * (-s) + ca * s;
+    y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
+    vec2 C0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    float ex = B0.x - A0.x, ey = B0.y - A0.y;
+    float fx = C0.x - A0.x, fy = C0.y - A0.y;
+    float det = ex * fy - fx * ey;
+    float u = ((p.x - A0.x) * fy - fx * (p.y - A0.y)) / det;
+    float v = (ex * (p.y - A0.y) - (p.x - A0.x) * ey) / det;
+    float al = smoothstep(-0.006, 0.006, u) * (1.0 - smoothstep(0.994, 1.006, u))
+             * smoothstep(-0.006, 0.006, v) * (1.0 - smoothstep(0.994, 1.006, v));
+    if (al > 0.001) {
+      float uu = clamp(u, 0.0, 1.0), vv = clamp(v, 0.0, 1.0);
+      float eg = smoothstep(0.0, 0.035, uu) * (1.0 - smoothstep(0.965, 1.0, uu))
+               * smoothstep(0.0, 0.035, vv) * (1.0 - smoothstep(0.965, 1.0, vv));
+      vec3 tc = getColor(vec2(uu, vv)).rgb;
+      tc *= 0.72 + 0.28 * eg;
+      float gd = abs(uu + vv - glarePos);
+      tc += vec3((1.0 - smoothstep(0.0, 0.09, gd)) * 0.22);
+      c = mix(c, tc, al);
+    }
+  }
+  vec3 src = getColor(uv).rgb;
+  c = mix(src, c, clamp(A * 1.15, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

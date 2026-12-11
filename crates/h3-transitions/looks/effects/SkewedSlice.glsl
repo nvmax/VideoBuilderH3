@@ -9,8 +9,22 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float sh = sin(time * 2.0) * 0.06 * amount;
-  vec2 duv = uv + vec2(sh * (uv.y - 0.5), 0.0);
-  vec3 c = getColor(fold(duv)).rgb;
-  return vec4(c, 1.0);
+  float N = 14.0;
+  float fy = uv.y * N;
+  float strip = floor(fy);
+  float f = fract(fy);
+  float h = hash11(strip * 7.31 + 1.7);
+  float anim = 0.5 + 0.5 * sin(time * 2.1 + strip * 1.9);
+
+  // Diagonal shear: bands slide right toward the top, plus per-strip jitter.
+  float shear = uv.y * uv.y * 0.30 * amount
+              + (h - 0.5) * 0.10 * amount
+              + anim * 0.05 * amount * uv.y;
+  vec3 c = getColor(fold(vec2(uv.x - shear, uv.y))).rgb;
+
+  // Where displacement is strong, slice boundaries open into pale-sky gaps.
+  float edge = 1.0 - smoothstep(0.02, 0.10, min(f, 1.0 - f));
+  float gap = edge * smoothstep(0.05, 0.18, abs(shear));
+  c = mix(c, vec3(0.88, 0.86, 0.90), gap * 0.85);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

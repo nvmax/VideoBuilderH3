@@ -9,11 +9,40 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float gx = fract(uv.x * float(6.0)) - 0.5;
-  float gy = fract(uv.y * float(5.0)) - 0.5;
-  vec2 tq = rot2(vec2(gx, gy), time * 1.5 * amount + hash21(floor(uv * vec2(float(6.0), float(5.0)))) * 6.28);
-  float tile = smoothstep(0.42, 0.3, max(abs(tq.x), abs(tq.y)));
-  c = mix(c, vec3(0.3, 1.0, 0.8) * tile, amount * 0.8);
+  float a = amount;
+  vec2 p = centred(uv);
+  float pe = max(abs(p.x), abs(p.y));
+  // dark purple radial backdrop, brightest at centre
+  vec3 c = mix(vec3(0.11, 0.02, 0.17), vec3(0.015, 0.0, 0.04),
+                 smoothstep(0.05, 0.9, length(p)));
+  // neon halo hugging the square panel edge
+  float halo = 1.0 - smoothstep(0.5, 0.78, pe);
+  c += vec3(1.0, 0.25, 0.7) * halo * halo * 0.5 * a;
+  if (pe <= 0.5) {
+    vec2 local = p + 0.5;                 // [0,1]^2 across the panel
+    float N = 4.0;
+    vec2 id = floor(local * N);
+    vec2 q = local * N - id - 0.5;        // tile-local [-0.5,0.5]^2
+    float phase = hash21(id + 0.5) * 6.2831;
+    float ang = time * 1.6 * a + phase * a;
+    vec2 rq = rot2(q, ang);
+    float d = max(abs(rq.x), abs(rq.y));
+    float gap = 0.055 * a;
+    // each tile shows a rotated patch of the image
+    vec2 suv = (id + rq) / N;
+    vec3 tc = getColor(suv).rgb;
+    // desaturate the inner photo (cool monochrome look)
+    float tl = luma(tc);
+    tc = mix(tc, vec3(tl), 0.6 * a);
+    float inTile = 1.0 - smoothstep(0.5 - gap - 0.02, 0.5 - gap, d);
+    c = mix(c, tc, inTile);
+    // neon rim on tile edges: white core -> magenta
+    float rim = smoothstep(0.5 - gap - 0.1, 0.5 - gap * 0.5, d) * inTile;
+    c = mix(c, vec3(1.0, 0.85, 0.95), rim * 0.7);
+    c += vec3(1.0, 0.2, 0.75) * rim * rim * 0.6 * a;
+  }
+  // panel outer rim: white-hot edge fading to magenta
+  float edge = (1.0 - smoothstep(0.5, 0.64, pe)) * smoothstep(0.34, 0.5, pe);
+  c += mix(vec3(1.0, 0.9, 0.97), vec3(1.0, 0.15, 0.7), smoothstep(0.34, 0.5, pe)) * edge * 0.9 * a;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

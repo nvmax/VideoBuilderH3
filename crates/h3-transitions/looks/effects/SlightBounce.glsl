@@ -9,9 +9,17 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float beat = pow(max(0.0, sin(time * 2.4)), 2.0) + 0.6 * pow(max(0.0, sin(time * 2.4 - 0.6)), 2.0);
-  float z = 1.0 + 0.05 * beat * amount;
+  // Bounce beat: wide pulse, clearly visible at t~0.45
+  float beat = 0.5 + 0.5 * sin(time * 3.4);
+  float squash = amount * beat;
+  // Slight scale bounce with a touch of squash-and-stretch
+  float z = 1.0 + 0.07 * squash;
+  float sx = z * (1.0 + 0.02 * squash);
+  float sy = z * (1.0 - 0.02 * squash);
+  // Small vertical hop
   vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
+  p.y -= 0.025 * squash * sin(time * 6.8);
+  vec2 sp = p / vec2(sx, sy);
+  vec3 c = getColor(fold(uncentred(sp))).rgb;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -10,8 +10,17 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float k = pow(max(0.0, sin(time * 1.8)), 5.0);
+  float L = luma(c);
+  // Wide flash pulse, clearly on at t~0.45
+  float pulse = 0.5 + 0.5 * sin(time * 2.1 + 0.9);
+  pulse = smoothstep(0.1, 0.9, pulse);
+  // Partial inversion: subject/bright areas invert more than flat background
+  float m = clamp(amount * (0.35 + 0.65 * smoothstep(0.15, 0.75, L)) * (0.55 + 0.45 * pulse), 0.0, 1.0);
   vec3 inv = 1.0 - c;
-  c = mix(c, inv, clamp(k * amount, 0.0, 1.0));
+  inv *= vec3(0.88, 0.97, 1.08);
+  c = mix(c, inv, m);
+  // White flash blow-out halo on highlights
+  float halo = smoothstep(0.45, 0.95, L) * (0.35 + 0.65 * pulse);
+  c = mix(c, vec3(1.0), halo * 0.55 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

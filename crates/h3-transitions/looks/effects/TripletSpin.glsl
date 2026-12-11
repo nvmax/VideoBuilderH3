@@ -9,10 +9,22 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float a = amount;
   vec2 p = centred(uv);
-  float ang = time * 0.8 * amount;
-  float z = 1.0 + 0.0;
-  vec2 sp = rot2(p * z, ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float ang = time * 0.6 * a;                 // shared spin (~14 deg at t=0.45)
+  float s = mix(0.9, 0.62, a);                // tile scale
+  vec2 spread = s * 0.76 * vec2(ratio, -1.0); // diagonal offsets: top-left / bottom-right
+  vec2 lim = vec2(ratio, 1.0) * 0.5;
+  vec2 q0 = rot2(p, -ang) / s;
+  vec2 q1 = rot2(p - spread, -ang) / s;
+  vec2 q2 = rot2(p + spread, -ang) / s;
+  vec3 c = vec3(0.0);
+  if (abs(q0.x) <= lim.x && abs(q0.y) <= lim.y) {
+    c = getColor(uncentred(q0)).rgb;
+  } else if (abs(q1.x) <= lim.x && abs(q1.y) <= lim.y) {
+    c = getColor(uncentred(q1)).rgb;
+  } else if (abs(q2.x) <= lim.x && abs(q2.y) <= lim.y) {
+    c = getColor(uncentred(q2)).rgb;
+  }
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

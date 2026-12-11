@@ -10,7 +10,23 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float k = pow(max(0.0, sin(time * 4.0)), 3.0);
-  c = mix(c, c * vec3(1.0, 0.4, 0.6) * 1.3, k * amount * 0.6);
+  // cool neon grade (no pink wash)
+  c = mix(c, c * vec3(0.93, 1.00, 1.05), 0.55 * amount);
+  // edge/rim mask from blurred-luminance contrast
+  vec4 bl = blurDisc(uv, 0.014);
+  float edge = smoothstep(0.03, 0.28, abs(luma(c) - luma(bl.rgb)));
+  // highlight bloom threshold
+  vec4 bl2 = blurDisc(uv, 0.028);
+  float bloom = smoothstep(0.58, 0.95, luma(bl2.rgb));
+  // neon flicker: always-on base + wide pulse (clearly visible at t~0.45)
+  float fl = 0.62 + 0.26 * sin(time * 5.7) + 0.12 * sin(time * 12.3 + 1.7);
+  fl *= 0.90 + 0.20 * vnoise(vec2(time * 6.0, 3.5));
+  float glow = (edge * 0.85 + bloom * 0.75) * fl * amount;
+  c += vec3(0.15, 0.95, 1.00) * glow;
+  // subtle chromatic neon fringe along edges
+  vec2 dir = uv - 0.5;
+  float fr = 0.0045 * amount * fl;
+  c.r = mix(c.r, getColor(uv + dir * fr).r, edge * 0.8);
+  c.b = mix(c.b, getColor(uv - dir * fr).b, edge * 0.8);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

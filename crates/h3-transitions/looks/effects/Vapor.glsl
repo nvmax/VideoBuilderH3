@@ -10,8 +10,21 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, -0.15, -0.2, 0.35, 0.15, 0.0, 0.15, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec2 q = uv * vec2(ratio, 1.0);
+  vec2 drift = vec2(time * 0.10, -time * 0.03);
+  float f = 0.0;
+  float amp = 0.55;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    f += amp * vnoise(q * (2.2 + fi * 1.9) + drift * (1.0 + fi * 0.6) + vec2(3.5 + fi * 1.7, 2.3 - fi));
+    amp *= 0.55;
+  }
+  float side = smoothstep(0.15, 0.85, uv.x);
+  float fog = clamp(f * 1.6 - 0.35, 0.0, 1.0) * side;
+  vec4 soft = blurDisc(uv, 0.012);
+  vec3 hazy = mix(c, soft.rgb, fog * 0.8);
+  vec3 col = mix(hazy, vec3(0.93, 0.96, 1.00), fog * (0.55 + 0.35 * f));
+  col = mix(col, col * vec3(0.94, 0.99, 1.05), 0.50);
+  col = mix(c, col, amount);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }
