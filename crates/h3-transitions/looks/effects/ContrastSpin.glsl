@@ -9,10 +9,22 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  // punchier contrast base for the graphic wedges
+  vec3 g = clamp((c - 0.5) * 1.35 + 0.5, 0.0, 1.0);
   vec2 p = centred(uv);
-  float ang = time * 1.3 * amount;
-  float z = 1.0 + 0.08;
-  vec2 sp = rot2(p * z, ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float a = atan(p.y, p.x) + time * 1.4 * amount;
+  // 4 pinwheel segments around the centre, spinning over time
+  float seg = floor((a + 3.14159265) * (4.0 / 6.2831853));
+  float alt = mod(seg, 2.0);
+  // teal-and-orange: alternate warm amber and dark navy wedges
+  vec3 warm = vec3(1.0, 0.55, 0.12);
+  vec3 cool = vec3(0.03, 0.15, 0.27);
+  vec3 tint = mix(cool, warm, alt);
+  float amt = clamp(amount * 0.85, 0.0, 1.0);
+  c = mix(g, tint * (0.3 + 1.1 * luma(g)), amt);
+  // keep the pivot readable: unwind the tint near the centre
+  float hub = smoothstep(0.05, 0.22, length(p));
+  c = mix(g, c, hub);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

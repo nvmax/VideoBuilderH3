@@ -10,16 +10,40 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.35);
-  float open = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float gap = open * 0.5;
-  float curtainL = smoothstep(gap, gap - 0.03, uv.x);
-  float curtainR = smoothstep(1.0 - gap, 1.0 - gap + 0.03, uv.x);
-  float curtain = 1.0 - curtainL * curtainR;
-  float folds = 0.85 + 0.15 * sin(uv.x * 40.0);
-  vec3 curtcol = vec3(0.5, 0.1, 0.15) * folds;
-  c = mix(c, curtcol, curtain * amount * 0.9);
-  float edge = smoothstep(0.02, 0.0, abs(uv.x - gap)) + smoothstep(0.02, 0.0, abs(uv.x - (1.0 - gap)));
-  c = mix(c, vec3(0.9, 0.8, 0.5), edge * amount * 0.5);
+  float am = amount;
+
+  // curtain gap: opens over the cycle, eased; partially open at t=0.45
+  float t2 = fract(time * 0.30);
+  float open = ease(clamp(t2 * 1.5, 0.0, 1.0));
+  float gap = mix(0.06, 0.42, open) * am;
+
+  // side panels cover everything outside the central window
+  float inWindow = smoothstep(0.5 - gap - 0.02, 0.5 - gap + 0.02, uv.x)
+                 * (1.0 - smoothstep(0.5 + gap - 0.02, 0.5 + gap + 0.02, uv.x));
+  float curtain = 1.0 - inWindow;
+
+  // royal/navy blue drapery with strong vertical folds
+  float foldPhase = uv.x * 34.0 + sin(uv.y * 2.0 + time * 0.6) * 1.5;
+  float folds = 0.5 + 0.5 * sin(foldPhase);
+  folds = pow(folds, 1.6);
+  float shade = 0.35 + 0.65 * folds;
+  vec3 curt = vec3(0.16, 0.22, 0.48) * shade;
+  // fold sheen where the fabric catches light
+  curt += vec3(0.10, 0.14, 0.22) * pow(folds, 4.0) * 0.6;
+  // darken toward the outer edges of each panel
+  float edgeShade = smoothstep(0.0, 0.10, min(uv.x, 1.0 - uv.x));
+  curt *= mix(0.6, 1.0, edgeShade);
+
+  c = mix(c, curt, curtain * am);
+
+  // soft shadowed inner edges of the opening (no gold trim)
+  float inner = (1.0 - smoothstep(0.0, 0.035, abs(uv.x - (0.5 - gap))))
+              + (1.0 - smoothstep(0.0, 0.035, abs(uv.x - (0.5 + gap))));
+  c = mix(c, curt * 0.55 + vec3(0.05, 0.06, 0.12), inner * curtain * am * 0.7);
+
+  // faint glow spilling from the revealed window onto the curtain
+  float spill = exp(-abs(uv.x - 0.5) * 6.0) * (1.0 - curtain);
+  c += vec3(0.10, 0.11, 0.14) * spill * am * 0.4;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

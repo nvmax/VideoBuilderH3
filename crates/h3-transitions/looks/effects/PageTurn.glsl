@@ -9,14 +9,15 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
   float t2 = fract(time * 0.4);
-  float turn = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float foldx = turn * 1.2;
-  float turned = smoothstep(foldx, foldx - 0.05, uv.x);
-  float curl = smoothstep(0.1, 0.0, abs(uv.x - foldx));
-  float shade = 0.7 + 0.3 * (uv.x - foldx);
-  c = mix(c, vec3(0.93, 0.91, 0.86) * shade, (1.0 - turned) * amount * 0.8);
-  c = mix(c, vec3(0.6), curl * amount * 0.5);
+  float turn = ease(clamp(t2 * 1.7, 0.0, 1.0));
+  float foldx = 0.08 + turn * 1.05;
+  float foldLine = uv.x - 0.3 * (uv.y - 0.5);
+  float paper = 1.0 - smoothstep(foldx - 0.01, foldx + 0.01, foldLine);
+  vec3 c = getColor(uv).rgb;
+  vec3 paperCol = vec3(0.945, 0.928, 0.878);
+  c = mix(c, paperCol, paper * amount);
+  float crease = 1.0 - smoothstep(0.0, 0.045, abs(foldLine - foldx - 0.02));
+  c = mix(c, vec3(0.5, 0.48, 0.45), crease * (1.0 - paper) * amount * 0.55);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

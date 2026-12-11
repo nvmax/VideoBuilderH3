@@ -10,8 +10,25 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 q = min(uv, 1.0 - uv);
-    float corner = smoothstep(0.1, 0.1 * 0.3, max(q.x, q.y));
-    c = mix(c, vec3(1.0, 1.0, 1.0), corner * amount);
+  vec2 p = centred(uv);
+  // breathing crop margin (animated, clearly moving at t~0.45)
+  float m = 0.075 + 0.012 * sin(time * 2.0);
+  vec2 hsz = vec2(ratio, 1.0) * 0.5 - m;
+  vec2 q = abs(p) - hsz;
+  float dist = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+  float aa = 0.004;
+  // thin white rectangle outline
+  float lw = 0.007;
+  float line = 1.0 - smoothstep(lw, lw + aa, abs(dist));
+  // marching dashes along the outline so the overlay reads as animated
+  float ang = atan(p.y, p.x);
+  float march = 0.55 + 0.45 * sin(ang * 14.0 - time * 4.0);
+  line *= mix(0.45, 1.0, march);
+  // thicker corner brackets at all four corners
+  float arm = 0.11;
+  float lw2 = 0.02;
+  float nearCorner = step(hsz.x - arm, abs(p.x)) * step(hsz.y - arm, abs(p.y));
+  float bracket = (1.0 - smoothstep(lw2, lw2 + aa, abs(dist))) * nearCorner;
+  c = mix(c, vec3(1.0), clamp(max(line, bracket) * amount, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

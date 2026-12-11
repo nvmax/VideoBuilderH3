@@ -10,7 +10,33 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float f = (step(0.5, fract(time * 5.0))) + (0.3);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  float am = amount;
+
+  // hard square-wave flicker (frame steps) with smooth crossfade
+  float sq = step(0.5, fract(time * 6.0));
+  float fl = mix(0.35 + 0.65 * sq, sq, 0.4);
+
+  // per-step luminance jitter for a projector-flicker feel
+  float step_i = floor(time * 6.0);
+  float jit = hash11(step_i * 1.7 + 3.1);
+  fl *= 0.85 + 0.3 * jit;
+
+  // exposure flicker: darken and cool between flashes
+  float lum = luma(c);
+  c *= mix(0.55, 1.25, fl) * am + (1.0 - am);
+
+  // cool cyan wash while dim, warm flash when bright
+  vec3 cool = c * vec3(0.72, 0.92, 1.08);
+  vec3 warm = c * vec3(1.14, 1.02, 0.86) + vec3(0.10, 0.08, 0.04);
+  c = mix(cool, warm, smoothstep(0.55, 0.95, fl));
+
+  // slight saturation lift so the flicker reads on colour too
+  float l2 = luma(c);
+  c = mix(vec3(l2), c, 1.0 + 0.25 * am * fl);
+
+  // vignette pulse keeps motion visible at the edges
+  float vig = 1.0 - smoothstep(0.35, 1.05, length(centred(uv)));
+  c *= mix(1.0, mix(0.8, 1.0, vig), am * 0.5);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

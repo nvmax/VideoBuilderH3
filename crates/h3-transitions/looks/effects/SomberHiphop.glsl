@@ -9,9 +9,30 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.2, -0.25, -0.35, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.5, 0.0);
-  c = mix(c, graded, amount);
+  // Somber Hip-hop: a cold, faded, matte wash - desaturated blue-teal, lifted
+  // blacks, milky highlights and grain, like the CapCut frame.
+  vec3 graded = applyLook(c, uv,
+      0.0,      // exposure
+      0.12,     // contrast: a gentle wash, not punchy
+     -0.55,     // saturation: nearly monochrome
+     -0.45,     // temperature: cool
+      0.10,     // tint: a touch of magenta into the cool
+      0.0,      // highlights
+      0.18,     // shadows: lifted into matte grey
+      0.30,     // fade: milky blacks
+      1.0,      // gamma
+      vec3(0.0), vec3(1.0), 0.0, 0.0, vec3(0.33),
+      0.35,     // vignette
+      0.45);    // grain
+  c = mix(c, graded, amt);
+  // Soft haze: blend a blurred copy so the whole frame reads smoky.
+  vec3 haze = blurDisc(uv, 0.02 * amt).rgb;
+  c = mix(c, haze, 0.35 * amt);
+  // Extra cool cast and animated grain sparkle on top.
+  c = mix(c, c * vec3(0.86, 0.94, 1.02), 0.5 * amt);
+  float g = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + floor(time * 18.0) * 53.0);
+  c += (g - 0.5) * 0.09 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

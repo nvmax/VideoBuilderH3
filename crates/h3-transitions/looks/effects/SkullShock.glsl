@@ -9,15 +9,28 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float jx = (hash11(floor(time * 14.0)) - 0.5) * 0.03 * amount;
-  vec3 c = getColor(fold(vec2(uv.x + jx, uv.y))).rgb;
+  float jx = (hash11(floor(time * 14.0) + 0.5) - 0.5) * 0.03 * amount;
   vec2 p = centred(uv);
-  p.y += 0.05;
-  float skull = smoothstep(0.02, -0.02, length(p * vec2(1.0, 1.2)) - 0.22);
-  float eyes = smoothstep(0.04, 0.02, length((p - vec2(-0.08, 0.03)) * vec2(1.0, 1.3))) +
-               smoothstep(0.04, 0.02, length((p - vec2(0.08, 0.03)) * vec2(1.0, 1.3)));
-  float pulse = 0.5 + 0.5 * sin(time * 6.0);
-  c = mix(c, vec3(0.05), skull * amount * 0.6);
-  c = mix(c, vec3(0.9, 0.1, 0.1), clamp(eyes, 0.0, 1.0) * skull * pulse * amount);
+  vec3 c = getColor(fold(vec2(uv.x + jx, uv.y))).rgb;
+  c = mix(c, vec3(0.92, 0.28, 0.34), 0.32 * amount);
+  float cran = 1.0 - smoothstep(-0.014, 0.014, length((p - vec2(0.0, 0.03)) / vec2(0.145, 0.12)) - 1.0);
+  float jaw = 1.0 - smoothstep(-0.012, 0.012, length((p - vec2(0.0, -0.085)) / vec2(0.09, 0.06)) - 1.0);
+  float skull = clamp(cran + jaw, 0.0, 1.0);
+  float eyeL = 1.0 - smoothstep(-0.018, 0.018, length((p - vec2(-0.055, 0.05)) / vec2(0.035, 0.042)) - 1.0);
+  float eyeR = 1.0 - smoothstep(-0.018, 0.018, length((p - vec2(0.055, 0.05)) / vec2(0.035, 0.042)) - 1.0);
+  float nose = 1.0 - smoothstep(-0.012, 0.012, length((p - vec2(0.0, -0.02)) / vec2(0.02, 0.03)) - 1.0);
+  float sockets = clamp(eyeL + eyeR + nose, 0.0, 1.0);
+  float teeth = step(0.5, fract(p.x / 0.022)) * (1.0 - smoothstep(-0.01, 0.01, abs(p.y + 0.13) - 0.025));
+  float pulse = 0.55 + 0.45 * sin(time * 7.0);
+  c = mix(c, vec3(0.96, 0.93, 0.87), skull * amount * 0.85);
+  c = mix(c, vec3(0.13, 0.02, 0.06), sockets * skull * amount * 0.9);
+  c += vec3(0.95, 0.15, 0.2) * sockets * skull * pulse * amount * 0.45;
+  c = mix(c, vec3(0.13, 0.02, 0.06), teeth * skull * amount * 0.6);
+  vec2 gcell = (uv + 3.0) * 9.0;
+  vec2 gi = floor(gcell);
+  vec2 gf = fract(gcell) - 0.5;
+  float dh = hash21(gi);
+  float dotm = (1.0 - smoothstep(0.16, 0.3, length(gf))) * step(0.8, dh);
+  c = mix(c, vec3(0.8, 0.08, 0.14), dotm * amount * (0.35 + 0.5 * hash11(dh * 13.0)));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

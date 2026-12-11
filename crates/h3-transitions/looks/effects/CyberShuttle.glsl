@@ -9,13 +9,18 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  float r = length(p);
+  float r = length(p) + 0.0001;
   float a = atan(p.y, p.x);
-  float tunnel = fract(r * 9.0 - time * 2.2);
-  float ring = smoothstep(0.1, 0.0, abs(tunnel - 0.5) - 0.4);
-  float spokes = 0.6 + 0.4 * cos(a * 12.0);
-  c += vec3(0.3, 0.8, 1.0) * ring * spokes * amount * (1.0 - smoothstep(0.1, 0.7, r)) * 0.8;
+  vec3 c = getColor(uv).rgb;
+  float n = vnoise(vec2((a + 3.1416) * 5.0, r * 6.0 - time * 2.0 + 3.5));
+  float streak = smoothstep(0.52, 0.92, n);
+  streak *= smoothstep(0.06, 0.28, r);
+  streak *= 0.7 + 0.3 * cos(a * 11.0);
+  float rect = max(abs(p.x), abs(p.y));
+  float ring = smoothstep(0.44, 0.5, abs(fract(rect * 2.4 - time * 0.5) - 0.5));
+  ring *= 1.0 - smoothstep(0.35, 0.75, rect);
+  c += vec3(0.4, 0.8, 1.0) * streak * amount * 0.9;
+  c += vec3(0.55, 0.9, 1.0) * ring * amount * 0.45;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

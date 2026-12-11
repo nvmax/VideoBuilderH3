@@ -9,12 +9,33 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(3.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(3.0)) - 0.5);
-  float border = smoothstep(0.02, 0.02 * 0.35, min(gx, gy));
-  float cell = hash21(vec2(floor(uv.x * float(3.0)), floor(uv.y * float(3.0))));
-  c = mix(c, vec3(0.03), border * amount);
-  c = mix(c, c * vec3(1.0, 1.0, 1.0) * (0.85 + 0.3 * cell), (1.0 - border) * amount * 0.4);
+  // Five rounded tiles on black: a 2x2 block of corner crops plus one enlarged
+  // zoomed centre tile drawn on top. The tiles pulse in a staggered loop.
+  vec3 src = getColor(uv).rgb;
+  float A = amount;
+  float t = time;
+  vec3 coll = vec3(0.0);
+  float r = 0.03;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec2 tc = vec2(0.275 + 0.45 * mod(fi, 2.0), 0.25 + 0.5 * step(1.5, fi));
+    float pulse = 1.0 + 0.05 * sin(t * 1.5 + fi * 1.7);
+    vec2 b = vec2(0.175, 0.20) * pulse;
+    vec2 q = abs(uv - tc) - (b - vec2(r));
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    float mask = 1.0 - smoothstep(-0.003, 0.003, sd);
+    vec2 off = (hash21(vec2(fi, 3.1)) - 0.5) * vec2(0.34, 0.24);
+    vec2 suv = clamp((uv - tc) / (b * 1.15) + 0.5 + off, 0.0, 1.0);
+    coll = mix(coll, getColor(suv).rgb, mask);
+  }
+  // enlarged centre tile, drawn last so it overlaps the corners
+  float pulseC = 1.0 + 0.09 * sin(t * 1.5 + 2.6);
+  vec2 bC = vec2(0.20, 0.25) * pulseC;
+  vec2 qC = abs(uv - vec2(0.5, 0.5)) - (bC - vec2(r));
+  float sdC = length(max(qC, 0.0)) + min(max(qC.x, qC.y), 0.0) - r;
+  float maskC = 1.0 - smoothstep(-0.003, 0.003, sdC);
+  vec2 suvC = clamp((uv - vec2(0.5, 0.5)) / (bC * 1.55) + 0.5, 0.0, 1.0);
+  coll = mix(coll, getColor(suvC).rgb, maskC);
+  vec3 c = mix(src, coll, A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

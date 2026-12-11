@@ -9,7 +9,24 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = vec2(sin(time * 6.0), cos(time * 6.0 * 1.3)) * 0.03 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float amt = amount;
+  vec2 p = centred(uv);
+  float roll = (sin(time * 2.3) * 0.022 + sin(time * 5.9 + 1.3) * 0.013) * amt;
+  vec2 q = rot2(p, roll);
+  q += vec2(sin(q.y * 7.5 + time * 3.2), cos(q.x * 6.5 + time * 2.6)) * 0.022 * amt;
+  q += vec2(sin(time * 4.1 + 0.7), cos(time * 3.4)) * 0.015 * amt;
+  vec2 dir = p / max(length(p), 0.001);
+  float ab = 0.010 * amt;
+  vec3 c;
+  c.r = getColor(fold(uncentred(q + dir * ab))).r;
+  c.g = getColor(fold(uncentred(q))).g;
+  c.b = getColor(fold(uncentred(q - dir * ab))).b;
+  vec2 hq = uv * vec2(ratio, 1.0) * 110.0;
+  float dotm = length(fract(hq) - 0.5);
+  float dm = 1.0 - smoothstep(0.24, 0.34, dotm);
+  c *= 1.0 - dm * 0.22 * amt;
+  float l = luma(c);
+  c = mix(c, vec3(l), 0.24 * amt);
+  c = c * 0.95 + 0.035;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

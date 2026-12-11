@@ -10,10 +10,31 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 p = rot2(centred(uv), 0.25);
-  float s = fract((p.x + p.y) * 6.0 + time * 1.5);
-  float stripe = smoothstep(0.0, 0.08, s) * smoothstep(0.5, 0.42, s);
-  vec3 sc = mix(vec3(0.85, 0.1, 0.15), vec3(0.95, 0.95, 0.98), step(0.5, fract(time * 1.5 * 0.5)));
-  c = mix(c, sc, stripe * amount * 0.6);
+  float W = ratio;
+  float fw = 0.105 * W;
+  float fh = 0.135;
+  vec2 p = centred(uv);
+  float sway = amount;
+  for (int r = 0; r < 2; r++) {
+    float fr = float(r);
+    float y0 = 0.465 - fr * 0.165;
+    float sag = 0.055;
+    float u = (p.x + W * 0.5) / fw + 0.5 * fr;
+    float n = floor(u);
+    float fu = fract(u);
+    float yc = y0 - sag * (1.0 - pow(2.0 * p.x / W, 2.0));
+    float flut = sin(time * 3.6 + n * 1.9 + fr * 2.4) * 0.35 * sway;
+    float depth = yc - p.y;
+    float lx = (fu - 0.5) * fw + flut * max(depth, 0.0);
+    float lim = (1.0 - clamp(depth / fh, 0.0, 1.0)) * fw * 0.42;
+    float tri = (1.0 - smoothstep(lim - 0.005, lim + 0.005, abs(lx)))
+              * smoothstep(-0.005, 0.008, depth)
+              * (1.0 - smoothstep(fh - 0.008, fh + 0.005, depth));
+    float hue = hash11(n * 3.7 + fr * 11.0 + 5.0);
+    vec3 fc = hsv2rgb(vec3(hue, 0.72, 0.96));
+    float str = (1.0 - smoothstep(0.0035, 0.0075, abs(p.y - yc))) * sway;
+    c = mix(c, vec3(0.93, 0.91, 0.88), clamp(str, 0.0, 1.0) * 0.9);
+    c = mix(c, fc, clamp(tri, 0.0, 1.0) * sway);
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

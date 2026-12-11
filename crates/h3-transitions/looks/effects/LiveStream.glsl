@@ -10,13 +10,43 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float scan = 0.5 + 0.5 * sin(uv.y * 200.0 + time * 4.0);
-  c = mix(c, c * 0.92, scan * 0.3 * amount);
-  float blink = step(0.5, fract(time * 1.5));
-  vec2 rp = (uv - vec2(0.08, 0.1)) * vec2(ratio, 1.0);
-  float rec = smoothstep(0.025, 0.015, length(rp));
-  c = mix(c, vec3(1.0, 0.15, 0.15), rec * blink * amount);
-  float border = smoothstep(0.012, 0.0, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) - 0.01);
-  c = mix(c, vec3(1.0), border * amount * 0.4);
+  float am = amount;
+
+  // faint scanlines (live-video texture)
+  float scan = 0.5 + 0.5 * sin(uv.y * 220.0 + time * 5.0);
+  c *= 1.0 - scan * 0.05 * am;
+
+  // rising hearts cluster on the right (like/hearts animation)
+  vec2 hp = centred(uv);
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float ph = fract(time * 0.45 + fi * 0.37);
+    vec2 pos = vec2(0.30 * ratio + 0.06 * sin(ph * 6.28 + fi * 2.0), -0.36 + ph * 0.72);
+    vec2 d = hp - pos;
+    d.y = abs(d.y);
+    // heart-ish blob: two lobes over a point
+    float lob = length(d - vec2(0.035, 0.03)) * 1.25;
+    float lob2 = length(d + vec2(0.035, -0.03)) * 1.25;
+    float heart = min(lob, lob2);
+    heart = 1.0 - smoothstep(0.02, 0.085, heart);
+    float fade = smoothstep(0.0, 0.15, ph) * (1.0 - smoothstep(0.75, 1.0, ph));
+    c = mix(c, vec3(1.0, 0.32, 0.42), heart * fade * am * 0.85);
+  }
+
+  // LIVE pill badge, top-left (red pill + white dot)
+  vec2 bp = (uv - vec2(0.055, 0.925)) * vec2(ratio, 1.0);
+  float pill = 1.0 - smoothstep(0.035, 0.055, length(vec2(bp.x * 0.62, bp.y * 1.6)));
+  float dotm = 1.0 - smoothstep(0.012, 0.022, length(bp - vec2(-0.028, 0.0)));
+  float blink = 0.5 + 0.5 * sin(time * 5.0);
+  c = mix(c, vec3(0.95, 0.22, 0.25), pill * am);
+  c = mix(c, vec3(1.0), dotm * (0.4 + 0.6 * blink) * am);
+
+  // translucent bottom bar with a blinking dot at its right end
+  float bar = 1.0 - smoothstep(0.085, 0.10, abs(uv.y - 0.06));
+  bar *= smoothstep(0.02, 0.05, uv.x) * (1.0 - smoothstep(0.95, 0.98, uv.x));
+  c = mix(c, vec3(1.0), bar * 0.22 * am);
+  float bd = 1.0 - smoothstep(0.01, 0.02, length((uv - vec2(0.93, 0.06)) * vec2(ratio, 1.0)));
+  c = mix(c, vec3(1.0, 0.35, 0.4), bd * (0.5 + 0.5 * sin(time * 4.0)) * am);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

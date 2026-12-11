@@ -9,9 +9,13 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float d = length(centred(uv));
-    float w = sin(d * 14.0 - time * 2.5) * 0.02 * amount;
-    vec2 duv = uv + normalize(centred(uv) + 0.0001) * w / vec2(ratio, 1.0);
-  vec3 c = getColor(fold(duv)).rgb;
-  return vec4(c, 1.0);
+  vec3 c0 = getColor(uv).rgb;
+  float rad = 0.006 + 0.03 * amount;
+  vec4 soft = blurDisc(uv, rad);
+  float mixAmt = clamp(amount, 0.0, 1.0) * 0.85;
+  vec3 c = mix(c0, soft.rgb, mixAmt);
+  float l = luma(c);
+  float breathe = 0.6 + 0.4 * sin(time * 2.0);
+  c += vec3(0.05, 0.045, 0.07) * smoothstep(0.35, 1.0, l) * breathe * amount;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

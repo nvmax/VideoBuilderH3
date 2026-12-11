@@ -9,19 +9,30 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 4.0);
+  float amp = amount;
+  float tick = time * 1.6;
+  // animated drip field hanging from the top edge
   float drip = 0.0;
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 7; i++) {
     float fi = float(i);
-    float x = hash11(fi * 5.3 + 1.0);
-    float len = 0.2 + 0.5 * hash11(fi * 2.9 + tick);
-    float w = 0.02 + 0.02 * hash11(fi * 7.7);
+    float x = 0.06 + 0.88 * hash11(fi * 5.3 + 1.0);
+    float len = 0.10 + 0.26 * (0.5 + 0.5 * sin(tick * (0.8 + 0.6 * hash11(fi * 3.1)) + fi * 2.4));
+    float w = 0.020 + 0.030 * hash11(fi * 7.7);
     float dx = abs(uv.x - x);
-    float dy = uv.y - (1.0 - len);
-    drip += smoothstep(w, 0.0, dx) * step(0.0, dy) * smoothstep(len, 0.0, dy);
+    float horiz = 1.0 - smoothstep(w * 0.4, w, dx);
+    float vert = smoothstep(1.0 - len - 0.03, 1.0 - len + 0.06, uv.y);
+    drip = max(drip, horiz * vert);
   }
-  vec2 duv = vec2(uv.x, uv.y + drip * 0.15 * amount);
-  vec3 c = getColor(fold(duv)).rgb;
-  c = mix(c, getColor(fold(vec2(uv.x, uv.y + 0.02))).rgb, drip * 0.3 * amount);
+  // variable-length vertical melt smear
+  float smear = (0.035 + 0.140 * drip) * amp;
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 9; i++) {
+    float fi = float(i) / 8.0 - 0.5;
+    vec2 suv = vec2(uv.x, uv.y + fi * 2.0 * smear);
+    acc += getColor(fold(suv)).rgb;
+  }
+  vec3 c = acc / 9.0;
+  // bright drip tips
+  c += vec3(0.040, 0.035, 0.030) * drip * amp;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

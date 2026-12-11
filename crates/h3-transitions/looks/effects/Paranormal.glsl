@@ -10,11 +10,36 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float flick = step(0.3, hash11(floor(time * 8.0)));
-  c *= mix(1.0, 0.4 + 0.3 * hash11(floor(time * 8.0) + 3.0), amount * flick);
-  float ghost = 0.5 + 0.5 * sin(uv.y * 8.0 + time * 2.0);
-  c = mix(c, c * vec3(0.6, 0.9, 0.7), ghost * 0.2 * amount);
-  float vig = smoothstep(0.9, 0.3, length(centred(uv)));
-  c *= mix(1.0, vig, amount * 0.6);
+  float am = amount;
+
+  // cool cyan-azure cast over everything
+  vec3 blue = c * vec3(0.55, 0.78, 1.10);
+  c = mix(c, blue, 0.55 * am);
+
+  // desaturate + push shadows toward navy
+  float l = luma(c);
+  c = mix(vec3(l), c, 1.0 - 0.35 * am);
+  c = mix(c, vec3(0.06, 0.10, 0.22), (1.0 - smoothstep(0.0, 0.45, l)) * 0.45 * am);
+
+  // dim, moody exposure
+  c *= mix(1.0, 0.82, am);
+
+  // ghostly bloom around highlights
+  vec4 bl = blurDisc(uv, 0.05);
+  float hi = smoothstep(0.45, 0.9, luma(bl.rgb));
+  c += bl.rgb * hi * vec3(0.35, 0.5, 0.7) * 0.35 * am;
+
+  // soft halo behind the subject's head/shoulders
+  float halo = exp(-length(centred(uv) - vec2(0.0, 0.12)) * 3.2);
+  c += vec3(0.10, 0.16, 0.28) * halo * 0.5 * am;
+
+  // pronounced vignette
+  float vig = 1.0 - smoothstep(0.30, 1.0, length(centred(uv)));
+  c *= mix(1.0, vig, 0.55 * am);
+
+  // faint unstable shimmer (subtle flicker)
+  float fl = 0.97 + 0.03 * sin(time * 9.0) * hash11(floor(time * 7.0) + 1.3);
+  c *= mix(1.0, fl, am);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

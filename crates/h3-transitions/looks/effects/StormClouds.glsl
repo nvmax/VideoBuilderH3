@@ -10,13 +10,28 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 p = uv * 3.0 + vec2(time * 0.2, 0.0);
-  float cloud = vnoise(p) * 0.5 + vnoise(p * 2.3) * 0.3 + vnoise(p * 5.0) * 0.2;
-  cloud = smoothstep(0.3, 0.8, cloud);
-  float upper = smoothstep(0.7, 0.2, uv.y);
-  c = mix(c, vec3(0.15, 0.16, 0.2), cloud * upper * 0.5 * amount);
-  float flash = pow(max(0.0, sin(time * 1.3)), 16.0);
-  c += vec3(0.8, 0.85, 1.0) * flash * upper * amount * 0.3;
-  c *= 1.0 - 0.2 * amount;
+  vec2 p = centred(uv);
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  // spiral twist plus slow rotation: a full-frame vortex
+  float a2 = a + 3.0 * r + time * 0.5 * amount;
+  vec2 sp = vec2(cos(a2), sin(a2)) * r;
+  // fibrous radial streaks: noise varies fast across the swirl, slow along radius
+  vec2 np = sp * vec2(2.2, 7.0) + vec2(8.0);
+  float n1 = vnoise(np);
+  float n2 = vnoise(np * 2.1 + 1.7);
+  float n3 = vnoise(np * 4.3 + 4.2);
+  float fib = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
+  float rid = 1.0 - abs(2.0 * fib - 1.0);
+  float cloud = smoothstep(0.25, 0.85, rid);
+  // dark charcoal filaments with pale wisps, cool and desaturated
+  vec3 storm = mix(vec3(0.05, 0.06, 0.08), vec3(0.78, 0.8, 0.84), cloud);
+  c = mix(c, storm, clamp(0.75 * amount, 0.0, 1.0));
+  // small warm bright pocket at the eye of the storm
+  float eye = exp(-r * 7.0);
+  c += vec3(0.85, 0.55, 0.5) * eye * amount * 0.7;
+  // subtle widened lightning flash
+  float flash = pow(0.5 + 0.5 * sin(time * 1.1), 6.0);
+  c += vec3(0.7, 0.75, 0.85) * flash * amount * 0.2;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

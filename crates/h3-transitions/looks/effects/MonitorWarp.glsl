@@ -9,15 +9,26 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
   vec2 p = uv - 0.5;
   float r2 = dot(p, p);
-  vec2 wp = p * (1.0 + amount * 0.3 * r2) + 0.5;
+  // Barrel warp of a curved monitor glass.
+  vec2 wp = p * (1.0 + amt * 0.55 * r2) + 0.5;
   vec3 c = getColor(fold(wp)).rgb;
-  float scan = 0.5 + 0.5 * sin(uv.y * 240.0 + time * 5.0);
-  c = mix(c, c * 0.9, scan * 0.25 * amount);
-  float flick = 0.95 + 0.05 * sin(time * 30.0);
-  c *= flick;
-  float vig = smoothstep(0.8, 0.3, length(p));
-  c *= vig;
+  // Dark phosphor tint: the picture glows through an oxblood-plum glass, as in
+  // the CapCut frame.
+  float l = luma(c);
+  vec3 tinted = c * vec3(0.62, 0.34, 0.46) + vec3(0.10, 0.03, 0.07) * (0.4 + 0.6 * l);
+  c = mix(c, tinted, amt);
+  // Scanlines and a rolling refresh band.
+  float scan = 0.5 + 0.5 * sin(uv.y * 220.0 + time * 4.0);
+  c *= 1.0 - scan * 0.22 * amt;
+  float band = 1.0 - smoothstep(0.0, 0.06, abs(fract(uv.y - time * 0.2) - 0.5));
+  c += vec3(0.09, 0.05, 0.07) * band * amt;
+  // Mains flicker.
+  c *= 0.93 + 0.07 * sin(time * 22.0);
+  // Curved-screen vignette: corners fall away into black.
+  float vig = 1.0 - smoothstep(0.25, 0.75, length(p));
+  c *= mix(1.0, vig, 0.85 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

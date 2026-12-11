@@ -9,13 +9,40 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float t = time;
   vec2 p = centred(uv);
-  float wobble = sin(time * 4.0 + p.y * 6.0) * 0.03 * amount;
-  float wobble2 = cos(time * 3.0 + p.x * 5.0) * 0.02 * amount;
-  vec2 duv = p + vec2(wobble, wobble2);
+  // Wobble the picture beneath the goo
+  vec2 duv = p + vec2(sin(t * 3.1 + p.y * 5.0), cos(t * 2.4 + p.x * 4.0)) * 0.013 * amt;
   vec3 c = getColor(fold(uncentred(duv))).rgb;
-  c = mix(c, c * vec3(0.7, 1.1, 0.8), 0.25 * amount);
-  float gloss = smoothstep(0.3, 0.0, abs(length(p) - 0.3 - 0.05 * sin(time * 4.0)));
-  c += vec3(0.4, 0.8, 0.5) * gloss * 0.2 * amount;
+  // Slime field: stream from the top edge, pooling blob, animated teardrop drips
+  float sxb = 0.05 * sin(t * 1.4);
+  float dStream = length(p - vec2(sxb, clamp(p.y, 0.05, 0.6))) - 0.058;
+  float dPool = length((p - vec2(0.0, 0.10)) * vec2(0.8, 1.0)) - 0.17;
+  float dmin = min(dStream, dPool);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float dx = -0.15 + fi * 0.10 + 0.03 * sin(t * 1.7 + fi * 2.1);
+    float len = 0.06 + 0.13 * (0.5 + 0.5 * sin(t * 2.3 + fi * 1.9));
+    float yTop = -0.04;
+    float yEnd = yTop - len;
+    float dCap = length(p - vec2(dx, clamp(p.y, yEnd, yTop))) - 0.036;
+    float dBulb = length(p - vec2(dx, yEnd + 0.02)) - 0.058;
+    dmin = min(dmin, min(dCap, dBulb));
+  }
+  // Blobby soft-min merge so everything fuses into goo
+  float kk = 0.05;
+  float hh = clamp(0.5 + 0.5 * (dPool - dmin) / kk, 0.0, 1.0);
+  float d = mix(dPool, dmin, hh) - kk * hh * (1.0 - hh);
+  // Glossy pink slime compositing
+  float alpha = 1.0 - smoothstep(0.0, 0.014, d);
+  float depth = 1.0 - smoothstep(0.0, 0.13, max(d, 0.0));
+  vec3 slime = vec3(0.97, 0.35, 0.63);
+  slime *= (1.0 - 0.22 * depth);
+  float rim = (1.0 - smoothstep(0.0, 0.05, abs(d + 0.022))) * alpha;
+  slime += vec3(0.85, 0.5, 0.68) * rim * 0.7;
+  float spec = (1.0 - smoothstep(0.0, 0.085, length(p - vec2(-0.05, 0.19)))) * alpha;
+  slime += vec3(1.0, 0.85, 0.9) * spec * 0.55;
+  c = mix(c, slime, alpha * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

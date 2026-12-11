@@ -9,19 +9,48 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  vec2 p = centred(uv);
+  vec2 q = p - vec2(-0.06, 0.02);
+  float d = length(q);
+
+  // Dark dusk city base.
   vec3 c = getColor(uv).rgb;
-  float t2 = time * 2.0;
-  float flame = 0.0;
-  for (int i = 0; i < 4; i++) {
+  float L = luma(c);
+  c = mix(c, vec3(L * 0.5, L * 0.52, L * 0.62), 0.55 * amount);
+  c *= 1.0 - 0.25 * smoothstep(0.3, 0.9, d) * amount;
+
+  // Radial fan of burning cards around the origin.
+  float rim = 0.0;
+  float fill = 0.0;
+  for (int i = 0; i < 9; i++) {
     float fi = float(i);
-    float x = 0.2 + fi * 0.2;
-    vec2 q = vec2(uv.x - x, uv.y);
-    float n = vnoise(vec2(q.x * 8.0, q.y * 4.0 - t2));
-    float h = 0.3 + 0.3 * n;
-    flame += smoothstep(h, 0.0, q.y) * smoothstep(0.08, 0.0, abs(q.x));
+    float a = fi * 0.6981 + time * 0.45;
+    float rad = 0.16 + 0.07 * hash11(fi * 12.9 + 3.0);
+    vec2 lq = rot2(q, -a);
+    lq.x -= rad;
+    vec2 e = abs(lq) - vec2(0.085, 0.125);
+    float sd = length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0);
+    float pulse = 0.55 + 0.45 * sin(time * 3.2 + fi * 2.4);
+    fill += 1.0 - smoothstep(-0.004, 0.012, sd);
+    rim += (1.0 - smoothstep(0.0, 0.055, abs(sd))) * pulse;
+    rim += (1.0 - smoothstep(0.0, 0.16, sd)) * 0.18 * pulse;
   }
-  c = mix(c, vec3(0.1), 0.3 * amount);
-  c += vec3(1.0, 0.5, 0.1) * flame * amount * 0.7;
-  c += vec3(1.0, 0.9, 0.4) * flame * flame * amount * 0.4;
+  c = mix(c, vec3(0.05, 0.03, 0.03), clamp(fill, 0.0, 1.0) * 0.8 * amount);
+  c += vec3(1.0, 0.32, 0.06) * rim * 0.55 * amount;
+  c += vec3(1.0, 0.85, 0.5) * pow(clamp(rim, 0.0, 1.5), 3.0) * 0.12 * amount;
+
+  // White-hot ignition core.
+  float core = exp(-d * d * 90.0) + (1.0 - smoothstep(0.0, 0.06, d)) * 0.8;
+  c += vec3(1.0, 0.92, 0.8) * core * amount;
+
+  // Ember haze + drifting sparks.
+  c += vec3(0.85, 0.22, 0.04) * exp(-d * 2.6) * 0.3 * amount;
+  vec2 ep = p * 7.0 + vec2(0.0, -time * 0.8);
+  vec2 ef = fract(ep) - 0.5;
+  float eh = hash21(floor(ep) + 5.0);
+  float spark = (1.0 - smoothstep(0.02, 0.14, length(ef))) * step(0.8, eh)
+              * (0.4 + 0.6 * (0.5 + 0.5 * sin(time * 6.0 + eh * 40.0)));
+  c += vec3(1.0, 0.6, 0.18) * spark * amount;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

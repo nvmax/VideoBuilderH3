@@ -10,8 +10,35 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, -0.4, 0.35, 0.0, 0.0, 0.0, 0.3, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.5, 0.4);
-  c = mix(c, graded, amount);
+
+  // Warm faded film grade: desaturate, sepia push, lifted blacks.
+  float L = luma(c);
+  vec3 faded = mix(vec3(L), c, 0.55);
+  vec3 sepia = faded * vec3(1.08, 0.98, 0.82);
+  sepia = sepia * 0.92 + vec3(0.06, 0.05, 0.035);
+  c = mix(c, sepia, 0.75 * amount);
+
+  // Soft vignette.
+  float d = length(uv - 0.5);
+  c *= 1.0 - 0.38 * smoothstep(0.22, 0.72, d) * amount;
+
+  // Animated film grain.
+  float grain = hash21(uv * vec2(ratio, 1.0) * 480.0 + fract(time * 24.0) * 37.0);
+  c += (grain - 0.5) * 0.10 * amount;
+
+  // Twinkling four-pointed sparkle flares, additive.
+  float sp = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 sc = vec2(0.25 + 0.5 * hash11(fi * 7.7 + 1.3), 0.25 + 0.55 * hash11(fi * 4.1 + 9.2));
+    vec2 sq = (uv - sc) * vec2(ratio, 1.0);
+    float tw = 0.55 + 0.45 * sin(time * 3.4 + fi * 2.3);
+    float rays = pow(max(0.0, 1.0 - abs(sq.x) * 14.0), 4.0)
+               + pow(max(0.0, 1.0 - abs(sq.y) * 14.0), 4.0);
+    float halo = exp(-dot(sq, sq) * 260.0);
+    sp += (rays * 0.9 + halo) * tw;
+  }
+  c += vec3(1.0, 0.97, 0.92) * sp * 0.4 * amount;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

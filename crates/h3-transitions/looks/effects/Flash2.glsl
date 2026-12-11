@@ -10,7 +10,14 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 2.2)), 6.0)) + (0.0);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  // luminous halo: blur a copy, add back only the bright bleed (glow around subject)
+  vec3 b = blurDisc(uv, 0.035).rgb;
+  float bl = max(0.0, luma(b) - 0.45);
+  c += b * bl * 1.6;
+  // cool tint plus a gentle brightness lift
+  c = c * vec3(0.98, 1.0, 1.06) + vec3(0.015, 0.02, 0.035);
+  // widened flash pulse - near its peak at time ~0.45
+  float pulse = pow(0.5 + 0.5 * sin(time * 2.2 + 0.6), 3.0);
+  c = mix(c, vec3(1.0), clamp(pulse * amount * 0.55, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

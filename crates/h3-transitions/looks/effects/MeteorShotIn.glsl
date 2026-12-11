@@ -9,18 +9,41 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  // Warm near-black stage + vignette.
+  float d0 = length(uv - 0.5);
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.5);
-  vec2 dir = normalize(vec2(0.7, 0.7));
-  vec2 pos = vec2(0.5, 0.5) + dir * (0.6 - t2 * 1.2);
-  vec2 q = centred(uv) - (pos - 0.5) * vec2(ratio, 1.0);
-  float along = dot(q, dir);
-  float perp = abs(dot(q, vec2(-dir.y, dir.x)));
-  float trail = smoothstep(0.7, 0.0, along) * smoothstep(0.09, 0.0, perp) * step(-0.1, along);
-  float glow = smoothstep(0.3, 0.0, perp) * smoothstep(0.7, 0.0, along) * step(-0.1, along);
-  float head = smoothstep(0.14, 0.0, length(q));
-  c += vec3(1.0, 0.75, 0.4) * glow * 0.4 * amount;
-  c += vec3(1.0, 0.85, 0.55) * trail * amount;
-  c += vec3(1.0, 0.95, 0.85) * head * amount;
+  c = mix(c, vec3(0.06, 0.025, 0.012), 0.6 * amount);
+  c *= 1.0 - 0.45 * smoothstep(0.24, 0.75, d0) * amount;
+
+  // Meteor head slightly above centre, bobbing as it streaks.
+  float headY = 0.58 + 0.05 * sin(time * 1.4);
+  vec2 p = centred(uv) - vec2(0.0, headY - 0.5);
+  float d = length(p);
+  float r = 0.15;
+
+  // Turbulent fire surface.
+  float n1 = vnoise((p + 3.5) * 13.0 + vec2(0.0, time * 1.6));
+  float n2 = vnoise((p + 3.5) * 29.0 - vec2(time * 2.1, 0.0));
+  float fire = n1 * 0.65 + n2 * 0.35;
+
+  float core = 1.0 - smoothstep(r * 0.55, r, d + (fire - 0.5) * 0.05);
+  vec3 ballC = mix(vec3(0.5, 0.07, 0.0), vec3(1.0, 0.45, 0.05), fire);
+  ballC = mix(ballC, vec3(1.0, 0.94, 0.78), 1.0 - smoothstep(0.0, 0.085, d));
+  c += ballC * core * (0.75 + 0.25 * fire) * amount;
+
+  // Soft orange halo bleeding into the dark.
+  c += vec3(1.0, 0.42, 0.09) * (1.0 - smoothstep(0.0, 0.45, d)) * 0.4 * amount
+     * (0.7 + 0.3 * sin(time * 3.1));
+
+  // Vertical trail above the head (implied downward motion), flickering.
+  float along = p.y;
+  float perp = abs(p.x);
+  float flick = 0.55 + 0.45 * vnoise(vec2(along * 9.0, time * 3.5));
+  float trail = (1.0 - smoothstep(0.0, 0.09, perp)) * (1.0 - smoothstep(0.02, 0.6, along)) * step(0.0, along);
+  c += vec3(1.0, 0.6, 0.2) * trail * flick * 0.7 * amount;
+
+  // Ambient warm flare from the fireball.
+  c += vec3(0.55, 0.2, 0.05) * (1.0 - smoothstep(0.15, 0.95, d0)) * 0.25 * amount;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

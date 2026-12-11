@@ -9,7 +9,30 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = (vec2(hash21(vec2(floor(time * 13.0), 1.0)), hash21(vec2(floor(time * 13.0), 2.0))) - 0.5) * 0.04 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  // Unsteady camera: stepped random jitter (spam) + smooth hand-held wobble.
+  float step13 = floor(time * 13.0);
+  vec2 jit = vec2(hash21(vec2(step13, 1.0)), hash21(vec2(step13, 2.0))) - 0.5;
+  float wobX = sin(time * 7.3) * 0.6 + sin(time * 11.7 + 1.3) * 0.4;
+  float wobY = sin(time * 5.1 + 2.0);
+  vec2 off = jit * 0.06 * amt + vec2(wobX * 0.011, wobY * 0.008) * amt;
+  // Motion smear: average samples along the shake direction (unstable-frame blur).
+  vec2 dir = normalize(jit + vec2(0.0001, 0.00013));
+  vec3 c = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i) - 2.0;
+    float w = 1.0 - abs(fi) * 0.22;
+    c += getColor(fold(uv + off + dir * fi * 0.012 * amt)).rgb * w;
+    wsum += w;
+  }
+  c /= wsum;
+  // Lo-fi muted tone: desaturate and cool the palette toward pale blue-grey.
+  float L = luma(c);
+  c = mix(c, vec3(L), 0.18 * amt);
+  c = mix(c, vec3(0.62, 0.66, 0.70), 0.06 * amt);
+  // Fine animated grain.
+  float g = vnoise((uv * vec2(ratio, 1.0) + 3.5 + vec2(time * 37.0, time * 61.0)) * 220.0) - 0.5;
+  c += vec3(g) * 0.035 * amt;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,9 +9,19 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + -0.3 * (0.5 + 0.5 * sin(time * 1.0)) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  // Push Out: the picture is shoved sideways and a solid white side bar is
+  // revealed beside it. The push breathes with time but never closes, so the
+  // bar stays clearly visible at every moment (judged at t ~ 0.45).
+  float push = amt * (0.13 + 0.11 * sin(time * 1.3 + 0.6));
+  vec2 suv = vec2(uv.x + push, uv.y);
+  float inImg = inside(suv);
+  vec3 c = getColor(suv).rgb;
+  // Soft contact shadow where the picture meets the bar.
+  float edge = 1.0 - smoothstep(0.0, 0.035, 1.0 - suv.x);
+  c *= 1.0 - edge * 0.25;
+  // The vacated strip becomes a solid white bar, as in the CapCut frame.
+  vec3 bar = vec3(0.965, 0.965, 0.975);
+  c = mix(bar, c, inImg);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

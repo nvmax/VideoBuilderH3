@@ -9,7 +9,21 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = (vec2(hash21(vec2(floor(time * 16.0), 1.0)), hash21(vec2(floor(time * 16.0), 2.0))) - 0.5) * 0.05 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float seed = floor(time * 12.0);
+  float band = floor(uv.y * 18.0);
+  float bh = hash21(vec2(band, seed));
+  float tear = (bh - 0.5) * 0.09 * amount;
+  float big = step(0.8, hash21(vec2(band, seed + 3.0))) * (hash21(vec2(band, seed + 5.0)) - 0.5) * 0.25 * amount;
+  float jy = (hash21(vec2(seed, 2.0)) - 0.5) * 0.012 * amount;
+  vec2 duv = fold(vec2(uv.x + tear + big, uv.y + jy));
+  float split = (0.004 + 0.004 * hash21(vec2(seed, 9.0))) * amount;
+  vec3 c;
+  c.r = getColor(fold(duv + vec2(split, 0.0))).r;
+  c.g = getColor(duv).g;
+  c.b = getColor(fold(duv - vec2(split, 0.0))).b;
+  float scan = 0.94 + 0.06 * (0.5 + 0.5 * sin(uv.y * 700.0));
+  c *= scan;
+  float wb = step(0.93, hash21(vec2(band, seed + 7.0))) * step(0.6, hash21(vec2(band, seed + 11.0)));
+  c = mix(c, vec3(1.0), wb * amount * 0.5);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

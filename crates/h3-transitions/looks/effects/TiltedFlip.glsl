@@ -9,15 +9,29 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.4);
-  float flip = ease(clamp(t2 * 1.8, 0.0, 1.0));
-  float ang = 0.35 * sin(flip * 3.14159);
+  // Tilted rounded-corner card, gently rocking
+  float ang = (0.20 + 0.15 * sin(time * 1.6)) * amt;
   vec2 q = rot2(centred(uv), ang);
-  float panel = step(abs(q.x), 0.4) * step(abs(q.y), 0.3);
-  float shade = cos(flip * 3.14159);
-  c = mix(c, c * abs(shade) + 0.1, panel * amount * 0.6);
-  float edge = smoothstep(0.02, 0.0, abs(abs(q.x) - 0.4)) + smoothstep(0.02, 0.0, abs(abs(q.y) - 0.3));
-  c = mix(c, vec3(0.85), edge * amount * 0.5);
+  vec2 hs = vec2(0.40, 0.31);
+  float rad = 0.10;
+  vec2 dd = abs(q) - hs;
+  float sd = length(max(dd, vec2(0.0))) + min(max(dd.x, dd.y), 0.0) - rad;
+  float mask = 1.0 - smoothstep(-0.004, 0.004, sd);
+  // Zoomed crop of the photo inside the card
+  vec3 pc = getColor(fold(uncentred(q * 0.6))).rgb;
+  // Soft drop shadow hugging the card
+  float outside = smoothstep(-0.004, 0.006, sd);
+  float sh = outside * (1.0 - smoothstep(0.0, 0.09, sd));
+  // Hatched grey studio backdrop in the corners
+  float hatch = 0.5 + 0.5 * sin((uv.x + uv.y) * 240.0);
+  float corner = smoothstep(0.34, 0.72, length(centred(uv)));
+  c = mix(c, mix(vec3(0.63), vec3(0.55), hatch), corner * (1.0 - mask) * 0.4 * amt);
+  c = mix(c, vec3(0.30), sh * 0.55 * amt);
+  c = mix(c, pc, mask * amt);
+  // Light rim on the card edge
+  float rim = 1.0 - smoothstep(0.0, 0.02, abs(sd + 0.01));
+  c = mix(c, vec3(0.97), rim * 0.55 * amt * mask);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

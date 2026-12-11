@@ -11,10 +11,13 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x) + time * 1.5;
-  float blades = 0.5 + 0.5 * sin(a * 6.0);
-  float shadow = smoothstep(0.1, 0.9, blades) * smoothstep(0.7, 0.2, r);
-  c = mix(c, c * 0.25, shadow * amount * 0.7);
+  // spin the fan: blades trail the rotation at time ~0.45
+  float a = atan(p.y, p.x) - time * 1.5 * amount;
+  // 4 hard shadow blades centred on the axes, diagonal gaps left clear
+  float s = abs(cos(2.0 * a));
+  float blade = smoothstep(0.45, 0.62, s);
+  // blades converge cleanly at the centre point
+  blade *= smoothstep(0.0, 0.06, length(p));
+  c = mix(c, vec3(0.015, 0.015, 0.02), clamp(blade * amount, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

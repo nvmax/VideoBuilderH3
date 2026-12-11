@@ -9,11 +9,25 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float d = abs(uv.x - 0.5) * 2.0;
+  float m = smoothstep(0.18, 0.72, d);
+  // Horizontal ghost streaks: length breathes with time, grows toward the edges
+  float len = (0.05 + 0.085 * (0.6 + 0.4 * sin(time * 2.2))) * m * amt;
   vec3 c = getColor(uv).rgb;
-  vec2 p = uv * 2.0 + vec2(time * 0.2, time * 0.13);
-  float n = vnoise(p) * 0.6 + vnoise(p * 2.4) * 0.3;
-  float hue = fract(n + time * 0.05);
-  vec3 bg = hsv2rgb(vec3(hue, 0.5, 0.8));
-  c = mix(c, bg, 0.3 * amount);
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = 1; i <= 5; i++) {
+    float fi = float(i) / 5.0;
+    float w = 1.0 - fi * 0.55;
+    acc += getColor(fold(uv + vec2(len * fi, 0.0))).rgb * w;
+    acc += getColor(fold(uv - vec2(len * fi, 0.0))).rgb * w;
+    wsum += 2.0 * w;
+  }
+  vec3 ghost = acc / wsum;
+  c = mix(c, ghost, m * (0.55 + 0.45 * amt));
+  // Streaked sky-to-horizon tint on the periphery
+  vec3 grad = mix(vec3(0.84, 0.85, 0.84), vec3(0.66, 0.78, 0.9), smoothstep(0.0, 1.0, uv.y));
+  c = mix(c, grad, 0.14 * amt * m);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

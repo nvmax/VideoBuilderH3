@@ -10,9 +10,67 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float v = smoothstep(0.35, 0.95, d) * 0.9 * (0.75 + 0.25 * sin(time * 1.2));
-  v += smoothstep(0.3, 0.5, abs(centred(uv).y)) * 0.3 * amount;
-  c *= 1.0 - clamp(v * amount, 0.0, 1.0);
+  // phosphor bloom on highlights
+  vec4 bloom = blurDisc(uv, 0.022);
+  c += max(bloom.rgb - vec3(0.55), vec3(0.0)) * 0.55 * amount;
+  // CRT scanlines
+  float sl = 0.5 + 0.5 * sin(uv.y * 690.0);
+  c *= 1.0 - 0.09 * amount * sl;
+  // rolling scan bar (always moving)
+  float roll = fract(uv.y * 0.6 - time * 0.35);
+  c += vec3(0.045, 0.055, 0.055) * (1.0 - smoothstep(0.0, 0.18, abs(roll - 0.5))) * amount;
+  // overlay graphics in centred space
+  vec2 p = centred(uv);
+  vec2 hb = vec2(ratio, 1.0) * 0.5;
+  float inset = 0.055;
+  float w = 0.011;
+  float bx = hb.x - inset;
+  float by = hb.y - inset;
+  // thin rounded inset border
+  vec2 q = abs(p) - (hb - vec2(inset));
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.03;
+  float bord = 1.0 - smoothstep(0.004, 0.011, abs(sd));
+  // four white L-shaped corner brackets
+  float ov = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float sx = step(0.5, mod(fi, 2.0)) * 2.0 - 1.0;
+    float sy = step(1.5, fi) * 2.0 - 1.0;
+    vec2 corner = vec2(sx * bx, sy * by);
+    vec2 pa = p - corner;
+    vec2 ba = vec2(-sx * 0.10, 0.0);
+    float h1 = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float s1 = length(pa - ba * h1);
+    vec2 pb = p - corner;
+    vec2 bb = vec2(0.0, -sy * 0.09);
+    float h2 = clamp(dot(pb, bb) / dot(bb, bb), 0.0, 1.0);
+    float s2 = length(pb - bb * h2);
+    ov = max(ov, 1.0 - smoothstep(w * 0.55, w, min(s1, s2)));
+  }
+  // side tabs at mid-left and mid-right
+  for (int k = 0; k < 2; k++) {
+    float sx = float(k) * 2.0 - 1.0;
+    vec2 a = vec2(sx * (bx - 0.018), -0.07);
+    vec2 b2 = vec2(sx * (bx - 0.018), 0.07);
+    vec2 pa = p - a;
+    vec2 ba = b2 - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    ov = max(ov, 1.0 - smoothstep(w * 0.55, w, length(pa - ba * h)));
+  }
+  // small readout dashes at bottom-centre
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec2 a = vec2(-0.062 + fk * 0.072, -by + 0.030);
+    vec2 b2 = a + vec2(0.050, 0.0);
+    vec2 pa = p - a;
+    vec2 ba = b2 - a;
+    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    ov = max(ov, 1.0 - smoothstep(w * 0.5, w, length(pa - ba * h)));
+  }
+  float white = clamp(max(ov, bord), 0.0, 1.0);
+  c = mix(c, vec3(0.96, 0.97, 0.97), white * amount);
+  // subtle vignette
+  float d = length(p);
+  c *= 1.0 - smoothstep(0.35, 0.95, d) * 0.30 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

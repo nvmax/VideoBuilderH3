@@ -10,11 +10,10 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 cell = floor(uv * vec2(ratio, 1.0) * 8.0);
-  float h = hash21(cell + floor(time * 2.0));
-  vec3 tc = hsv2rgb(vec3(fract(h), 0.8, 1.0));
-  float on = step(0.5, fract(h * 7.0 + time * 2.0));
-  float tile = smoothstep(0.45, 0.35, max(abs(fract(uv.x * ratio * 8.0) - 0.5), abs(fract(uv.y * 8.0) - 0.5)));
-  c = mix(c, tc, tile * on * amount * 0.7);
+  float cyc = 0.5 + 0.5 * sin(time * 3.0 + uv.y * 1.5 + uv.x * 0.6);
+  float flash = 0.35 + 0.65 * cyc;
+  vec3 cyan = vec3(0.4, 0.95, 1.0);
+  c = mix(c, cyan, flash * amount * 0.55);
+  c = mix(c, vec3(1.0), flash * amount * 0.2 * smoothstep(0.45, 0.95, luma(c)));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

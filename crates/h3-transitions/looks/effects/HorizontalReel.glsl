@@ -9,20 +9,33 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Horizontal Reel: the picture drags sideways like film spinning past the
-  // gate. The smear is biased along the reel's turning direction (a whip) and
-  // its strength breathes as the reel turns.
-  float dir = sin(time * 1.3);
-  float spin = 0.85 + 0.15 * sin(time * 2.0);
-  float blurAmt = 0.20 * amount * spin;
-
-  vec3 acc = vec3(0.0);
-  for (int i = 0; i < 32; i++) {
-    float fi = float(i) / 31.0;
-    float off = fi * blurAmt * (0.35 + 0.65 * dir);
-    acc += getColor(vec2(uv.x + off, uv.y)).rgb;
+  // Four rounded, white-bordered copies of the picture cascade diagonally over
+  // a hazy sky; the whole reel rocks sideways like film passing the gate, with
+  // horizontal smear streaks trailing on the left.
+  vec3 c = mix(vec3(0.79, 0.87, 0.91), vec3(0.94, 0.93, 0.90), smoothstep(0.0, 1.0, uv.y));
+  float A = amount;
+  float t = time;
+  float streak = vnoise(vec2(uv.x * 2.5 - t * 0.4 + 3.5, uv.y * 26.0));
+  c = mix(c, vec3(0.87, 0.90, 0.93), streak * (1.0 - smoothstep(0.0, 0.6, uv.x)) * 0.55);
+  float slide = 0.11 * sin(t * 0.9);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec2 tc = vec2(0.26 + fi * 0.17 + slide,
+                   0.64 - fi * 0.155 + 0.012 * sin(t * 1.3 + fi * 1.9));
+    vec2 hw = vec2(0.155, 0.105);
+    float r = 0.03;
+    vec2 q = abs(uv - tc) - (hw - vec2(r));
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+    float bw = 0.014;
+    float tileMask = 1.0 - smoothstep(-0.003, 0.003, sd);
+    float photo = 1.0 - smoothstep(-bw - 0.003, -bw + 0.003, sd);
+    float bandM = max(tileMask - photo, 0.0);
+    vec2 loc = (uv - tc) / (hw - vec2(bw));
+    vec2 off = (vec2(hash21(vec2(fi, 5.7)), hash21(vec2(fi + 7.3, 2.9))) - 0.5) * 0.3;
+    vec2 suv = clamp(loc * 0.42 + 0.5 + off, 0.0, 1.0);
+    vec3 photoC = getColor(suv).rgb;
+    c = mix(c, vec3(0.97, 0.97, 0.96), bandM * A);
+    c = mix(c, photoC, photo * A);
   }
-  vec3 c = acc / 32.0;
-
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

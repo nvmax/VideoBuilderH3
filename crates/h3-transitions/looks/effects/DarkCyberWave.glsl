@@ -9,9 +9,31 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float d = length(centred(uv));
-    float w = sin(d * 7.0 - time * 1.8) * 0.02 * amount;
-    vec2 duv = uv + normalize(centred(uv) + 0.0001) * w / vec2(ratio, 1.0);
-  vec3 c = getColor(fold(duv)).rgb;
-  return vec4(c, 1.0);
+  // Animated liquid wave warp.
+  float ph = time * 1.9;
+  vec2 w = uv;
+  w.x += sin(uv.y * 9.0 + ph) * 0.013 * (0.3 + 0.7 * amount);
+  w.y += sin(uv.x * 6.0 - ph * 0.7) * 0.007 * (0.3 + 0.7 * amount);
+
+  // Neon edge extraction on luminance.
+  vec2 st = vec2(0.0035, 0.0035);
+  float gx = luma(getColor(fold(w + vec2(st.x, 0.0))).rgb) - luma(getColor(fold(w - vec2(st.x, 0.0))).rgb);
+  float gy = luma(getColor(fold(w + vec2(0.0, st.y))).rgb) - luma(getColor(fold(w - vec2(0.0, st.y))).rgb);
+  float e = clamp(length(vec2(gx, gy)) * 7.0, 0.0, 1.0);
+
+  // Green->cyan neon ramp; some regions turn cyan like the jacket.
+  float hueSel = vnoise((w + 3.5) * 6.0 + floor(time * 1.3));
+  vec3 neon = mix(vec3(0.15, 1.0, 0.42), vec3(0.25, 0.9, 1.0), smoothstep(0.52, 0.75, hueSel));
+
+  float dv = length(uv - 0.5);
+  float pulse = 0.72 + 0.28 * sin(time * 2.6);
+
+  vec3 c = vec3(0.012, 0.035, 0.022);
+  c += vec3(0.0, 0.16, 0.08) * (1.0 - smoothstep(0.18, 0.72, dv)) * 0.5;
+  c += neon * smoothstep(0.03, 0.4, e) * 0.45 * pulse;
+  c += neon * smoothstep(0.3, 0.95, e) * 1.2 * pulse;
+  c *= 1.0 - 0.18 * (0.5 + 0.5 * sin(w.y * 340.0));
+
+  c = mix(getColor(w).rgb, c, amount);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

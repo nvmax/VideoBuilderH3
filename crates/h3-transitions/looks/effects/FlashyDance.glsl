@@ -9,12 +9,30 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 cell = floor(uv * vec2(ratio, 1.0) * 8.0);
-  float h = hash21(cell + floor(time * 2.2));
-  vec3 tc = hsv2rgb(vec3(fract(h), 0.8, 1.0));
-  float on = step(0.5, fract(h * 7.0 + time * 2.2));
-  float tile = smoothstep(0.45, 0.35, max(abs(fract(uv.x * ratio * 8.0) - 0.5), abs(fract(uv.y * 8.0) - 0.5)));
-  c = mix(c, tc, tile * on * amount * 0.7);
+  float amt = clamp(amount, 0.0, 1.0);
+  // Flashy Dance: the picture is cut into a staggered grid of repeated copies;
+  // every tile plays its own (sometimes zoomed-in) copy and strobes on its own
+  // beat, over a pale backdrop showing through the seams.
+  vec2 gu = uv * 3.0;
+  vec2 cell = floor(gu);
+  vec2 l = fract(gu);
+  // Stagger alternate rows so the grid reads as a scattered collage.
+  float stagger = mod(cell.y, 2.0) * 0.5;
+  vec2 lu = l + vec2(stagger, 0.0);
+  // Per-tile beat: every copy flashes on a different moment of the loop.
+  float h = hash21(cell + floor(time * 3.0) * 7.31);
+  float beat = fract(time * 1.6 + h * 2.0);
+  float flash = smoothstep(0.0, 0.10, beat) * (1.0 - smoothstep(0.10, 0.45, beat));
+  // Some tiles are punched in so far they become colour blocks.
+  float zoom = 1.0 + amt * (0.4 + 1.8 * h) * step(0.55, fract(h * 5.0 + time * 0.4));
+  vec2 suv = (lu - 0.5) / zoom + 0.5;
+  vec3 c = getColor(fold(suv)).rgb;
+  // Strobe: flashing tiles glow and take a hue wash, content still readable.
+  vec3 wash = hsv2rgb(vec3(fract(h * 3.7 + time * 0.15), 0.6, 1.0));
+  c = mix(c, c * wash * 1.7 + vec3(0.06), flash * amt * 0.55);
+  // Seams: the pale backdrop shows between the copies.
+  float e = min(min(l.x, 1.0 - l.x), min(l.y, 1.0 - l.y));
+  float seam = smoothstep(0.015, 0.05, e);
+  c = mix(vec3(0.80, 0.86, 0.93), c, seam);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

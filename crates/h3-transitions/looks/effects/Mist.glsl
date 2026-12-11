@@ -9,11 +9,21 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  // Cool blue-white mist: milky lifted blacks, a glowing haze band across the
+  // middle, drifting fog noise, and a darker blue-grey sky toward the top.
   vec3 c = getColor(uv).rgb;
-  vec2 p = uv * 2.5 + vec2(time * 0.12, time * 0.04);
-  float fog = vnoise(p) * 0.55 + vnoise(p * 2.1) * 0.3 + vnoise(p * 4.7) * 0.15;
-  fog = smoothstep(0.35, 0.85, fog);
-  float drift = 0.7 + 0.3 * sin(time * 0.8 + uv.x * 3.0);
-  c = mix(c, vec3(0.88, 0.9, 0.93), fog * drift * 0.45 * amount);
+  float A = amount;
+  float L = luma(c);
+  c = mix(c, vec3(L), 0.24 * A);
+  c = c * (1.0 - 0.26 * A) + vec3(0.15 * A);
+  vec2 p = (uv + vec2(time * 0.045, -time * 0.02)) * 3.0;
+  float n = vnoise((p + 3.5)) * 0.62 + vnoise((p * 2.3 + 7.1)) * 0.38;
+  float band = exp(-pow((uv.y - 0.52) * 2.4, 2.0));
+  float breathe = 0.85 + 0.15 * sin(time * 0.8);
+  float fog = clamp(band * (0.30 + 0.70 * n) * breathe, 0.0, 1.0) * A;
+  vec3 fogCol = vec3(0.80, 0.845, 0.905);
+  c = mix(c, fogCol, fog * 0.72);
+  c += vec3(0.05, 0.07, 0.09) * band * A;
+  c = mix(c, vec3(0.52, 0.57, 0.66), smoothstep(0.72, 1.0, uv.y) * 0.30 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

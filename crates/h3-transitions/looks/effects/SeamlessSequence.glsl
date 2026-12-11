@@ -9,12 +9,24 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.6);
-  float d = abs(uv.x - pos);
-  float bar = smoothstep(0.06, 0.0, d);
-  float wipe = smoothstep(pos, pos - 0.02, uv.x);
-  c = mix(c, vec3(0.1, 0.1, 0.12), bar * amount);
-  c = mix(c, c * 0.3, wipe * amount * 0.4);
+  float amt = clamp(amount, 0.0, 1.0);
+  // Seamless Sequence: the picture is split into vertical panels behind black
+  // gaps; each panel replays the same picture at a different point of the
+  // sequence (a shifted sample plus a per-panel smear), like a strip of frames.
+  float cols = 3.0;
+  float fx = uv.x * cols;
+  float panel = floor(fx);
+  float lx = fract(fx);
+  float gapW = 0.05 + 0.05 * amt;
+  float inPanel = smoothstep(gapW, gapW + 0.03, lx)
+                * (1.0 - smoothstep(1.0 - gapW - 0.03, 1.0 - gapW, lx));
+  // Every panel sits at a different moment of the looping sequence.
+  float phase = fract(time * 0.45 + panel * 0.37);
+  vec2 suv = fold(vec2(lx + phase * 0.5, uv.y));
+  // The smear breathes per panel; later panels read more blurred, as in the
+  // CapCut frame.
+  float smear = amt * (0.02 + 0.08 * panel / 2.0) * (0.6 + 0.4 * sin(time * 1.7 + panel * 2.1));
+  vec3 c = motionBlur(suv, vec2(0.0, 1.0), smear).rgb;
+  c = mix(vec3(0.045, 0.045, 0.05), c, inPanel);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

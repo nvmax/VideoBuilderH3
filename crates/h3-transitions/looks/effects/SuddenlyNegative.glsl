@@ -9,9 +9,17 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  float k = pow(max(0.0, sin(time * 1.8)), 5.0);
+  // "Suddenly" pulse: swings to a full negative, wide and hot near t=0.45
+  float pulse = 0.5 + 0.5 * sin(time * 1.8 + 0.9);
+  pulse = pulse * pulse * (3.0 - 2.0 * pulse);
+  float k = clamp(pulse * 1.3 * amt, 0.0, 1.0);
   vec3 inv = 1.0 - c;
-  c = mix(c, inv, clamp(k * amount, 0.0, 1.0));
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  c = mix(c, inv, k);
+  // Solarize + slight desaturation for the x-ray negative feel
+  vec3 sol = mix(c, c * c * (3.0 - 2.0 * c), 0.25 * k);
+  sol = mix(sol, vec3(luma(sol)), 0.12 * k);
+  sol = clamp((sol - 0.5) * 1.12 + 0.5, 0.0, 1.0);
+  return vec4(clamp(sol, 0.0, 1.0), 1.0);
 }

@@ -9,10 +9,36 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float ang = time * 1.1 * amount;
-  float z = 1.0 + 0.0;
-  vec2 sp = rot2(p * z, ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float hx = 0.435;
+  float hy = 0.415;
+  float lx = (uv.x - 0.5) / hx;
+  float ly = (uv.y - 0.5) / hy;
+  float ang = time * (1.15 + 1.55 * amount) + 0.35;
+  float ca = cos(ang);
+  float sa = sin(ang);
+  float caC = (ca < 0.0 ? -1.0 : 1.0) * max(abs(ca), 0.045);
+  float mly = ly / caC;
+  float mlx = lx + sa * mly * 0.16;
+  float insideCard = step(abs(mlx), 1.0) * step(abs(mly), 1.0);
+  vec2 sp = clamp(vec2((mlx + 1.0) * 0.5, (mly + 1.0) * 0.5), 0.002, 0.998);
+  vec3 face = getColor(sp).rgb;
+  float front = smoothstep(-0.04, 0.04, ca);
+  vec3 back = face * vec3(0.45, 0.47, 0.58) + vec3(0.03, 0.035, 0.05);
+  vec3 cardC = mix(back, face, front);
+  float edge = (1.0 - smoothstep(0.0, 0.045, abs(abs(mlx) - 1.0)))
+             + (1.0 - smoothstep(0.0, 0.045, abs(abs(mly) - 1.0)));
+  edge = clamp(edge, 0.0, 1.0) * insideCard;
+  cardC = mix(cardC, vec3(0.95, 0.93, 0.90), edge * 0.55);
+  vec3 bg = getColor(uv).rgb;
+  float bl = luma(bg);
+  bg = vec3(bl) * 0.16 + vec3(0.012, 0.014, 0.028);
+  float shY = 0.5 - hy * ca;
+  float below = 1.0 - smoothstep(shY - 0.075, shY + 0.015, uv.y);
+  float shX = 1.0 - smoothstep(0.30, 0.46, abs(uv.x - 0.5));
+  float shadowAmt = below * shX * (0.45 + 0.40 * abs(sa)) * amount;
+  bg *= 1.0 - 0.75 * clamp(shadowAmt, 0.0, 1.0);
+  float dC = length((uv - vec2(0.5, 0.5)) * vec2(1.0, 1.4));
+  bg *= 1.0 - 0.25 * (1.0 - smoothstep(0.30, 0.55, dC)) * amount;
+  vec3 c = mix(bg, cardC, insideCard);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

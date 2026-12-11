@@ -9,10 +9,46 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  // camcorder tint: desaturate, teal wash, lifted blacks
   vec3 c = getColor(uv).rgb;
+  float l = luma(c);
+  vec3 tinted = mix(vec3(l), c, 0.5) * vec3(0.86, 1.0, 1.05) + vec3(0.035, 0.055, 0.06);
+  c = mix(c, tinted, amount);
+  // faint CRT scanlines
+  float sl = 0.5 + 0.5 * sin(uv.y * 750.0 + time * 2.0);
+  c *= 1.0 - 0.07 * amount * sl;
+  // animated grain
+  float g = hash21(uv * vec2(ratio, 1.0) * 640.0 + floor(time * 20.0) * 11.3);
+  c += (g - 0.5) * 0.09 * amount;
+  // vignette
   float d = length(centred(uv));
-  float v = smoothstep(0.35, 0.95, d) * 0.85 * (0.75 + 0.25 * sin(time * 1.0));
-  v += smoothstep(0.3, 0.5, abs(centred(uv).y)) * 0.3 * amount;
-  c *= 1.0 - clamp(v * amount, 0.0, 1.0);
+  c *= 1.0 - smoothstep(0.32, 0.92, d) * 0.5 * amount;
+  // rounded-rect screen border with dark outer margin
+  vec2 p = centred(uv);
+  vec2 hb = vec2(ratio, 1.0) * 0.5;
+  float rad = 0.09;
+  vec2 q = abs(p) - (hb - vec2(rad));
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rad;
+  float insideMask = 1.0 - smoothstep(0.0, 0.012, sd);
+  float border = 1.0 - smoothstep(0.004, 0.013, abs(sd + 0.010));
+  c = mix(c, vec3(0.92, 0.97, 0.95), border * 0.75 * amount);
+  c = mix(c, vec3(0.03), (1.0 - insideMask) * amount);
+  // HUD: pulsing green CAM indicator, top-left
+  float camDot = 1.0 - smoothstep(0.010, 0.017, length((uv - vec2(0.055, 0.93)) * vec2(ratio, 1.0)));
+  float pulse = 0.65 + 0.35 * sin(time * 3.0);
+  c = mix(c, vec3(0.35, 0.95, 0.55), camDot * pulse * amount);
+  // HUD: pale timestamp/date bars in the corners
+  float bars = 0.0;
+  vec2 d1 = (uv - vec2(0.17, 0.935)) * vec2(ratio, 1.0);
+  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d1) - vec2(0.050, 0.012), vec2(0.0))));
+  vec2 d2 = (uv - vec2(0.86, 0.945)) * vec2(ratio, 1.0);
+  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d2) - vec2(0.060, 0.010), vec2(0.0))));
+  vec2 d3 = (uv - vec2(0.86, 0.902)) * vec2(ratio, 1.0);
+  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d3) - vec2(0.045, 0.010), vec2(0.0))));
+  vec2 d4 = (uv - vec2(0.13, 0.075)) * vec2(ratio, 1.0);
+  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d4) - vec2(0.060, 0.012), vec2(0.0))));
+  vec2 d5 = (uv - vec2(0.87, 0.075)) * vec2(ratio, 1.0);
+  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d5) - vec2(0.050, 0.012), vec2(0.0))));
+  c = mix(c, vec3(0.93, 0.95, 0.93), clamp(bars, 0.0, 1.0) * 0.8 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -10,13 +10,35 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float r = length(centred(uv));
+  vec2 p = centred(uv) - vec2(0.10, 0.05);
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  vec3 src = getColor(uv).rgb;
+
+  // two expanding beat rings: wide, always-on pulse (visible at t=0.45)
+  float ring = 0.0;
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
-    float t2 = fract(time * 2.5 + fi * 0.33);
-    float rr = t2 * 0.6;
-    float ring = smoothstep(0.04, 0.0, abs(r - rr)) * (1.0 - t2);
-    c += vec3(1.0, 0.5, 0.2) * ring * amount;
+    float t2 = fract(time * 2.2 + fi * 0.5);
+    float rr = 0.05 + t2 * 0.55;
+    float band = 1.0 - smoothstep(0.0, 0.16, abs(r - rr));
+    float fade = smoothstep(0.0, 0.25, t2) * (1.0 - smoothstep(0.55, 1.0, t2));
+    ring += band * fade;
   }
+  ring = min(ring, 1.0) * amount;
+
+  // static soft halo around the blast point (replaces the old streaks)
+  float halo = exp(-r * r * 9.0) * 0.35;
+
+  // radiating warm streaks from the same point
+  float streaks = pow(0.5 + 0.5 * sin(a * 7.0 + time * 3.0), 3.0);
+  streaks *= exp(-r * 3.0) * 0.5;
+
+  // beat glow: brightens with the ring pulse
+  float beat = 0.5 + 0.5 * sin(time * 6.9);
+  float glow = (halo + streaks * 0.6 + ring * 0.8) * (0.7 + 0.6 * beat);
+
+  c += vec3(1.0, 0.72, 0.38) * glow * amount;
+  c = mix(c, src * vec3(1.12, 1.0, 0.9), ring * 0.35);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

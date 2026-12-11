@@ -9,9 +9,23 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  vec3 base = getColor(uv).rgb;
   vec2 p = centred(uv);
-  float z = 1.0 + 0.3 * (0.5 + 0.5 * sin(time * 1.0)) * amount;
-  vec2 sp = p * z;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float w = 0.5 + 0.5 * sin(time * 1.3 + 0.4);
+  // animated zoom, clearly magnified (~1.4x) at time ~0.45
+  float z = 1.12 + 0.38 * w * amount;
+  // rounded-rect frame, size breathes with the zoom
+  vec2 hsz = vec2(ratio, 1.0) * 0.5 * (0.62 + 0.06 * w);
+  float rad = 0.06;
+  vec2 dd = abs(p) - hsz + vec2(rad);
+  float dist = length(max(dd, vec2(0.0))) + min(max(dd.x, dd.y), 0.0) - rad;
+  float insideMask = 1.0 - smoothstep(-0.006, 0.006, dist);
+  // inside the frame: magnified copy of the photo
+  vec3 zoomed = getColor(fold(uncentred(p / z))).rgb;
+  vec3 c = mix(base, zoomed, insideMask);
+  // white border ring along the frame edge
+  float bw = 0.03;
+  float ring = 1.0 - smoothstep(bw * 0.6, bw, abs(dist));
+  c = mix(c, vec3(1.0), clamp(ring * amount, 0.0, 1.0));
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

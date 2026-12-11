@@ -9,10 +9,25 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float amt = clamp(amount, 0.0, 1.0);
+  // Shutter Fold-O: dark vertical slats fold across the picture like shutter
+  // louvres, while the top edge pinches into a notch at the centre.
   float t2 = fract(time * 0.5);
-    float pinch = smoothstep(0.0, 0.35, t2) * smoothstep(1.0, 0.65, t2);
-    float bar = smoothstep(0.0, 0.12, abs(uv.y - 0.5) - (0.5 - 0.42 * pinch));
-    c *= 1.0 - bar * pinch * amount * 0.85;
+  float open = smoothstep(0.0, 0.35, t2) * (1.0 - smoothstep(0.65, 1.0, t2));
+  // Horizontal fold: the top of the picture dips into a notch at the centre.
+  float notch = (1.0 - smoothstep(0.0, 0.5, abs(uv.x - 0.5))) * open * amt;
+  float dip = notch * 0.08 * smoothstep(0.45, 1.0, uv.y);
+  vec3 c = getColor(fold(vec2(uv.x, uv.y + dip))).rgb;
+  // Crease shadow along the fold.
+  c *= 1.0 - smoothstep(0.72, 1.0, uv.y) * notch * 0.5;
+  // Vertical shutter slats, evenly spaced like the reference frame.
+  float nb = 6.0;
+  float sx = fract(uv.x * nb + time * 0.1);
+  float d = abs(sx - 0.5) * 2.0;
+  float halfW = (0.20 + 0.34 * open) * amt;
+  float slat = 1.0 - smoothstep(halfW - 0.06, halfW + 0.04, d);
+  // Slight louver shading: a touch lighter towards the centre of each slat.
+  vec3 slatCol = vec3(0.045) + vec3(0.05, 0.05, 0.06) * (1.0 - d / max(halfW, 0.001));
+  c = mix(c, slatCol, slat * amt * 0.92);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,8 +9,17 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float sh = sin(time * 3.0) * 0.06 * amount;
-  vec2 duv = uv + vec2(sh * (uv.y - 0.5), 0.0);
+  float ph = time * 2.3;
+  float amp = amount;
+  // S-shaped lateral sway: top and bottom lean in opposite directions
+  float sway = sin(3.14159 * uv.y + ph) * (0.035 + 0.020 * uv.y) * amp;
+  // elastic secondary ripple
+  sway += sin(uv.y * 12.0 - ph * 1.7) * 0.012 * amp * (0.5 + 0.5 * sin(ph));
+  // squash-and-stretch bounce
+  float sq = 1.0 + 0.035 * sin(ph * 1.3) * amp;
+  vec2 duv;
+  duv.x = uv.x + sway;
+  duv.y = 0.5 + (uv.y - 0.5) * sq;
   vec3 c = getColor(fold(duv)).rgb;
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

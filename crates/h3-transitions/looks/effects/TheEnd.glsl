@@ -10,10 +10,17 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.2);
-  float fade = ease(clamp(t2 * 1.4, 0.0, 1.0));
-  c *= 1.0 - fade * 0.85 * amount;
-  float vig = smoothstep(0.9, 0.2, length(centred(uv)));
-  c *= mix(1.0, vig, fade * amount);
+  vec2 p = centred(uv);
+  float d = length(p);
+  float pulse = 0.5 + 0.5 * sin(time * 2.1);
+  float R = 0.40 * (1.0 - 0.025 * amount * sin(time * 1.2));
+  float mask = 1.0 - smoothstep(R - 0.030, R + 0.012, d);
+  float band = (d - R) / (0.040 + 0.025 * amount);
+  float glow = exp(-band * band) * (0.55 + 0.45 * pulse) * amount;
+  float inner = 1.0 - smoothstep(R * 0.45, R, d);
+  vec3 ring = vec3(0.58, 0.40, 0.96);
+  c *= mix(0.78, 1.0, inner) * mask;
+  c += ring * glow * (1.0 - 0.75 * mask);
+  c += ring * glow * 0.22 * mask;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

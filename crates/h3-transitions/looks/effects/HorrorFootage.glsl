@@ -10,8 +10,21 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, -0.25, 0.25, -0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.12, 0.08), vec3(1.0, 1.0, 1.0), 0.5, 0.0, vec3(0.33, 0.33, 0.33), 0.6, 0.45);
+  // faded, desaturated grade with a faint cool-green tint
+  float l = luma(c);
+  vec3 graded = mix(c, vec3(l), 0.55);
+  graded = graded * vec3(0.93, 1.00, 0.96) + vec3(0.025, 0.040, 0.035);
   c = mix(c, graded, amount);
+  // horizontal scanlines with slow drift
+  float sl = 0.5 + 0.5 * sin(uv.y * 620.0 + time * 1.5);
+  c *= 1.0 - 0.11 * amount * sl;
+  // animated film grain
+  float g = hash21(uv * vec2(ratio, 1.0) * 540.0 + floor(time * 16.0) * 17.3);
+  c += (g - 0.5) * 0.15 * amount;
+  // projector flicker
+  c *= 1.0 + 0.05 * amount * sin(time * 10.0) * sin(time * 6.3 + 1.7);
+  // vignette
+  float d = length(centred(uv));
+  c *= 1.0 - smoothstep(0.30, 0.95, d) * 0.42 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

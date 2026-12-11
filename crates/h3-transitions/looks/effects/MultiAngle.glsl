@@ -10,14 +10,30 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 g = floor(uv * vec2(2.0, 2.0));
-  float cell = hash21(g);
-  float zoom = 1.0 + cell * 0.4 * amount;
-  vec2 centre = (g + 0.5) / 2.0;
-  vec2 sp = (uv - centre) * zoom + centre;
-  vec3 sc = getColor(fold(sp)).rgb;
-  c = mix(c, sc, amount * step(0.5, cell));
-  float line = smoothstep(0.006, 0.0, abs(uv.x - 0.5)) + smoothstep(0.006, 0.0, abs(uv.y - 0.5));
-  c = mix(c, vec3(1.0), line * amount * 0.5);
+  vec2 g = uv * 2.0;
+  vec2 cell = floor(g);
+  vec2 f = fract(g);
+  vec2 local = f - 0.5;
+  float h = hash21(cell + 3.5);
+  float h2 = hash21(cell * 1.7 + 9.1);
+  float h3 = hash21(cell + 17.3);
+  float outer = 0.375;
+  float innerE = 0.315;
+  float box = max(abs(local.x), abs(local.y));
+  float zoom = 1.55 + h * 0.75 + 0.30 * sin(time * 1.7 + h * 6.2831);
+  vec2 centreUV = (cell + 0.5) * 0.5 + (vec2(h2, h3) - 0.5) * 0.34 / zoom;
+  centreUV += vec2(sin(time * 0.8 + h * 6.28), cos(time * 0.9 + h3 * 6.28)) * 0.04 / zoom;
+  vec2 sp = centreUV + (local / innerE) * (0.16 / zoom);
+  sp = clamp(sp, 0.002, 0.998);
+  vec3 pc = getColor(sp).rgb;
+  float shadow = smoothstep(outer, outer + 0.012, box) * (1.0 - smoothstep(outer + 0.030, outer + 0.055, box));
+  c *= 1.0 - shadow * 0.35 * amount;
+  float inPanel = 1.0 - smoothstep(outer - 0.006, outer + 0.004, box);
+  float inScreen = 1.0 - smoothstep(innerE - 0.006, innerE + 0.004, box);
+  vec3 bez = mix(vec3(0.08, 0.08, 0.09), vec3(0.90, 0.90, 0.88), step(0.78, h2));
+  float notch = (1.0 - smoothstep(0.10, 0.115, abs(local.x))) * smoothstep(innerE - 0.062, innerE - 0.050, local.y);
+  vec3 pcol = mix(pc, vec3(0.05), notch * inScreen);
+  pcol = mix(pcol, bez, inPanel * (1.0 - inScreen));
+  c = mix(c, pcol, inPanel * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

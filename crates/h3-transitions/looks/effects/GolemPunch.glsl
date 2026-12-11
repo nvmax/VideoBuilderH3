@@ -9,9 +9,28 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float z = 1.0 + 0.35 * pow(max(0.0, sin(time * 2.0)), 3.0) * amount;
-  vec2 sp = p * z;
+  vec2 p0 = centred(uv);
+  float shake = amount * 0.014 * (sin(time * 17.0) + 0.6 * sin(time * 29.0 + 1.7));
+  float punch = 0.09 * amount * pow(max(0.0, sin(time * 2.3)), 3.0);
+  float z = 1.0 + punch;
+  vec2 sp = p0 * z + vec2(shake, shake * 0.7);
   vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float l = luma(c);
+  c = mix(vec3(l), c, 0.72);
+  c = (c - 0.5) * 1.14 + 0.5;
+  c = c * 0.93 + vec3(0.015, 0.028, 0.05);
+  vec2 cp = sp * 3.1 + 3.5;
+  float n1 = vnoise(cp);
+  float n2 = vnoise(cp * 2.3 + 7.0);
+  float cr = 1.0 - smoothstep(0.0, 0.055, abs(n1 - 0.5));
+  float cr2 = 1.0 - smoothstep(0.0, 0.045, abs(n2 - 0.5));
+  float crack = max(cr, cr2 * 0.65);
+  vec2 ic = vec2(0.16, -0.09);
+  float glow = crack * (0.30 + 0.70 * exp(-2.6 * length(p0 - ic)));
+  vec3 lava = mix(vec3(0.95, 0.22, 0.04), vec3(1.0, 0.72, 0.22), glow * glow);
+  c = mix(c, lava, clamp(glow, 0.0, 1.0) * amount * 0.85);
+  c += lava * glow * glow * amount * 0.35;
+  float vig = 1.0 - smoothstep(0.35, 1.05, length(p0 * vec2(0.85, 1.0)));
+  c *= mix(1.0, vig, 0.75 * amount);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

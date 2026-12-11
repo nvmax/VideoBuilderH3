@@ -9,22 +9,43 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 14.0);
-  vec2 p = uv;
+  float tick = floor(time * 9.0);
   vec3 c = getColor(uv).rgb;
-  // Displaced blocks: horizontal bands shoved sideways on the beat.
-  for (int b = 0; b < 16; b++) {
-    float fb = float(b);
-    float y0 = hash11(fb * 3.1 + tick);
-    float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
-    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.07;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
+
+  // Vertical ghost stretch: bright content drags downward into a spectral column.
+  float stretch = amount * (0.07 + 0.10 * (0.5 + 0.5 * sin(time * 2.1)));
+  vec3 smear = vec3(0.0);
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float o = (fi / 4.0) * stretch;
+    smear += getColor(fold(vec2(uv.x, uv.y + o))).rgb;
   }
-  // RGB split on the whole frame.
-  float sp = 0.05 * (0.5 + 0.5 * sin(time * 9.0));
+  smear /= 5.0;
+  float colW = 1.0 - smoothstep(0.06, 0.34, abs(uv.x - 0.5));
+  vec3 ghost = max(c, smear) * vec3(0.75, 0.9, 1.15);
+  c = mix(c, ghost, colW * amount * 0.8);
+
+  // Torn VHS bands: horizontal slices shoved sideways on the beat.
+  float band = 0.0;
+  float shift = 0.0;
+  for (int b = 0; b < 10; b++) {
+    float fb = float(b);
+    float y0 = hash11(fb * 3.7 + tick);
+    float bh = 0.03 + 0.06 * hash11(fb * 7.1 + tick);
+    float sel = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.6, hash11(fb + tick * 2.0));
+    shift += sel * (hash11(fb * 5.3 + tick) - 0.5) * 0.09 * amount;
+    band = max(band, sel);
+  }
+  c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * 0.85);
+
+  // RGB split fringing around silhouettes.
+  float sp = 0.012 * amount * (0.6 + 0.4 * sin(time * 7.0));
   c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
   c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
-  c *= 1.0 - 0.35 * step(0.5, fract(uv.y * 240.0));
+
+  // CRT scanlines + cold indigo grade.
+  c *= 1.0 - 0.22 * step(0.5, fract(uv.y * 220.0)) * amount;
+  c = mix(c, vec3(luma(c)) * vec3(0.55, 0.5, 0.95), 0.35 * amount);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

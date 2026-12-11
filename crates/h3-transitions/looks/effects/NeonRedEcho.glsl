@@ -9,13 +9,25 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
+  // Horizontal echo trail: ghost copies drifting right, each fainter
+  float sway = sin(time * 1.9) * 0.014;
+  vec3 echo = vec3(0.0);
   for (int e = 1; e <= 3; e++) {
     float fe = float(e);
-    vec2 off = vec2(sin(time * 1.5 + fe), cos(time * 1.2 + fe * 1.7)) * 0.04 * fe * amount;
+    vec2 off = vec2((0.04 * fe + sway) * amt, cos(time * 1.6 + fe * 1.3) * 0.01 * fe);
     vec3 gc = getColor(fold(uv + off)).rgb;
-    c = max(c, gc * (0.6 / fe));
+    echo = max(echo, gc * (0.62 / fe));
   }
-  c += vec3(1.0, 0.15, 0.2) * 0.0;
+  c = max(c, echo);
+  // Neon red-magenta bloom fed by blurred highlights
+  vec3 bl = blurDisc(uv, 0.035).rgb;
+  float g = smoothstep(0.32, 0.8, luma(bl));
+  c += vec3(1.0, 0.1, 0.32) * g * 0.6 * amt;
+  // Warm-pink to violet grade across the frame
+  vec3 grad = mix(vec3(0.95, 0.35, 0.5), vec3(0.42, 0.28, 0.85), uv.x);
+  c = mix(c, grad, 0.16 * amt);
+  c += vec3(0.22, 0.02, 0.09) * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

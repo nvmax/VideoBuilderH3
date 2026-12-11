@@ -10,11 +10,31 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.3);
-  float d = uv.x - pos;
-  float bar = smoothstep(0.12, 0.0, abs(d));
-  float edge = smoothstep(0.02, 0.0, abs(abs(d) - 0.12));
-  c = mix(c, c * 1.3 + vec3(0.1, 0.12, 0.15), bar * amount * 0.6);
-  c = mix(c, vec3(0.9, 0.95, 1.0), edge * amount * 0.7);
+  float am = amount;
+
+  // frosted top bar: blur the source, lighten + cool it
+  vec4 bl = blurDisc(uv, 0.035 * am);
+  vec3 frosted = mix(bl.rgb, vec3(0.92, 0.95, 1.0), 0.35 + 0.25 * am);
+
+  // bar mask across the top of the frame
+  float barH = 0.16;
+  float bar = 1.0 - smoothstep(barH - 0.012, barH, uv.y);
+
+  // frosted glass body
+  c = mix(c, frosted, bar * am * 0.85);
+
+  // crisp bright lip along the bar's bottom edge (glass highlight)
+  float lip = 1.0 - smoothstep(0.0, 0.014, abs(uv.y - barH));
+  c = mix(c, vec3(0.97, 0.99, 1.0), lip * am * 0.9);
+
+  // faint sheen sliding across the pane (always visible mid-cycle)
+  float sheen = 0.5 + 0.5 * sin((uv.x * 2.2 - time * 0.8) * 6.2831);
+  sheen = pow(sheen, 3.0);
+  c += vec3(0.10, 0.11, 0.13) * sheen * bar * am * 0.6;
+
+  // subtle vertical frost gradient inside the bar
+  float grad = smoothstep(0.0, barH, uv.y);
+  c += vec3(0.03, 0.035, 0.05) * grad * bar * am;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
