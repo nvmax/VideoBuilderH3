@@ -2720,18 +2720,26 @@ def spec_horizontalreel() -> String:
     float band = max(tile - photoM, 0.0);
     float sh = (1.0 - smoothstep(0.0, 0.05, sd + 0.010)) * env;
     // the window cover-fits the footage; its crop SNAPS to a new offset when
-    // this card's turn fires, plus a small live drift in between
+    // this card's turn fires, plus a small live drift in between. Each card
+    // holds a DIFFERENT part of the shot: the composition's -10s/-5s/+5s/+10s
+    // per-card time stagger cannot sample other seconds from a single-frame
+    // shader, so it reads as distinct framings - later cards push deeper into
+    // the frame from their own region, and the flicker swaps to a new region.
     vec2 loc = vec2(lq.x / hwe, lq.y / hh);
     float cardA = hwe * ratio / hh;
-    float ex = min(0.5, 0.5 * cardA / ratio);
-    float ey = min(0.5, 0.5 * ratio / cardA);
-    vec2 snOff = vec2(hash11(snap * 3.71 + fi * 11.3 + 17.0),
-                      hash11(snap * 5.19 + fi * 7.71 + 14.3)) - 0.5;
+    float zi = 1.0 + 0.55 * fi;
+    float ex = min(0.5, 0.5 * cardA / ratio) / zi;
+    float ey = min(0.5, 0.5 * ratio / cardA) / zi;
+    vec2 baseOff = (vec2(hash11(fi * 9.31 + 3.1), hash11(fi * 7.97 + 8.2)) - 0.5) * 0.34;
+    vec2 snOff = (vec2(hash11(snap * 3.71 + fi * 11.3 + 17.0),
+                       hash11(snap * 5.19 + fi * 7.71 + 14.3)) - 0.5) * (0.55 * A) / zi;
     vec2 drift = vec2(0.10 * sin(time * sp * 1.6 + fi * 2.1 + snap),
-                      0.05 * sin(time * sp * 1.1 + fi * 1.7)) * A;
-    vec2 pan = snOff * (0.55 * A) + drift;
-    vec2 suv = vec2(0.5 + (loc.x + pan.x) * ex, 0.5 - (loc.y + pan.y) * ey);
-    vec3 photo = getColor(clamp(suv, vec2(0.002), vec2(0.998))).rgb;
+                      0.05 * sin(time * sp * 1.1 + fi * 1.7)) * A / zi;
+    vec2 pan = baseOff + snOff + drift;
+    // uv.y = 1 is the TOP in this engine and lq.y grows upward, so the card
+    // content maps WITHOUT a vertical flip
+    vec2 suv = vec2(0.5 + (loc.x + pan.x) * ex, 0.5 + (loc.y + pan.y) * ey);
+    vec3 photo = getColor(clamp(suv, vec2(ex, ey), vec2(1.0 - ex, 1.0 - ey))).rgb;
     photo *= 1.0 - 0.9 * blink;
     photo += vec3(0.35, 0.33, 0.3) * pop;
     c = mix(c, c * 0.52, sh * 0.5 * A);
