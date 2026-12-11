@@ -9,12 +9,46 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(2.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(2.0)) - 0.5);
-  float border = smoothstep(0.02, 0.02 * 0.35, min(gx, gy));
-  float cell = hash21(vec2(floor(uv.x * float(2.0)), floor(uv.y * float(2.0))));
-  c = mix(c, vec3(0.03), border * amount);
-  c = mix(c, c * vec3(1.0, 1.0, 1.0) * (0.85 + 0.3 * cell), (1.0 - border) * amount * 0.4);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float rate = 0.33;
+  float T = fract(time * rate);
+  vec3 pic = getColor(uv).rgb;
+  vec3 col = vec3(0.10, 0.52, 0.20);
+  float swell = smoothstep(0.55, 0.78, T);
+  float merge = smoothstep(0.78, 0.88, T);
+  float flash = smoothstep(0.88, 0.93, T) * (1.0 - smoothstep(0.93, 0.985, T));
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec2 lo; vec2 hi; float st;
+    if (i == 0) { lo = vec2(0.08, 0.62); hi = vec2(0.92, 0.94); st = 0.05; }
+    else if (i == 1) { lo = vec2(0.08, 0.30); hi = vec2(0.44, 0.58); st = 0.20; }
+    else if (i == 2) { lo = vec2(0.56, 0.30); hi = vec2(0.92, 0.58); st = 0.30; }
+    else { lo = vec2(0.08, 0.06); hi = vec2(0.92, 0.26); st = 0.40; }
+    float pop = smoothstep(st, st + 0.12, T);
+    float scale = pop * (1.0 + 0.22 * sin(pop * 3.14159));
+    vec2 ctr = (lo + hi) * 0.5;
+    vec2 hlf = (hi - lo) * 0.5 * scale;
+    ctr = mix(ctr, vec2(0.5), swell * 0.35);
+    hlf = hlf * (1.0 + swell * 0.30);
+    vec2 lq = (uv - ctr) / max(hlf, vec2(0.001));
+    float box = max(abs(lq.x), abs(lq.y));
+    float inPan = 1.0 - smoothstep(0.98, 1.02, box);
+    float wob = (vnoise(uv * 30.0 + vec2(fi * 7.0, fi * 3.0)) - 0.5) * 0.06;
+    float border = smoothstep(0.80 + wob, 0.85 + wob, box) * inPan;
+    vec2 hq = fract(uv * vec2(ratio, 1.0) * 60.0) - 0.5;
+    float lum = luma(pic);
+    float dot = step(length(hq), (1.0 - lum) * 0.45);
+    vec2 pr = normalize(lq + vec2(0.001)) * 0.012 * A;
+    vec3 interior = pic * (1.0 - dot * 0.5);
+    interior.r = getColor(fold(uv + pr)).r;
+    interior.b = getColor(fold(uv - pr)).b;
+    vec3 panel = mix(interior, vec3(0.96, 0.95, 0.90), border * 0.15);
+    panel = mix(panel, vec3(0.03), border);
+    col = mix(col, panel, inPan * pop * A);
+  }
+  vec2 mq = abs(uv - 0.5);
+  float mrect = (1.0 - smoothstep(0.44, 0.50, mq.x)) * (1.0 - smoothstep(0.46, 0.52, mq.y));
+  col = mix(col, vec3(0.96), merge * mrect * A);
+  col = mix(col, vec3(1.0), flash * A);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

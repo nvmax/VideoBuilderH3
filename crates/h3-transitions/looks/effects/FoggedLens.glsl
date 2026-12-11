@@ -9,23 +9,54 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Breath-fogged lens: heavy blur, a warm pink/violet haze and a soft glow.
-  vec3 c = blurDisc(uv, 0.045 * amount + 0.012).rgb;
-  float g = clamp(uv.y * 0.7 + uv.x * 0.2, 0.0, 1.0);
-  vec3 haze = mix(vec3(0.90, 0.74, 0.82), vec3(0.74, 0.70, 0.90), g);
-  c = mix(c, haze, 0.45 * amount);
-  float l = luma(c);
-  c = mix(c, vec3(l), 0.28);
-  c = c * 0.86 + vec3(0.12, 0.09, 0.12) + vec3(0.05) * (1.0 - l);
+  float amt = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  for (int i = 0; i < 8; i++) {
+  // monotonic brightening from the dark maroon field toward pale lavender, settling back for the loop
+  float bright = smoothstep(0.0, 0.55, ph) * (1.0 - smoothstep(0.82, 1.0, ph));
+  vec3 maroon = vec3(0.145, 0.045, 0.075);
+  vec3 lavender = vec3(0.855, 0.800, 0.920);
+  vec3 fogCol = mix(maroon, lavender, bright);
+  // faint vertical banding while the field is dark
+  float band = 0.5 + 0.5 * sin(p.x * 90.0 + time * 2.0944);
+  fogCol += vec3(0.03) * band * (1.0 - bright);
+  // curved flare blades sweeping in from the top, sharp early then softening
+  float sharp = 1.0 - smoothstep(0.30, 0.75, ph);
+  float soft = smoothstep(0.55, 0.85, ph) * (1.0 - smoothstep(0.88, 1.0, ph));
+  float settleF = 1.0 - smoothstep(0.80, 1.0, ph);
+  float blade = 0.0;
+  for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    vec2 dp = vec2((hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio,
-                   (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5);
-    float dsz = 0.02 + 0.03 * hash11(fi * 3.3 + 8.2);
-    float d = length(p - dp);
-    float bloom = 1.0 - smoothstep(dsz * 0.4, dsz, d);
-    c += vec3(0.9, 0.8, 0.9) * bloom * 0.10 * amount;
+    float t0 = 0.10 + 0.14 * fi;
+    float env = smoothstep(t0, t0 + 0.25, ph) * (1.0 - smoothstep(0.75 + 0.08 * fi, 1.0, ph));
+    float sweep = smoothstep(t0, 0.90, ph);
+    float arcR = 0.55 + 0.25 * fi + 0.30 * sweep;
+    vec2 arcC = vec2(-0.30 * ratio + 0.55 * sweep, 0.42 - 0.55 * sweep);
+    float rd = length(p - arcC) - arcR;
+    float aa = atan(p.y - arcC.y, p.x - arcC.x);
+    blade += exp(-rd * rd * (2600.0 - 1800.0 * soft)) * smoothstep(1.20, 0.30, abs(aa - 0.8)) * env;
   }
+  // concentric bokeh bands growing from the upper left
+  float rings = 0.0;
+  vec2 rc = vec2(-0.35 * ratio, 0.30);
+  float rr = length(p - rc);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float ringR = 0.18 + 0.22 * fi + 0.10 * sin(time * 0.8 + fi);
+    float grow = smoothstep(0.30 + 0.10 * fi, 0.75 + 0.06 * fi, ph);
+    rings += exp(-pow((rr - ringR) * (26.0 - 14.0 * soft), 2.0)) * grow * settleF * 0.5;
+  }
+  // soft disc bloom with the brightest pulse around the middle of the loop
+  float disc = exp(-pow(length(p - vec2(-0.10 * ratio, 0.05)) / (0.30 + 0.24 * bright), 2.0)) * bright;
+  float pulse = exp(-pow((ph - 0.39) / 0.10, 2.0));
+  fogCol += vec3(0.90, 0.85, 0.95) * clamp(blade, 0.0, 1.0) * (0.55 + 0.45 * sharp) * amt;
+  fogCol += vec3(0.70, 0.68, 0.85) * clamp(rings, 0.0, 1.0) * amt;
+  fogCol += vec3(0.95, 0.90, 1.0) * disc * (0.35 + 0.65 * pulse) * amt;
+  // the whole wash softens as the loop settles
+  float blurR = 0.004 + 0.030 * soft * amt;
+  vec3 washed = blurDisc(uv, max(blurR, 0.001)).rgb;
+  c = mix(c, fogCol, clamp(0.35 + 0.65 * bright, 0.0, 1.0) * amt);
+  c = mix(c, washed, 0.6 * soft * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

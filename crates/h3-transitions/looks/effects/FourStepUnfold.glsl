@@ -10,21 +10,37 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  // strong vertical motion-blur smear: the figure dissolves into vertical
-  // streaks; a gentle 4-group stagger keeps an "unfold" feel as it breathes
-  float smear = 0.42 * A;
-  vec3 c = vec3(0.0);
-  float wsum = 0.0;
-  for (int i = 0; i < 12; i++) {
+  // The beat loops every 1.8 s: hold, four-step darken with smear, black trough,
+  // overexposed flash, snap back sharp.
+  float loopT = fract(time / 1.8);
+  // Four-step staircase during the darken window drives the beat.
+  float darkWin = smoothstep(0.16, 0.24, loopT) * (1.0 - smoothstep(0.44, 0.52, loopT));
+  float stepT = clamp((loopT - 0.16) / 0.36, 0.0, 1.0);
+  float stepIdx = floor(stepT * 4.0);
+  float stair = (stepIdx + 0.5) / 4.0;
+  // Exposure envelope: baseline, near-black trough, flash, back to baseline.
+  float trough = smoothstep(0.44, 0.56, loopT) * (1.0 - smoothstep(0.60, 0.68, loopT));
+  float flash = smoothstep(0.60, 0.66, loopT) * (1.0 - smoothstep(0.68, 0.76, loopT));
+  float expo = 1.0 - darkWin * (0.25 + 0.65 * stair) * A - trough * 0.92 * A + flash * 1.6 * A;
+  expo = max(expo, 0.05);
+  // Directional smear rotates one step at a time and only lives inside the window.
+  float dirA = 1.5707963 + stepIdx * 0.7853982;
+  vec2 dir = vec2(cos(dirA), sin(dirA));
+  float smear = darkWin * (0.25 + 0.5 * stair) * 0.10 * A + trough * 0.05 * A;
+  vec3 c = motionBlur(uv, dir, smear).rgb;
+  // Ghost trail: faded copies trailing behind the smear direction.
+  vec3 ghost = vec3(0.0);
+  float gwsum = 0.0;
+  for (int i = 1; i <= 3; i++) {
     float fi = float(i);
-    float t01 = fi / 11.0;
-    float o = (t01 - 0.5) * smear;
-    float grp = floor(t01 * 4.0);
-    float stag = 0.78 + 0.22 * sin(time * 2.0 + grp * 1.57);
-    float w = (1.0 - abs(t01 - 0.5) * 1.1) * stag;
-    c += getColor(fold(vec2(uv.x, uv.y + o))).rgb * w;
-    wsum += w;
+    float wgt = 1.0 - fi / 4.0;
+    ghost += getColor(fold(uv - dir * fi * smear * 0.8)).rgb * wgt;
+    gwsum += wgt;
   }
-  c /= max(wsum, 0.001);
+  ghost /= max(gwsum, 0.001);
+  c = mix(c, ghost, darkWin * 0.5 * A);
+  c *= expo;
+  // The flash frame blows out to white.
+  c = mix(c, vec3(1.0), flash * 0.75 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

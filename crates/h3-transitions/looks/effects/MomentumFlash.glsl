@@ -10,7 +10,65 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 2.4)), 6.0)) + (0.0);
-  c = mix(c, vec3(0.9, 0.95, 1.0), clamp(f * amount, 0.0, 1.0));
+  float amt = amount;
+  float ph = fract(time / 3.0);
+  // the frame stays near-black for most of the cycle; the sweep runs in the last fifth
+  float sweep = clamp((ph - 0.80) / 0.20, 0.0, 1.0);
+  float sweepOn = step(0.80, ph);
+  // momentum scale punches: 150 -> 250 -> 170 -> 100 percent along the sweep
+  float sc = mix(1.50, 2.50, smoothstep(0.0, 0.35, sweep));
+  sc = mix(sc, 1.70, smoothstep(0.35, 0.70, sweep));
+  sc = mix(sc, 1.00, smoothstep(0.70, 1.00, sweep));
+  // opacity strobes 0/100 with a small floor so the streak never fully vanishes
+  float strobe = 0.15 + 0.85 * step(0.45, fract(sweep * 6.0));
+  // diagonal path: upper-left to lower-right corner, accelerating out
+  float ese = sweep * sweep * (3.0 - 2.0 * sweep);
+  vec2 dir = normalize(vec2(1.15, -1.0));
+  vec2 travel = mix(vec2(-0.55 * ratio, 0.45), vec2(0.62 * ratio, -0.50), ese);
+  float speed = 0.35 + 0.65 * ese;
+  // shake for momentum
+  vec2 shake = vec2(sin(time * 56.5488), cos(time * 48.1712)) * 0.008 * amt * sweepOn * speed;
+  vec2 p = centred(uv) - shake;
+  // curved crescent streak: an arc of a moving circle, windowed to the travel direction
+  float R = 0.42 * sc;
+  vec2 ringC = travel - dir * 0.30;
+  vec2 dq = p - ringC;
+  float dr = length(dq) - R;
+  float ringAng = atan(dq.y, dq.x);
+  float window = smoothstep(1.30, 0.30, abs(ringAng - (-0.70)));
+  float thick = (0.020 + 0.050 * sin(sweep * 3.1416)) * sc;
+  float crescent = exp(-dr * dr / (thick * thick)) * window;
+  // parallel dash and outer arc: a broken ring sweeping together
+  vec2 dq2 = p - (ringC + dir * 0.16);
+  float dash = exp(-(length(dq2) - R * 0.82) * (length(dq2) - R * 0.82) / (thick * thick * 0.5))
+             * smoothstep(0.90, 0.20, abs(atan(dq2.y, dq2.x) + 0.90));
+  float outer = exp(-(length(dq) - R * 1.35) * (length(dq) - R * 1.35) / 0.004)
+             * smoothstep(1.10, 0.40, abs(ringAng + 0.55));
+  // motion blur: max over offsets along the travel direction
+  float streak = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec2 off = dir * (fi - 1.5) * 0.030 * speed;
+    vec2 ps = p - off;
+    vec2 d1 = ps - ringC;
+    float r1 = length(d1) - R;
+    float a1 = atan(d1.y, d1.x);
+    float m1 = exp(-r1 * r1 / (thick * thick)) * smoothstep(1.30, 0.30, abs(a1 + 0.70));
+    streak = max(streak, m1);
+  }
+  streak = max(streak, crescent * 0.9);
+  float build = smoothstep(0.0, 0.18, sweep);
+  float fade = 1.0 - smoothstep(0.75, 1.0, sweep);
+  float energy = (streak + dash * 0.6 + outer * 0.35) * build * fade * strobe * sweepOn * amt;
+  // mostly-dark base: the picture sinks to black with a faint ghost trail as the floor
+  float ghost = exp(-pow(length(p - travel) - R * 0.9, 2.0) / 0.02) * 0.10 * sweepOn * fade;
+  c = mix(c, vec3(0.012, 0.013, 0.018), 0.88 * amt);
+  c += vec3(0.55, 0.60, 0.72) * ghost * amt;
+  vec3 flashCol = mix(vec3(0.75, 0.82, 1.0), vec3(1.0), clamp(energy, 0.0, 1.0));
+  c = mix(c, flashCol, clamp(energy, 0.0, 1.0));
+  c += flashCol * max(energy - 1.0, 0.0) * 0.5;
+  // grain keeps the dark floor alive between sweeps
+  float gn = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + floor(mod(time, 3.0) * 24.0) * 11.0);
+  c += (gn - 0.5) * 0.035 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

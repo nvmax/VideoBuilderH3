@@ -7,11 +7,57 @@
 
 // @param How strong the grade is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param Strength of the animated hot/cold background
+uniform float bgAnim; // = 0.5 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
+  float B = clamp(bgAnim, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
   vec3 graded = applyLook(c, uv, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
                          vec3(0.2, 0.4, 1.0), vec3(1.0, 0.4, 0.1), 0.6, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  c = mix(c, graded, A);
+  float rate = 0.33;
+  float T = fract(time * rate);
+  float br = 0.6;
+  br = mix(br, 0.05, smoothstep(0.15, 0.35, T));
+  br = mix(br, 1.3, smoothstep(0.35, 0.45, T));
+  br = mix(br, 0.05, smoothstep(0.50, 0.62, T));
+  br = mix(br, 0.6, smoothstep(0.70, 0.90, T));
+  float isHot = step(0.5, uv.x);
+  float hueAlt = step(0.5, fract(time * 1.5));
+  vec3 hotCol = mix(vec3(0.80, 0.10, 0.08), vec3(0.05, 0.70, 0.65), hueAlt);
+  hotCol = mix(hotCol, vec3(0.10, 0.80, 0.75), smoothstep(0.9, 1.2, br));
+  vec3 coldCol = vec3(0.75, 0.78, 0.80);
+  vec3 panel = mix(coldCol, hotCol, isHot) * br;
+  vec2 gcell = floor(uv * vec2(6.0, 4.0));
+  vec2 gl = fract(uv * vec2(6.0, 4.0)) - 0.5;
+  float gtype = floor(hash21(gcell) * 8.0);
+  float gstrobe = step(0.45, hash21(gcell + vec2(floor(time * 5.0) * 0.13, floor(time * 5.0) * 0.29)));
+  float ax = abs(gl.x); float ay = abs(gl.y);
+  float g = 0.0;
+  if (gtype < 1.0) {
+    g = max(1.0 - smoothstep(0.05, 0.09, ay), 1.0 - smoothstep(0.05, 0.09, ax)) * step(max(ax, ay), 0.4);
+  } else if (gtype < 2.0) {
+    g = max(1.0 - smoothstep(0.05, 0.09, abs(ax - ay)), 1.0 - smoothstep(0.05, 0.09, abs(ax + ay))) * step(max(ax, ay), 0.4);
+  } else if (gtype < 3.0) {
+    g = step(0.55, cos(atan(gl.y, gl.x) * 4.0)) * (1.0 - smoothstep(0.12, 0.34, length(gl)));
+  } else if (gtype < 4.0) {
+    g = step(length(fract(vec2(gl.x * 5.0, gl.y)) - 0.5), 0.13) * step(ay, 0.16);
+  } else if (gtype < 5.0) {
+    g = (1.0 - smoothstep(0.05, 0.09, abs(ay - (0.30 - ax * 0.6)))) * step(ax, 0.4);
+  } else if (gtype < 6.0) {
+    g = (1.0 - smoothstep(0.04, 0.08, abs(gl.y - sin(gl.x * 12.0) * 0.15))) * step(ax, 0.45);
+  } else if (gtype < 7.0) {
+    g = (1.0 - smoothstep(0.06, 0.10, ay)) * step(ax, 0.4);
+  } else {
+    g = exp(-ay * ay * 80.0) * exp(-ax * ax * 3.0);
+  }
+  g *= gstrobe * smoothstep(0.2, 0.5, br);
+  vec3 glyphCol = mix(vec3(1.0), hotCol, isHot);
+  vec3 bg = panel + glyphCol * g;
+  float blink = step(0.35, hash11(floor(time * 8.0)));
+  float tri = abs(2.0 * fract(T) - 1.0);
+  c = mix(c, bg, B * blink * tri);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

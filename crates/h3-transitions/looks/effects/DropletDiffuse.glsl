@@ -7,15 +7,43 @@
 
 // @param How strong the ripple is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param Radius of the water-droplet ring
+uniform float ringSize; // = 0.32 (0.05 .. 0.9)
+// @param Softness of the ring edge
+uniform float ringSmooth; // = 0.06 (0.005 .. 0.3)
+// @param Width of the dark ring band
+uniform float ringDark; // = 0.045 (0.005 .. 0.25)
 
 vec4 effect(vec2 uv) {
-  vec3 c0 = getColor(uv).rgb;
-  float rad = 0.006 + 0.03 * amount;
-  vec4 soft = blurDisc(uv, rad);
-  float mixAmt = clamp(amount, 0.0, 1.0) * 0.85;
-  vec3 c = mix(c0, soft.rgb, mixAmt);
-  float l = luma(c);
-  float breathe = 0.6 + 0.4 * sin(time * 2.0);
-  c += vec3(0.05, 0.045, 0.07) * smoothstep(0.35, 1.0, l) * breathe * amount;
+  float A = clamp(amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+  float r = length(p);
+  float Rr = max(ringSize, 0.02);
+  float sm = max(ringSmooth, 0.004);
+  float dk = max(ringDark, 0.004);
+  float band = smoothstep(Rr - sm, Rr + dk, r) * smoothstep(Rr + sm, Rr - dk, r);
+  float eps = 0.004;
+  float bandP = smoothstep(Rr - sm, Rr + dk, r + eps) * smoothstep(Rr + sm, Rr - dk, r + eps);
+  vec2 grad = normalize(p + vec2(0.00001)) * (bandP - band) / eps;
+  float warp = band * A * 0.055;
+  vec2 wuv = uv + grad * warp / vec2(ratio, 1.0);
+  float lens = (1.0 - smoothstep(0.0, Rr, r)) * A * 0.10;
+  wuv = (wuv - 0.5) * (1.0 - lens * 0.5) + 0.5;
+  vec3 c = getColor(fold(wuv)).rgb;
+  float circleMask = smoothstep(0.16, 0.24, r);
+  float blurR = max(0.0, (band * 0.020 + (1.0 - circleMask) * 0.014) * A);
+  if (blurR > 0.001) {
+    vec3 bl = blurDisc(wuv, blurR).rgb;
+    c = mix(c, bl, clamp(band + (1.0 - circleMask) * 0.6, 0.0, 1.0) * A * 0.8);
+  }
+  vec2 nv = vec2(vnoise(p * 6.0 + vec2(11.3, 4.7)) - 0.5, vnoise(p * 6.0 + vec2(47.7, 23.1)) - 0.5);
+  vec2 nuv = wuv + nv * (0.012 * A) * circleMask / vec2(ratio, 1.0);
+  c = mix(c, getColor(fold(nuv)).rgb, circleMask * A * 0.7);
+  float split = 0.006 * A * circleMask;
+  vec3 rgb;
+  rgb.r = getColor(fold(wuv - grad * split / vec2(ratio, 1.0))).r;
+  rgb.g = c.g;
+  rgb.b = getColor(fold(wuv + grad * split / vec2(ratio, 1.0))).b;
+  c = mix(c, rgb, circleMask * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

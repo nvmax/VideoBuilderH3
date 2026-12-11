@@ -9,36 +9,88 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float A = amount;
-  vec3 src = getColor(uv).rgb;
-  vec3 c = src;
-  // Faded filmic grade: desaturated, low contrast, cool lifted shadows
-  float l = luma(c);
-  c = mix(c, vec3(l), 0.18);
-  c = c * 0.82 + 0.12;
-  c += vec3(0.03, 0.05, 0.09) * (1.0 - l);
-  // Halftone dither grain across the frame
-  vec2 dg = floor(uv * vec2(ratio, 1.0) * 240.0);
-  c += (hash21(dg + 0.37) - 0.5) * 0.05;
-  c = mix(src, c, A);
-  // Two vertical cut lines near the left/right edges, gently drifting
-  float x1 = 0.065 + 0.020 * sin(time * 1.7);
-  float x2 = 0.935 - 0.020 * sin(time * 1.3 + 1.9);
-  float lw = 0.0045 + 0.0020 * A;
-  float line = (1.0 - smoothstep(0.0, lw, abs(uv.x - x1)))
-             + (1.0 - smoothstep(0.0, lw, abs(uv.x - x2)));
-  // Slightly darken the narrow side panels outside the cuts
-  float outL = 1.0 - smoothstep(x1 - 0.008, x1 + 0.008, uv.x);
-  float outR = smoothstep(x2 - 0.008, x2 + 0.008, uv.x);
-  c *= 1.0 - (outL + outR) * 0.16 * A;
-  // Bright cut lines
-  float la = clamp(line, 0.0, 1.0) * (0.35 + 0.55 * A);
-  c = mix(c, vec3(0.96, 0.98, 1.0), la);
-  // Subtle diagonal light-blue slash accent (not dominant)
-  vec2 p = centred(uv);
-  float sweep = sin(time * 1.1) * 0.10;
-  float sd = abs(p.y - (0.30 + sweep) + p.x * 0.75);
-  float slash = 1.0 - smoothstep(0.0, 0.028, sd);
-  c += vec3(0.45, 0.62, 0.90) * slash * 0.22 * A;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float rate = 0.33;
+  float T = fract(time * rate);
+  float lineX = 0.35 + 0.30 * uv.y;
+  float bgGate = 1.0 - smoothstep(0.55, 0.57, T);
+  vec3 bgPic = getColor(fold(uv)).rgb;
+  vec3 bgCol = blurDisc(uv, 0.05).rgb;
+  float bgL = luma(bgCol);
+  bgCol = vec3(bgL);
+  bgCol = (bgCol - 0.5) * 1.28 + 0.5;
+  bgCol *= 0.5;
+  vec3 base = mix(bgCol, bgPic, 1.0 - bgGate);
+  float flRush = smoothstep(0.39, 0.425, T);
+  float flSet = 1.0 - smoothstep(0.425, 0.56, T);
+  float flash = flRush * flSet;
+  base += vec3(1.0) * flash * 0.46 * A;
+  for (int s = 0; s < 2; s++) {
+    float side = (s == 0) ? -1.0 : 1.0;
+    float st = (s == 0) ? 0.05 : 0.13;
+    float im = st + 0.25;
+    float fi = im + 0.075;
+    float x0 = side * 1.10;
+    float y0 = -side * 0.25;
+    float overX = -side * 0.026;
+    float overY = side * 0.008;
+    float uRush = clamp((T - st) / max(im - st, 0.001), 0.0, 1.0);
+    float rush = 1.0 - pow(1.0 - uRush, 2.6);
+    float uSet = clamp((T - im) / max(fi - im, 0.001), 0.0, 1.0);
+    float settle = ease(uSet);
+    vec2 off;
+    if (T < st) { off = vec2(x0, y0); }
+    else if (T < im) { off = mix(vec2(x0, y0), vec2(overX, overY), rush); }
+    else { off = mix(vec2(overX, overY), vec2(0.0, 0.0), settle); }
+    float rot0 = side * 0.0733;
+    float rotImp = -side * 0.0122;
+    float ang;
+    if (T < st) { ang = rot0; }
+    else if (T < im) { ang = mix(rot0, rotImp, rush); }
+    else { ang = mix(rotImp, 0.0, settle); }
+    float alpha = smoothstep(st, st + 0.052, T);
+    float sc = mix(1.14, 1.0, settle);
+    float dirB;
+    if (T < st) { dirB = 0.0; }
+    else if (T < st + 0.04) { dirB = mix(0.0, 20.0, clamp((T - st) / 0.04, 0.0, 1.0)); }
+    else if (T < im) { dirB = mix(20.0, 5.0, clamp((T - st - 0.04) / max(im - st - 0.04, 0.001), 0.0, 1.0)); }
+    else if (T < fi) { dirB = mix(5.0, 0.0, settle); }
+    else { dirB = 0.0; }
+    float gB;
+    if (T < st) { gB = 16.0; }
+    else if (T < im) { gB = mix(16.0, 2.0, ease(clamp((T - st) / max(im - st, 0.001), 0.0, 1.0))); }
+    else if (T < fi) { gB = mix(2.0, 0.0, settle); }
+    else { gB = 0.0; }
+    float bwI = (side < 0.0) ? 0.74 : 0.38;
+    float bwNow = bwI * (1.0 - ease(clamp((T - st) / max(fi - st, 0.001), 0.0, 1.0)));
+    vec2 anchor = vec2(side * 0.25 * ratio, 0.0);
+    vec2 rel = centred(uv) - anchor - off;
+    vec2 src = rot2(rel, -ang) / sc + anchor;
+    vec2 suv = uncentred(src);
+    float cov = inside(suv) * ((side < 0.0) ? step(suv.x, lineX) : step(lineX, suv.x));
+    vec2 dir = normalize(vec2(-side, 0.23));
+    float mLen = dirB / 100.0 + gB / 140.0;
+    vec3 pc = motionBlur(suv, dir, mLen).rgb;
+    if (gB > 0.5) {
+      pc = mix(pc, blurDisc(suv, gB / 100.0).rgb, clamp(gB / 16.0, 0.0, 1.0) * 0.6);
+    }
+    float pl = luma(pc);
+    pc = mix(pc, vec3(pl), bwNow);
+    if (side < 0.0) {
+      float neg = smoothstep(im - 0.025, im + 0.01, T) * (1.0 - smoothstep(im + 0.01, im + 0.02, T));
+      pc = mix(pc, vec3(1.0) - pc, neg);
+    }
+    if (side > 0.0) {
+      float shStart = max(st, fi - 0.09);
+      float shEnv = smoothstep(st - 0.001, st, T) * (1.0 - smoothstep(shStart, fi, T));
+      float dl = suv.x - lineX;
+      float sh = (1.0 - smoothstep(0.0, 0.06, dl)) * shEnv * 0.72;
+      pc *= (1.0 - sh);
+    }
+    base = mix(base, pc, cov * alpha * A);
+  }
+  float cutEnv = smoothstep(0.30, 0.42, T) * (1.0 - smoothstep(0.50, 0.60, T));
+  float cut = (1.0 - smoothstep(0.0, 0.004, abs(uv.x - lineX))) * cutEnv;
+  base = mix(base, vec3(0.95, 0.97, 1.0), cut * 0.5 * A);
+  return vec4(clamp(base, 0.0, 1.0), 1.0);
 }

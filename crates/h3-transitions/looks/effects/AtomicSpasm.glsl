@@ -10,26 +10,38 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  float t = time;
-  // atomic spasm: sharp tremor bursts separated by calm. Phase tuned so t~0.45
-  // sits in a calm gap (matching CapCut's clean reference); a small always-on
-  // tremor keeps it alive.
-  float burst = pow(max(0.0, sin(t * 6.98)), 2.0);
-  float env = 0.25 + 0.75 * burst;
-  float seed = floor(t * 11.0);
-  float jx = (hash21(vec2(seed, 1.7)) - 0.5) * 0.018 * env * A;
-  float jy = (hash21(vec2(seed + 5.1, 3.3)) - 0.5) * 0.013 * env * A;
-  vec2 uv2 = fold(vec2(uv.x + jx, uv.y + jy));
-  vec3 c = getColor(uv2).rgb;
-  // occasional faint row shear during bursts
-  float row = floor(uv.y * 16.0);
-  float rh = hash21(vec2(row + 3.7, floor(t * 8.0) + 1.3));
-  float tear = step(0.90, rh) * burst;
-  float dx = (rh - 0.5) * 0.045 * tear * A;
-  c = mix(c, getColor(fold(vec2(uv.x + dx, uv.y))).rgb, tear * 0.8);
-  // faint chromatic fringe (always a little, stronger in bursts)
-  float split = (0.0015 + 0.0035 * burst) * A;
-  c.r = getColor(fold(uv2 + vec2(split, 0.0))).r;
-  c.b = getColor(fold(uv2 - vec2(split, 0.0))).b;
+  // The package loops a 3-second turbulent displacement video; mirror that period
+  // so every frequency below is a whole number of cycles per loop.
+  float loopT = fract(time / 3.0);
+  float w = 6.2831853;
+  vec2 p = centred(uv);
+  // Per-point swirl phase: vortices spin around their own centres and churn in
+  // place instead of translating across the picture.
+  float sw = vnoise(p * 2.3 + 4.7) * w;
+  float ang = w * loopT * 2.0 + sw;
+  vec2 q = rot2(p, ang);
+  // Integer lattice shifts keep the domain warp seamless across the loop.
+  vec2 shift = vec2(loopT * 3.0, -loopT * 2.0);
+  vec2 warp = vec2(vnoise(q * 3.1 + shift), vnoise(q * 3.1 - shift + 9.2));
+  float n = vnoise(q * 4.3 + warp * 1.7);
+  float n2 = vnoise(q * 9.1 - warp * 2.3 + 3.3);
+  float field = n * 0.65 + n2 * 0.35;
+  // Turbulent displacement of the picture itself.
+  vec2 disp = (vec2(vnoise(q * 5.0 + 1.3 + shift), vnoise(q * 5.0 - 2.7 - shift)) - 0.5) * 0.07 * A;
+  vec3 c = getColor(fold(uv + disp / vec2(ratio, 1.0))).rgb;
+  // Grayscale turbulent grade: white filaments and black voids over the churn.
+  float fil = 1.0 - abs(field * 2.0 - 1.0);
+  fil = smoothstep(0.70, 0.98, fil);
+  float voids = smoothstep(0.40, 0.10, field);
+  c = mix(c, vec3(luma(c)), 0.85 * A);
+  c = mix(c, vec3(0.92, 0.95, 1.0), fil * 0.55 * A);
+  c *= 1.0 - voids * 0.5 * A;
+  // Contrast breathes through negative and posterize passes on the loop.
+  float breath = 0.5 + 0.5 * sin(w * loopT * 2.0);
+  float neg = smoothstep(0.55, 1.0, breath) * A;
+  c = mix(c, vec3(1.0) - c, neg * 0.6);
+  float num = mix(2.0, 6.0, breath);
+  vec3 post = floor(c * num) / num;
+  c = mix(c, post, (1.0 - neg) * 0.45 * A * (0.4 + 0.6 * breath));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

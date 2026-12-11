@@ -9,9 +9,59 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, -0.45, 0.0, 0.0, 0.0, 0.0, 0.35, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.6, 0.4);
-  c = mix(c, graded, amount);
+  float A = clamp(amount, 0.0, 1.0);
+  // Gate weave: the whole image drifts and jitters like a loose film gate.
+  float gx = sin(time * 0.9) * 0.5 + sin(time * 2.7 + 1.1) * 0.3 + (hash11(floor(time * 6.0) * 1.3) - 0.5) * 0.6;
+  float gy = sin(time * 1.3 + 0.7) * 0.5 + sin(time * 3.9 + 2.3) * 0.3 + (hash11(floor(time * 6.0) * 2.7 + 4.0) - 0.5) * 0.6;
+  vec2 weave = vec2(gx, gy) * 0.005 * A;
+  vec2 uvW = fold(uv + weave / vec2(ratio, 1.0));
+  vec3 c = getColor(uvW).rgb;
+  // Exposure flicker pumping over the grade.
+  float fl = 1.0 + A * (0.10 * sin(time * 8.3) + 0.07 * sin(time * 23.0 + 1.4) + 0.12 * (hash11(floor(time * 10.0) * 3.1 + 7.0) - 0.5));
+  c *= fl;
+  // Vintage grade with fine animated grain and a pulsing vignette.
+  float vig = 0.55 + 0.15 * sin(time * 2.1 + 0.6);
+  vec3 graded = applyLook(c, uvW, 0.0, 0.0, -0.45, 0.0, 0.0, 0.0, 0.0, 0.35, 1.0,
+                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), vig, 0.4);
+  c = mix(c, graded, A);
+  // Vector-blur smears on the limbs: directional blur gated by edge strength.
+  float edge = edgeAt(uvW, 0.006);
+  vec2 cp = centred(uvW);
+  vec2 tang = vec2(-cp.y, cp.x);
+  vec3 smear = motionBlur(uvW, tang, 0.02 * A * clamp(edge * 2.0, 0.0, 1.0)).rgb;
+  c = mix(c, smear, clamp(edge * 1.5, 0.0, 0.6) * A);
+  // Roaming light-leak blobs and diagonal streaks around the edges and corners.
+  float lt = time * 0.7;
+  vec2 lc1 = vec2(cos(lt * 1.1) * 0.42 * ratio, sin(lt * 0.8) * 0.40);
+  float leak = exp(-dot(cp - lc1, cp - lc1) * 6.0);
+  leak *= 0.6 + 0.4 * sin(time * 3.3);
+  c += vec3(1.0, 0.92, 0.75) * leak * 0.5 * A;
+  vec2 lc2 = vec2(-cos(lt * 0.6 + 2.0) * 0.45 * ratio, -sin(lt * 1.3 + 1.0) * 0.42);
+  float leak2 = exp(-dot(cp - lc2, cp - lc2) * 8.0);
+  leak2 *= 0.6 + 0.4 * sin(time * 2.7 + 1.9);
+  c += vec3(1.0, 0.85, 0.6) * leak2 * 0.4 * A;
+  float streak = sin((cp.x * 0.7 + cp.y) * 18.0 - time * 2.0);
+  streak = smoothstep(0.85, 1.0, streak) * smoothstep(0.3, 0.5, abs(cp.y));
+  c += vec3(0.95, 0.9, 0.8) * streak * 0.25 * A;
+  // Vertical scratches that re-orient and dust specks that shift each frame step.
+  float fs = floor(time * 8.0);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float sx = hash11(fs * 1.7 + fi * 3.1) * 2.0 - 1.0;
+    float sw2 = 0.0015 + 0.002 * hash11(fs * 2.3 + fi * 5.7);
+    float sd = abs(cp.x - sx * 0.5 * ratio);
+    float sc = 1.0 - smoothstep(sw2, sw2 + 0.002, sd);
+    sc *= step(0.55, hash11(fs * 3.9 + fi * 7.3));
+    c = mix(c, vec3(0.95), sc * 0.5 * A);
+  }
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    vec2 dp = vec2(hash11(fs * 1.1 + fi * 2.3), hash11(fs * 1.9 + fi * 4.7)) * 2.0 - 1.0;
+    dp *= vec2(0.5 * ratio, 0.5);
+    float dd = length(cp - dp);
+    float dust = 1.0 - smoothstep(0.004, 0.010, dd);
+    dust *= step(0.6, hash11(fs * 2.7 + fi * 6.1));
+    c = mix(c, vec3(0.1), dust * 0.6 * A);
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

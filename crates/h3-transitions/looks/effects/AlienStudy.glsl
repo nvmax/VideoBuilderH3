@@ -9,38 +9,103 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 src = getColor(uv).rgb;
-  float amt = amount;
-  vec2 p = centred(uv) * 3.0 + 0.5;
-  vec2 cell = floor(p);
-  vec2 f = p - cell;
-  float h = hash21(cell + vec2(7.31, 3.17));
-  float kind = floor(h * 4.0);
-  vec3 target = src;
-  if (kind < 0.5) {
-    target = vec3(0.25, 0.86, 0.17);
-  } else if (kind < 1.5) {
-    target = vec3(0.94, 0.94, 0.9);
-  } else if (kind < 2.5) {
-    target = vec3(0.06, 0.065, 0.055);
-  } else {
-    float sl = luma(src);
-    target = src * vec3(0.22, 0.34, 0.2) + vec3(0.02, 0.05, 0.02) * sl;
+  float amt = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  float th = time * 2.0943951;
+  float unfurl = sin(time * 4.1887902);
+  // chromatic aberration: the pipeline splits the channels slightly
+  vec2 ca = vec2(0.004 * amt, 0.0);
+  vec3 base;
+  base.r = getColor(fold(uv + ca)).r;
+  base.g = getColor(uv).g;
+  base.b = getColor(fold(uv - ca)).b;
+  // cold green temperature cast over the whole frame
+  base = base * vec3(0.10, 0.16, 0.11) + vec3(0.008, 0.020, 0.012);
+  vec2 p = centred(uv);
+  vec3 c = base;
+  // faint vertical light streaks sweeping behind the plant
+  float streaks = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float sx = (hash11(fi * 7.3 + 1.1) * 2.0 - 1.0) * 0.45 * ratio;
+    float sw = 0.010 + 0.014 * hash11(fi * 3.9 + 5.2);
+    float drift = sin(time * 2.0943951 + fi * 2.1) * 0.06;
+    streaks += exp(-pow((p.x - sx - drift) / sw, 2.0)) * (0.35 + 0.65 * hash11(fi * 9.7 + 2.8));
   }
-  float strokeY = 0.15 + 0.7 * hash21(cell + vec2(5.21, 1.93));
-  float stroke = (1.0 - smoothstep(0.0, 0.045, abs(f.y - strokeY))) * (1.0 - step(1.5, kind));
-  target = mix(target, vec3(0.04, 0.07, 0.045), stroke * 0.9);
-  float gd = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-  float gut = 1.0 - smoothstep(0.02, 0.055, gd);
-  target = mix(target, vec3(0.045, 0.05, 0.045), gut);
-  vec3 c = mix(src, target, amt);
-  float darkCell = step(1.5, kind) * (1.0 - step(2.5, kind));
-  vec2 sq = f - 0.5;
-  float dl = abs(sq.x - sq.y) * 0.7071;
-  float along = (sq.x + sq.y) * 0.7071;
-  float seg = 1.0 - smoothstep(0.3, 0.48, abs(along));
-  float pulse = 0.55 + 0.45 * sin(time * 3.5 + h * 6.2831);
-  float glow = exp(-dl * dl * 160.0) * seg * darkCell * pulse;
-  c += vec3(0.55, 1.0, 0.62) * glow * 0.9 * amt;
+  c += vec3(0.05, 0.30, 0.10) * streaks * amt * (0.55 + 0.45 * sin(time * 2.0943951));
+  // stem: three wireframe helices rising from the lower left
+  vec2 stemBase = vec2(-0.28 * ratio, -0.50);
+  float stemTop = 0.10;
+  float stemMask = step(p.y, stemTop) * step(-0.50, p.y);
+  float wire = 0.0;
+  float glow = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float rs = 0.016;
+    float hx = rs * cos(th + p.y * 9.0 + fi * 2.094);
+    float d = p.x - (stemBase.x + hx);
+    wire += exp(-d * d * 26000.0);
+    glow += exp(-d * d * 2600.0);
+  }
+  float rung = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float ry = -0.46 + fi * 0.09;
+    float rw = 0.020 + 0.006 * sin(th + fi);
+    float d = p.y - ry;
+    rung += exp(-d * d * 90000.0) * step(abs(p.x - stemBase.x), rw);
+  }
+  float stem = clamp(wire * stemMask + rung * 0.5 * stemMask, 0.0, 1.0);
+  vec3 green = vec3(0.12, 0.95, 0.28);
+  c += green * stem * amt;
+  c += green * glow * stemMask * amt * 0.10;
+  // bloom: wireframe lattice flower at the stem top, rotating about the stem axis
+  vec2 bloomC = vec2(stemBase.x + 0.06 + 0.02 * sin(th * 2.0), stemTop + 0.10 + 0.015 * cos(th));
+  vec2 bq = p - bloomC;
+  float ba = atan(bq.y, bq.x);
+  float br = length(bq);
+  float lattice = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float pa = th + fi * 1.0472;
+    vec2 pd = vec2(cos(pa), sin(pa));
+    float along = dot(bq, pd);
+    float across = abs(bq.x * pd.y - bq.y * pd.x);
+    float petalR = 0.14 + 0.03 * sin(th + fi * 1.7);
+    float seg = step(0.0, along) * step(along, petalR);
+    lattice += exp(-across * across * 5200.0) * seg;
+    float rib = fract(along * 22.0 - time * 4.0);
+    lattice += exp(-pow((rib - 0.5) * 6.0, 2.0)) * seg * step(across, 0.020) * 0.5;
+  }
+  lattice += exp(-pow((br - 0.15) * 90.0, 2.0)) * (0.6 + 0.4 * sin(ba * 8.0 + th * 3.0));
+  float core = exp(-br * br * 900.0);
+  c += green * clamp(lattice, 0.0, 1.0) * amt;
+  c += green * core * amt * 0.5;
+  // two pointed ribbed leaves that unfurl and fold once per loop
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float side = fi * 2.0 - 1.0;
+    float open = 0.5 + 0.5 * unfurl;
+    float la = side * mix(0.35, 1.25, open) - 0.10;
+    vec2 ldir = vec2(cos(la), sin(la) * 0.4 + 0.55);
+    ldir = normalize(ldir);
+    vec2 lperp = vec2(-ldir.y, ldir.x);
+    vec2 lq = p - (stemBase + vec2(0.0, 0.16 + fi * 0.05));
+    float along = dot(lq, ldir);
+    float across = abs(dot(lq, lperp));
+    float L = 0.24;
+    float width = 0.045 * sin(3.1416 * clamp(along / L, 0.0, 1.0));
+    float leaf = step(0.0, along) * step(along, L) * exp(-across * across / max(width * width, 0.00002));
+    float ribs = exp(-pow((fract(along * 30.0) - 0.5) * 5.0, 2.0)) * leaf * 0.6;
+    c += green * clamp(leaf + ribs, 0.0, 1.0) * amt * 0.8;
+  }
+  // flicker with a baseline floor so the plant never fully drops out
+  float fl = 0.78 + 0.22 * (0.5 + 0.5 * sin(time * 10.472)) * (0.5 + 0.5 * sin(time * 16.7552 + 1.3));
+  c *= mix(1.0, fl, amt * 0.6);
+  // grain and a tritone tint: deep green shadows, yellow-green highlights
+  float gn = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + floor(mod(time, 3.0) * 24.0) * 11.0);
+  c += (gn - 0.5) * 0.05 * amt;
+  float lt = clamp(luma(c) * 3.0, 0.0, 1.0);
+  c = mix(c, c * vec3(0.55, 1.10, 0.60), lt * 0.35 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

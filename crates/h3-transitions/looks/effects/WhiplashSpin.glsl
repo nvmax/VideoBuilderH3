@@ -9,10 +9,34 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float ang = time * 1.4 * amount;
-  float z = 1.0 + 0.0;
-  vec2 sp = rot2(p * z, ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float rate = 0.5;
+  float T = fract(time * rate);
+  vec2 pc = centred(uv);
+  float f1 = pow(clamp((T - 0.10) / 0.24, 0.0, 1.0), 2.0);
+  float k1 = smoothstep(0.34, 0.40, T);
+  float f2 = pow(clamp((T - 0.56) / 0.24, 0.0, 1.0), 2.0);
+  float k2 = smoothstep(0.80, 0.86, T);
+  float ang = A * 2.2 * (f1 * (1.0 - k1) - f2 * (1.0 - k2));
+  float blurEnv = max(f1 * smoothstep(0.20, 0.34, T) * (1.0 - k1),
+                      f2 * smoothstep(0.66, 0.80, T) * (1.0 - k2));
+  float v = smoothstep(0.42, 0.50, T) * (1.0 - smoothstep(0.52, 0.58, T));
+  float zoom = 1.0
+    - 0.14 * k1 * (1.0 - smoothstep(0.40, 0.48, T))
+    - 0.14 * k2 * (1.0 - smoothstep(0.86, 0.94, T))
+    + 0.10 * v * sin(T * 40.0);
+  float shakeEnv = blurEnv + 0.5 * v;
+  vec2 sh = (vec2(hash11(floor(time * 30.0)), hash11(floor(time * 30.0) + 7.0)) - 0.5) * 0.03 * shakeEnv * A;
+  vec2 sp = rot2(pc / max(zoom, 0.20), ang) + sh * vec2(ratio, 1.0);
+  vec2 suv = uncentred(sp);
+  vec2 tang = normalize(vec2(-pc.y, pc.x) + vec2(0.0001));
+  vec3 c = motionBlur(suv, tang, blurEnv * 0.06 * A).rgb;
+  if (v > 0.01) {
+    vec4 rb = radialBlur(suv, vec2(0.5), v * 0.08 * A);
+    c = mix(c, rb.rgb, v);
+  }
+  float wo = exp(-pow((T - 0.35) / 0.03, 2.0)) + exp(-pow((T - 0.81) / 0.03, 2.0));
+  c += vec3(1.0) * wo * 0.9 * A;
+  c *= 1.0 - 0.05 * A * smoothstep(0.30, 1.0, length(pc));
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

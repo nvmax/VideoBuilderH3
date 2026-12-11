@@ -9,43 +9,50 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 src = getColor(uv).rgb;
-  float amt = amount;
-  vec2 q = centred(uv);
-  vec2 qq = q / vec2(ratio, 1.0);
-  float d = length(q * vec2(1.0, 1.15));
-  float rings = 0.5 + 0.5 * sin(d * 42.0 - time * 1.6);
-  vec3 vortex = mix(vec3(0.16, 0.1, 0.05), vec3(0.85, 0.6, 0.28), rings);
-  vortex = mix(vortex * 1.15, vortex * 0.45, smoothstep(0.05, 0.62, d));
-  vec3 c = mix(src, vortex, 0.35 + 0.5 * amt);
-  float e1 = length(qq / vec2(0.34, 0.125));
-  float body = 1.0 - smoothstep(0.88, 1.0, e1);
-  float tx = clamp((-0.30 - qq.x) / 0.2, 0.0, 1.0);
-  float halfH = 0.03 + 0.14 * tx;
-  float tail = (1.0 - smoothstep(halfH - 0.02, halfH, abs(qq.y))) * step(-0.52, qq.x) * (1.0 - step(-0.28, qq.x));
-  float fin1 = 1.0 - smoothstep(0.8, 1.0, length((qq - vec2(-0.02, 0.14)) / vec2(0.14, 0.08)));
-  float fin2 = 1.0 - smoothstep(0.8, 1.0, length((qq - vec2(-0.1, -0.13)) / vec2(0.1, 0.06)));
-  float mask = clamp(body + tail + fin1 * 0.8 + fin2 * 0.7, 0.0, 1.0);
-  float sheen = 0.5 + 0.5 * sin(qq.y * 55.0 + qq.x * 8.0 + time * 2.2);
-  float rr = (qq.y - 0.075) / 0.035;
-  float ridge = exp(-rr * rr);
-  vec3 chrome = mix(vec3(0.18, 0.2, 0.23), vec3(0.92, 0.94, 0.97), clamp(sheen * 0.75 + ridge * 0.55, 0.0, 1.0));
-  chrome += vec3(0.2, 0.13, 0.05) * sheen * sheen * sheen * sheen * 0.5;
-  float eye = 1.0 - smoothstep(0.016, 0.026, length(qq - vec2(0.235, 0.045)));
-  chrome = mix(chrome, vec3(0.08, 0.09, 0.1), eye);
-  c = mix(c, chrome, mask * amt);
-  float rim = (1.0 - smoothstep(0.0, 0.05, abs(e1 - 0.92))) * body;
-  c += vec3(0.9, 0.93, 1.0) * rim * 0.5 * amt;
-  for (int w = 0; w < 3; w++) {
-    float fw = float(w);
-    float ph = fw * 2.1 + 0.7;
-    float curve = sin(qq.x * (7.0 + fw * 2.0) + ph + time * 0.8) * (0.16 + 0.06 * fw) + (fw - 1.0) * 0.09 - 0.02;
-    float dl = abs(qq.y - curve);
-    float wire = exp(-dl * dl * 9000.0);
-    float barbs = exp(-dl * dl * 900.0) * (0.5 + 0.5 * sin(qq.x * 46.0 + fw * 3.0));
-    float wm = clamp(wire + barbs * 0.5, 0.0, 1.0);
-    vec3 wcol = mix(vec3(0.35, 0.37, 0.4), vec3(0.95, 0.96, 0.98), 0.5 + 0.5 * sin(qq.x * 30.0 + time * 3.0 + fw));
-    c = mix(c, wcol, wm * 0.85 * amt);
-  }
+  float amt = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  // gold concentric-ripple bullseye target filling the frame
+  float d = length(p);
+  float ripple = 0.5 + 0.5 * sin(d * 42.0 - time * 1.6);
+  vec3 gold = mix(vec3(0.45, 0.32, 0.08), vec3(0.95, 0.80, 0.35), ripple);
+  float sheenX = fract(ph) * 2.4 - 1.2;
+  gold += vec3(0.30, 0.25, 0.10) * exp(-pow((p.x + p.y * 0.3 - sheenX) * 3.0, 2.0));
+  gold += vec3(1.0, 0.90, 0.50) * exp(-d * d * 220.0);
+  c = mix(c, gold, amt);
+  // chrome fish scaling up from the centre over the first third, facing right
+  float reveal = smoothstep(0.0, 0.33, ph);
+  float fs = 0.06 + 0.94 * reveal;
+  float tilt = 0.45 * sin((ph - 0.40) * 6.0) * smoothstep(0.35, 0.50, ph) * (1.0 - smoothstep(0.60, 0.75, ph));
+  vec2 fq = rot2(p / fs, tilt);
+  float body = 1.0 - smoothstep(0.85, 1.0, length(fq / vec2(0.30, 0.12)));
+  vec2 tq = (fq - vec2(-0.30, 0.0)) / vec2(0.14, 0.10);
+  float tail = 1.0 - smoothstep(0.80, 1.0, length(tq * vec2(1.0, 1.4)));
+  float mouth = 1.0 - smoothstep(0.020, 0.055, length(fq - vec2(0.26, -0.01)));
+  vec3 chrome = mix(vec3(0.72, 0.75, 0.82), vec3(0.96), ripple * 0.55);
+  chrome += vec3(1.0) * exp(-pow((fq.x + 0.30 * sin(time * 2.0)) * 6.0, 2.0)) * 0.25;
+  float fish = clamp(body + tail * 0.9 + mouth * 0.5, 0.0, 1.0);
+  c = mix(c, chrome, clamp(fish * reveal, 0.0, 1.0) * amt);
+  // barbed-wire ring revealing and expanding around the fish
+  float wireA = smoothstep(0.20, 0.35, ph) * (1.0 - smoothstep(0.80, 0.92, ph));
+  float ringR = 0.20 + 0.55 * smoothstep(0.25, 0.60, ph);
+  float ringD = d - ringR;
+  float wa = atan(p.y, p.x);
+  float wire = exp(-ringD * ringD * 9000.0);
+  wire += pow(abs(cos(wa * 14.0 + time * 0.8)), 24.0) * exp(-ringD * ringD * 2600.0) * 0.7;
+  c = mix(c, vec3(0.85, 0.85, 0.88), clamp(wire * wireA, 0.0, 1.0) * amt);
+  // centre collapses into a black hole swallowing the fish
+  float holeR = 0.30 * smoothstep(0.60, 0.85, ph);
+  float hole = 1.0 - smoothstep(holeR - 0.02, holeR + 0.02, d);
+  c = mix(c, vec3(0.0), hole * amt);
+  // star and lens-flare flash as the wire opens into radiating spikes
+  float flash = exp(-pow((ph - 0.72) / 0.05, 2.0));
+  float spikeA = smoothstep(0.62, 0.75, ph) * (1.0 - smoothstep(0.85, 0.95, ph));
+  float spikes = pow(abs(cos(wa * 6.0 + time)), 30.0) * exp(-d * 2.0);
+  float flareLine = exp(-pow((p.y - p.x * 0.35) * 40.0, 2.0)) * exp(-d * 1.5);
+  c += vec3(1.0, 0.95, 0.80) * (flash * 0.8 + spikes * spikeA * 0.6 + flareLine * flash * 0.7) * amt;
+  // fade in from and out to black so the one-shot loops seamlessly
+  c *= smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.85, 1.0, ph));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

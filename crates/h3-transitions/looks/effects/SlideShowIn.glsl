@@ -9,12 +9,43 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.3);
-  float d = abs(uv.x - pos);
-  float bar = smoothstep(0.06, 0.0, d);
-  float wipe = smoothstep(pos, pos - 0.02, uv.x);
-  c = mix(c, vec3(0.1, 0.1, 0.12), bar * amount);
-  c = mix(c, c * 0.3, wipe * amount * 0.4);
+  float A = clamp(amount, 0.0, 1.0);
+  // The reveal loops every 3 s: grey band over black, colour rises at centre,
+  // side copies wipe off, grey cross matting, then a full-colour hold.
+  float loopT = fract(time / 3.0);
+  float bandIn = smoothstep(0.0, 0.10, loopT);
+  float rise = smoothstep(0.12, 0.50, loopT);
+  float wipe = smoothstep(0.18, 0.55, loopT);
+  float straighten = smoothstep(0.18, 0.60, loopT);
+  float crossMat = smoothstep(0.48, 0.58, loopT) * (1.0 - smoothstep(0.60, 0.70, loopT));
+  float sat = smoothstep(0.55, 0.80, loopT);
+  // Barrel warp that straightens as the reveal progresses.
+  float barrel = 0.30 * (1.0 - straighten) * A;
+  vec2 wp = uv - 0.5;
+  vec2 uvW = fold(0.5 + wp * (1.0 + barrel * dot(wp, wp) * 4.0));
+  vec3 pic = getColor(uvW).rgb;
+  // Grayscale triple-strip band over black: three vertical strips, the side
+  // copies sliding off both edges as the wipe progresses.
+  float strip = floor(uv.x * 3.0);
+  float stripOff = (strip - 1.0) * wipe * 0.55;
+  vec2 uvB = fold(vec2(uv.x - stripOff, uv.y));
+  vec2 wb = uvB - 0.5;
+  vec3 bandCol = vec3(luma(getColor(fold(0.5 + wb * (1.0 + barrel * dot(wb, wb) * 4.0))).rgb));
+  float bandMask = bandIn * (1.0 - smoothstep(0.55, 0.75, loopT));
+  float bandRow = smoothstep(0.18, 0.30, uv.y) * (1.0 - smoothstep(0.70, 0.82, uv.y));
+  vec3 c = vec3(0.0);
+  c = mix(c, bandCol, bandMask * bandRow * A);
+  // The colour picture rises and slides in at the centre.
+  float riseOff = (1.0 - rise) * 0.55;
+  vec3 riseCol = getColor(fold(vec2(uv.x, uv.y - riseOff))).rgb;
+  float centreMask = smoothstep(0.62, 0.30, abs(uv.x - 0.5)) * smoothstep(0.0, 0.25, rise);
+  c = mix(c, mix(vec3(luma(riseCol)), riseCol, sat), centreMask * rise * A);
+  // Grey cross/plus matting artifact passing through mid-reveal.
+  float crossV = 1.0 - smoothstep(0.05, 0.09, abs(uv.x - 0.5));
+  float crossH = 1.0 - smoothstep(0.05, 0.09, abs(uv.y - 0.5));
+  float cross = max(crossV, crossH) * crossMat;
+  c = mix(c, vec3(0.62), cross * 0.8 * A);
+  // Resolve to a full saturated colour hold.
+  c = mix(c, pic, smoothstep(0.80, 0.95, loopT) * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

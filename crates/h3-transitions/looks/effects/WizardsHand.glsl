@@ -13,10 +13,70 @@ uniform float fall; // = 0.12 (0.03 .. 0.4)
 uniform float sway; // = 0.7 (0.0 .. 1.0)
 // @param How big they are
 uniform float size; // = 0.04 (0.015 .. 0.08)
+// @param How strong the gesture reads
+uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // The package is a 90-frame (3 s) gesture: fist rises, palm opens, sparkles
+  // burst at the fingertips, the hand closes, retracts and the frame goes blank.
+  float loopT = fract(time / 3.0);
+  float rise = smoothstep(0.02, 0.20, loopT);
+  float openT = smoothstep(0.22, 0.40, loopT);
+  float closeT = smoothstep(0.62, 0.78, loopT);
+  float retract = smoothstep(0.78, 0.92, loopT);
+  float sparkleT = smoothstep(0.42, 0.52, loopT) * (1.0 - smoothstep(0.58, 0.68, loopT));
+  float visible = rise * (1.0 - retract);
+  float openness = clamp(openT - closeT, 0.0, 1.0);
+  float yHand = mix(-0.95, -0.06, rise);
+  yHand = mix(yHand, -1.05, retract);
+  vec2 h = p - vec2(0.0, yHand);
+  // Dark sleeve/cuff below the hand.
+  float sleeve = step(abs(h.x), 0.15) * step(-0.60, h.y) * step(h.y, -0.12);
+  sleeve *= smoothstep(0.0, 0.03, 0.15 - abs(h.x));
+  // Palm.
+  float palm = 1.0 - smoothstep(0.0, 0.02, length(h / vec2(0.155, 0.175)) - 1.0);
+  // Five digits: four fingers plus a thumb, each a tapered capsule.
+  float hand = palm;
+  vec2 tipPos[5];
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float kx = (fi - 1.5) * 0.085;
+    vec2 kn = vec2(kx, 0.14);
+    float aOpen = (fi - 1.5) * 0.22;
+    float aFist = (fi - 1.5) * 0.55;
+    float a = mix(aFist, aOpen, openness);
+    float len = mix(0.075, 0.30, openness) * (0.92 + 0.08 * hash11(fi * 3.7 + 1.1));
+    vec2 tip = kn + vec2(sin(a), cos(a)) * len;
+    tipPos[i] = tip;
+    vec2 pa = h - kn;
+    vec2 ba = tip - kn;
+    float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float dseg = length(pa - ba * t);
+    float rad = mix(0.045, 0.032, t) * (0.8 + 0.2 * openness);
+    hand = max(hand, 1.0 - smoothstep(rad - 0.012, rad + 0.012, dseg));
+  }
+  // Thumb.
+  vec2 knT = vec2(-0.15, -0.02);
+  float aT = mix(-1.25, -0.80, openness);
+  float lenT = mix(0.085, 0.19, openness);
+  vec2 tipT = knT + vec2(sin(aT), cos(aT)) * lenT;
+  tipPos[4] = tipT;
+  vec2 paT = h - knT;
+  vec2 baT = tipT - knT;
+  float tT = clamp(dot(paT, baT) / dot(baT, baT), 0.0, 1.0);
+  float dsegT = length(paT - baT * tT);
+  float radT = mix(0.05, 0.038, tT);
+  hand = max(hand, 1.0 - smoothstep(radT - 0.012, radT + 0.012, dsegT));
+  // Pale hand over a dark sleeve, with a magic glow during the sparkle phase.
+  vec3 handCol = vec3(0.92, 0.90, 0.95) * (0.75 + 0.25 * smoothstep(0.2, -0.2, h.y));
+  c = mix(c, handCol, hand * visible * A);
+  c = mix(c, vec3(0.08, 0.08, 0.10), sleeve * visible * A * 0.9);
+  float glow = exp(-dot(h, h) * 3.0) * sparkleT * visible * A;
+  c += vec3(0.5, 0.4, 0.8) * glow * 0.35;
+  // Sparkles burst from the fingertips during the open phase.
   for (int i = 0; i < 40; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -24,20 +84,19 @@ vec4 effect(vec2 uv) {
     float h2 = hash11(fi * 9.1 + 4.7);
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    int tipI = int(mod(fi, 5.0));
+    vec2 origin = tipPos[tipI] + vec2(0.0, yHand);
+    float ph = fract(h2 + loopT * (2.0 + fall * 8.0) * (0.6 + 0.8 * h3));
+    vec2 dir = normalize(vec2((h1 - 0.5) * 2.0, 0.6 + h4));
+    vec2 pos = origin + dir * ph * (0.10 + 0.16 * h3) + vec2(sin(time * (2.0 + h3 * 3.0) + h4 * 6.28) * 0.02 * sway, 0.0);
+    float sz = size * (0.5 + 0.8 * h4) * (1.0 - ph * 0.5);
+    vec2 q = p - pos;
     float r = length(q);
-    float cr = smoothstep(sz * 0.06, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(sz * 0.5, 0.0, r);
-    float mask = clamp(cr + exp(-r * r / (sz * sz * 0.25)) * 0.6, 0.0, 1.0);
-    vec3 col = vec3(0.55, 0.3, 0.95);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float star = smoothstep(sz * 0.08, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(sz * 0.55, 0.0, r);
+    float core = exp(-r * r / max(sz * sz * 0.18, 0.00001)) * 0.8;
+    float tw = 0.55 + 0.45 * sin(time * (6.0 + h3 * 8.0) + h4 * 6.28);
+    float alpha = clamp(star + core, 0.0, 1.0) * tw * sparkleT * visible * alive * A;
+    c += vec3(0.75, 0.62, 1.0) * alpha;
   }
   return vec4(c, 1.0);
 }

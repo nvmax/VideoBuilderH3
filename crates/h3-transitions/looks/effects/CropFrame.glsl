@@ -9,26 +9,46 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  // breathing crop margin (animated, clearly moving at t~0.45)
-  float m = 0.075 + 0.012 * sin(time * 2.0);
-  vec2 hsz = vec2(ratio, 1.0) * 0.5 - m;
-  vec2 q = abs(p) - hsz;
-  float dist = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+  // The package is a 90-frame (3 s at 30 fps) sprite loop: pop in, drift, pulse, vanish.
+  float loopT = fract(time / 3.0);
+  // Pop in over the first frames, scaling up from a thin vertical sliver.
+  float appear = smoothstep(0.015, 0.09, loopT);
+  float sx = mix(0.06, 1.0, appear);
+  // Scale-up pulse near frame 81, then the whole frame vanishes by frame 89.
+  float pulse = 1.0 + 0.22 * smoothstep(0.86, 0.92, loopT) * (1.0 - smoothstep(0.93, 0.97, loopT));
+  float fade = 1.0 - smoothstep(0.93, 0.99, loopT);
+  // Horizontal drift path: right, far right, left, centre, right, left, centre.
+  float ox = 0.0;
+  ox = mix(ox, 0.18, smoothstep(0.10, 0.22, loopT));
+  ox = mix(ox, 0.30, smoothstep(0.22, 0.33, loopT));
+  ox = mix(ox, -0.26, smoothstep(0.33, 0.45, loopT));
+  ox = mix(ox, 0.00, smoothstep(0.45, 0.56, loopT));
+  ox = mix(ox, 0.20, smoothstep(0.56, 0.68, loopT));
+  ox = mix(ox, -0.22, smoothstep(0.68, 0.80, loopT));
+  ox = mix(ox, 0.00, smoothstep(0.80, 0.90, loopT));
+  vec2 p = centred(uv) - vec2(ox, 0.0);
+  vec2 hs = vec2(0.33) * pulse;
+  vec2 d = abs(p) / sx - hs;
+  float dist = length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0);
   float aa = 0.004;
-  // thin white rectangle outline
+  // Thin white rectangle outline.
   float lw = 0.007;
   float line = 1.0 - smoothstep(lw, lw + aa, abs(dist));
-  // marching dashes along the outline so the overlay reads as animated
-  float ang = atan(p.y, p.x);
-  float march = 0.55 + 0.45 * sin(ang * 14.0 - time * 4.0);
-  line *= mix(0.45, 1.0, march);
-  // thicker corner brackets at all four corners
-  float arm = 0.11;
+  // Thick L corner brackets at all four corners.
+  float arm = 0.11 * pulse;
   float lw2 = 0.02;
-  float nearCorner = step(hsz.x - arm, abs(p.x)) * step(hsz.y - arm, abs(p.y));
+  float nearCorner = step(hs.x - arm, abs(p.x) / sx) * step(hs.y - arm, abs(p.y) / sx);
   float bracket = (1.0 - smoothstep(lw2, lw2 + aa, abs(dist))) * nearCorner;
-  c = mix(c, vec3(1.0), clamp(max(line, bracket) * amount, 0.0, 1.0));
+  // Thin rule-of-thirds grid inside the outline.
+  float gw = 0.0035;
+  vec2 gp = abs(p) / sx;
+  float gridV = 1.0 - smoothstep(gw, gw + aa, abs(gp.x - hs.x / 3.0));
+  float gridH = 1.0 - smoothstep(gw, gw + aa, abs(gp.y - hs.y / 3.0));
+  float insideBox = step(gp.x, hs.x) * step(gp.y, hs.y);
+  float grid = max(gridV, gridH) * insideBox * 0.55;
+  float mark = clamp(max(line, bracket) + grid, 0.0, 1.0) * appear * fade;
+  c = mix(c, vec3(1.0), mark * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

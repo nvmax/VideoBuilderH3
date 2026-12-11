@@ -11,26 +11,54 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  // Tilted rounded-corner card, gently rocking
-  float ang = (0.20 + 0.15 * sin(time * 1.6)) * amt;
-  vec2 q = rot2(centred(uv), ang);
-  vec2 hs = vec2(0.40, 0.31);
-  float rad = 0.10;
-  vec2 dd = abs(q) - hs;
+  float ph = fract(time / 3.0);
+  // one full turn about the tilted horizontal axis in the first 70% of the loop, then a frontal hold
+  float e = ease(clamp(ph / 0.70, 0.0, 1.0));
+  float A = 6.2831853 * e;
+  float ca = cos(A);
+  float sa = sin(A);
+  // counter-clockwise in-plane roll peaking mid-flip, plus the fixed tilt
+  float roll = 0.50 * amt * (1.0 - ca) * 0.5;
+  vec2 q = rot2(centred(uv), 0.20 + roll);
+  // foreshortened rounded-corner card
+  float hw = 0.40;
+  float hh = 0.31 * max(abs(ca), 0.030);
+  float rad = 0.09 * min(1.0, abs(ca) * 3.0) + 0.012;
+  vec2 dd = abs(q) - vec2(hw, hh);
   float sd = length(max(dd, vec2(0.0))) + min(max(dd.x, dd.y), 0.0) - rad;
   float mask = 1.0 - smoothstep(-0.004, 0.004, sd);
-  // Zoomed crop of the photo inside the card
-  vec3 pc = getColor(fold(uncentred(q * 0.6))).rgb;
-  // Soft drop shadow hugging the card
-  float outside = smoothstep(-0.004, 0.006, sd);
-  float sh = outside * (1.0 - smoothstep(0.0, 0.09, sd));
-  // Hatched grey studio backdrop in the corners
+  // face content stretched back through the foreshortening; mirrored inverted face past 90 degrees
+  float faceY = q.y / ca;
+  vec2 faceUv = uncentred(vec2(q.x, faceY) * 0.62);
+  float back = step(ca, 0.0);
+  vec2 faceUvB = uncentred(vec2(-q.x, -faceY) * 0.62);
+  // motion blur smear along the flip direction while the card crosses
+  float blurAmt = 0.030 * abs(sa) * amt;
+  vec3 face = getColor(fold(faceUv)).rgb;
+  face = (face + getColor(fold(faceUv + vec2(0.0, blurAmt))).rgb + getColor(fold(faceUv - vec2(0.0, blurAmt))).rgb) / 3.0;
+  vec3 faceB = getColor(fold(faceUvB)).rgb;
+  faceB = (faceB + getColor(fold(faceUvB + vec2(0.0, blurAmt))).rgb + getColor(fold(faceUvB - vec2(0.0, blurAmt))).rgb) / 3.0;
+  faceB = faceB * vec3(0.55, 0.58, 0.70) + vec3(0.030, 0.034, 0.050);
+  vec3 faceC = mix(face, faceB, back);
+  // exposure shifts through the turn: bright frontal, dark edge-on
+  faceC *= 1.0 + 0.18 * ca * amt;
+  // edge-on sliver: the card's thickness crossing the frame at 90 and 270 degrees
+  float edgeAmt = (1.0 - smoothstep(0.06, 0.30, abs(ca))) * mask;
+  float sliver = 1.0 - smoothstep(0.0, 0.010 + 0.045 * abs(sa), abs(q.y));
+  vec3 edgeCol = mix(vec3(0.75, 0.76, 0.80), vec3(0.98), 0.5 + 0.5 * sin(q.x * 40.0));
+  // hatched grey studio backdrop and drop shadow
   float hatch = 0.5 + 0.5 * sin((uv.x + uv.y) * 240.0);
   float corner = smoothstep(0.34, 0.72, length(centred(uv)));
   c = mix(c, mix(vec3(0.63), vec3(0.55), hatch), corner * (1.0 - mask) * 0.4 * amt);
-  c = mix(c, vec3(0.30), sh * 0.55 * amt);
-  c = mix(c, pc, mask * amt);
-  // Light rim on the card edge
+  vec2 qsh = q - vec2(0.020, -0.030 - 0.05 * abs(sa));
+  vec2 dsh = abs(qsh) - vec2(hw, hh * max(abs(ca), 0.15));
+  float sdsh = length(max(dsh, vec2(0.0))) + min(max(dsh.x, dsh.y), 0.0) - rad;
+  float shadow = smoothstep(-0.004, 0.006, sdsh) * (1.0 - smoothstep(0.0, 0.09, sdsh)) * (1.0 - mask);
+  c = mix(c, vec3(0.30), shadow * 0.55 * amt);
+  // card body, then the bright edge sliver on top while edge-on
+  c = mix(c, faceC, mask * amt);
+  c = mix(c, edgeCol, clamp(sliver * edgeAmt, 0.0, 1.0) * amt);
+  // light rim on the card edge
   float rim = 1.0 - smoothstep(0.0, 0.02, abs(sd + 0.01));
   c = mix(c, vec3(0.97), rim * 0.55 * amt * mask);
   return vec4(clamp(c, 0.0, 1.0), 1.0);

@@ -7,33 +7,60 @@
 
 // @param How strong the split is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
+// @param How much the phone angles rock
+uniform float rock; // = 0.5 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 g = uv * 2.0;
-  vec2 cell = floor(g);
-  vec2 f = fract(g);
-  vec2 local = f - 0.5;
-  float h = hash21(cell + 3.5);
-  float h2 = hash21(cell * 1.7 + 9.1);
-  float h3 = hash21(cell + 17.3);
-  float outer = 0.375;
-  float innerE = 0.315;
-  float box = max(abs(local.x), abs(local.y));
-  float zoom = 1.55 + h * 0.75 + 0.30 * sin(time * 1.7 + h * 6.2831);
-  vec2 centreUV = (cell + 0.5) * 0.5 + (vec2(h2, h3) - 0.5) * 0.34 / zoom;
-  centreUV += vec2(sin(time * 0.8 + h * 6.28), cos(time * 0.9 + h3 * 6.28)) * 0.04 / zoom;
-  vec2 sp = centreUV + (local / innerE) * (0.16 / zoom);
-  sp = clamp(sp, 0.002, 0.998);
-  vec3 pc = getColor(sp).rgb;
-  float shadow = smoothstep(outer, outer + 0.012, box) * (1.0 - smoothstep(outer + 0.030, outer + 0.055, box));
-  c *= 1.0 - shadow * 0.35 * amount;
-  float inPanel = 1.0 - smoothstep(outer - 0.006, outer + 0.004, box);
-  float inScreen = 1.0 - smoothstep(innerE - 0.006, innerE + 0.004, box);
-  vec3 bez = mix(vec3(0.08, 0.08, 0.09), vec3(0.90, 0.90, 0.88), step(0.78, h2));
-  float notch = (1.0 - smoothstep(0.10, 0.115, abs(local.x))) * smoothstep(innerE - 0.062, innerE - 0.050, local.y);
-  vec3 pcol = mix(pc, vec3(0.05), notch * inScreen);
-  pcol = mix(pcol, bez, inPanel * (1.0 - inScreen));
-  c = mix(c, pcol, inPanel * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float R = clamp(rock, 0.0, 1.0);
+  vec2 pc = centred(uv);
+  vec3 col = getColor(uv).rgb;
+  col = mix(col, col * vec3(0.90, 0.92, 1.00), 0.30 * A);
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 pos = (vec2(hash21(vec2(fi, 11.0)), hash21(vec2(fi, 23.0))) - 0.5) * vec2(1.05 * ratio, 0.85);
+    float sz = 0.12 + 0.07 * hash21(vec2(fi, 31.0));
+    float baseAng = (hash21(vec2(fi, 41.0)) - 0.5) * 1.4;
+    float rockA = R * (0.35 + 0.45 * hash21(vec2(fi, 53.0)));
+    float freq = 0.8 + 1.2 * hash21(vec2(fi, 61.0));
+    float ang = baseAng + rockA * sin(time * freq + fi * 2.1) + rockA * 0.30 * sin(time * freq * 2.3 + fi);
+    vec2 local = rot2(pc - pos, -ang);
+    vec2 bhe = vec2(sz * 0.58, sz);
+    vec2 bq = abs(local) - (bhe - vec2(sz * 0.10));
+    float bsd = length(max(bq, 0.0)) + min(max(bq.x, bq.y), 0.0) - sz * 0.10;
+    float body = 1.0 - smoothstep(-0.004, 0.004, bsd);
+    vec2 she = vec2(sz * 0.48, sz * 0.84);
+    vec2 sq = abs(local) - (she - vec2(sz * 0.05));
+    float ssd = length(max(sq, 0.0)) + min(max(sq.x, sq.y), 0.0) - sz * 0.05;
+    float screen = 1.0 - smoothstep(-0.004, 0.004, ssd);
+    float zc = 1.6 + 0.8 * hash21(vec2(fi, 71.0));
+    vec2 drift = vec2(sin(time * 0.5 + fi), cos(time * 0.4 + fi * 1.7)) * 0.05;
+    vec2 suv = uncentred(pos + rot2(local, ang) * zc + drift);
+    vec3 scr = getColor(fold(suv)).rgb;
+    scr = scr * vec3(0.95, 0.97, 1.00) + vec3(0.03, 0.04, 0.05);
+    vec2 pe = local - vec2(0.0, -sz * 1.15);
+    vec2 pq = abs(pe) - vec2(sz * 0.50, sz * 0.34);
+    float psd = length(max(pq, 0.0)) + min(max(pq.x, pq.y), 0.0) - sz * 0.16;
+    float palm = 1.0 - smoothstep(-0.004, 0.004, psd);
+    float fingers = 0.0;
+    for (int f = 0; f < 4; f++) {
+      float ff = float(f);
+      vec2 fe = local - vec2((ff - 1.5) * sz * 0.30, -sz * 0.92);
+      vec2 fq = abs(fe) - vec2(sz * 0.10, sz * 0.16);
+      float fsd = length(max(fq, 0.0)) + min(max(fq.x, fq.y), 0.0) - sz * 0.08;
+      fingers = max(fingers, 1.0 - smoothstep(-0.004, 0.004, fsd));
+    }
+    vec2 te = local - vec2(sz * 0.62, -sz * 0.30);
+    vec2 tq = abs(te) - vec2(sz * 0.10, sz * 0.22);
+    float tsd = length(max(tq, 0.0)) + min(max(tq.x, tq.y), 0.0) - sz * 0.08;
+    float thumb = 1.0 - smoothstep(-0.004, 0.004, tsd);
+    vec3 skin = vec3(0.83, 0.62, 0.48);
+    vec3 bezel = vec3(0.07, 0.07, 0.08);
+    col = mix(col, skin, palm * A * 0.90);
+    col = mix(col, bezel, body * (1.0 - screen) * A);
+    col = mix(col, scr, screen * A);
+    col = mix(col, skin, fingers * A);
+    col = mix(col, skin, thumb * A);
+  }
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

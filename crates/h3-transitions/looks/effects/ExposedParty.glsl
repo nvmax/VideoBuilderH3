@@ -9,12 +9,27 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 cell = floor(uv * vec2(ratio, 1.0) * 8.0);
-  float h = hash21(cell + floor(time * 1.8));
-  vec3 tc = hsv2rgb(vec3(fract(h), 0.8, 1.0));
-  float on = step(0.5, fract(h * 7.0 + time * 1.8));
-  float tile = smoothstep(0.45, 0.35, max(abs(fract(uv.x * ratio * 8.0) - 0.5), abs(fract(uv.y * 8.0) - 0.5)));
-  c = mix(c, tc, tile * on * amount * 0.7);
+  float A = clamp(amount, 0.0, 1.0);
+  // Handheld shake: slow sway plus faster jitter on both axes, plus a little roll.
+  float shx = sin(time * 1.7) * 0.6 + sin(time * 4.3 + 1.3) * 0.3 + sin(time * 9.1 + 0.7) * 0.1;
+  float shy = sin(time * 2.3 + 0.9) * 0.6 + sin(time * 5.7 + 2.1) * 0.3 + sin(time * 11.3 + 1.1) * 0.1;
+  float roll = sin(time * 1.3 + 0.4) * 0.012 + sin(time * 3.7) * 0.006;
+  vec2 off = vec2(shx, shy) * 0.016 * A;
+  vec2 p = rot2(centred(uv) - off * vec2(ratio, 1.0), roll * A);
+  vec2 uvS = fold(p / vec2(ratio, 1.0) + 0.5);
+  vec3 c = getColor(uvS).rgb;
+  // Per-channel brightness flicker: each channel breathes at its own rate and phase.
+  float fr = 1.0 + A * (0.16 * sin(time * 6.3) + 0.10 * sin(time * 17.0 + 0.8) + 0.08 * (hash11(floor(time * 12.0) * 1.7) - 0.5));
+  float fg = 1.0 + A * (0.14 * sin(time * 5.1 + 2.1) + 0.10 * sin(time * 19.0 + 1.9) + 0.08 * (hash11(floor(time * 12.0) * 2.9 + 5.0) - 0.5));
+  float fb = 1.0 + A * (0.18 * sin(time * 7.7 + 4.2) + 0.10 * sin(time * 15.0 + 3.3) + 0.08 * (hash11(floor(time * 12.0) * 4.1 + 9.0) - 0.5));
+  c *= vec3(fr, fg, fb);
+  // Warm party-light temperature tone.
+  c *= mix(vec3(1.0), vec3(1.10, 1.00, 0.88), A);
+  // Glow: a soft blurred copy added back, strongest in the highlights.
+  vec4 gl = blurDisc(uvS, 0.035 * (0.7 + 0.3 * A));
+  float glL = luma(gl.rgb);
+  c += gl.rgb * smoothstep(0.35, 0.9, glL) * 0.55 * A;
+  // Baseline floor keeps the party grade visible between flicker peaks.
+  c += vec3(0.03, 0.02, 0.01) * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

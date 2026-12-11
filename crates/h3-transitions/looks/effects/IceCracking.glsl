@@ -9,20 +9,44 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  c = mix(c, c * vec3(0.72, 0.84, 1.05) + vec3(0.10, 0.16, 0.24), 0.6 * amount);
+  // The package loops a 48-frame (1.6 s) crack sequence; mirror that period.
+  float loopT = fract(time / 1.6);
+  // The central panel settles from a skewed parallelogram to upright over the
+  // first half of the loop, then hard-resets.
+  float settle = smoothstep(0.0, 0.45, loopT);
+  float skew = (1.0 - settle) * 0.30;
+  float tilt = (1.0 - settle) * 0.10;
+  vec2 ps = rot2(p, tilt);
+  ps.x += ps.y * skew;
+  // Cold winter grade over the whole picture.
+  c = mix(c, c * vec3(0.72, 0.84, 1.05) + vec3(0.10, 0.16, 0.24), 0.6 * A);
+  // Frost noise with edge weighting (static backdrop texture).
   vec2 fp = uv * vec2(ratio, 1.0) * 34.0;
   float frost = vnoise(fp + 3.7) * 0.6 + vnoise(fp * 2.7 - 1.3) * 0.4;
   float edge_d = min(min(uv.x, 1.0 - uv.x) * ratio, min(uv.y, 1.0 - uv.y));
   float edge_frost = 1.0 - smoothstep(0.0, 0.34, edge_d);
   c += vec3(0.80, 0.90, 1.0) * frost * (0.18 + 0.55 * edge_frost) * amount;
-  float rn = vnoise(uv * vec2(ratio, 1.0) * 9.0 + vec2(time * 0.05, 0.0));
+  // Snow bank along the bottom edge.
+  float bank = 1.0 - smoothstep(0.0, 0.16, uv.y);
+  c = mix(c, vec3(0.88, 0.93, 1.0), bank * 0.5 * A);
+  // Crack front nucleates at the lower centre and spreads outward/radially.
+  vec2 org = vec2(0.0, -0.42);
+  float r = length(ps - org);
+  float front = loopT * 1.15;
+  float grown = smoothstep(front, front - 0.10, r);
+  // Coarse fractures first, finer branching fractures behind them later.
+  float rn = vnoise(ps * vec2(ratio, 1.0) * 7.0 + vec2(0.0, time * 0.02));
   float crack = 1.0 - abs(rn * 2.0 - 1.0);
-  crack = smoothstep(0.86, 0.99, crack);
-  float pane = 1.0 - smoothstep(0.12, 0.5, length(p));
-  c = mix(c, vec3(0.95, 0.98, 1.0), crack * (0.35 + 0.65 * pane) * amount);
-  // Bold icicles hanging from the top edge.
+  crack = smoothstep(0.84, 0.98, crack) * grown;
+  float rn2 = vnoise(ps * vec2(ratio, 1.0) * 16.0 + 5.1);
+  float crack2 = 1.0 - abs(rn2 * 2.0 - 1.0);
+  crack2 = smoothstep(0.88, 0.99, crack2) * smoothstep(front * 0.75, front * 0.75 - 0.08, r) * smoothstep(0.35, 0.75, loopT);
+  float pane = 1.0 - smoothstep(0.12, 0.55, length(p));
+  c = mix(c, vec3(0.95, 0.98, 1.0), clamp(crack + crack2 * 0.7, 0.0, 1.0) * (0.35 + 0.65 * pane) * A);
+  // Bold icicles hanging from the top edge (static backdrop).
   float icN = 12.0;
   float icx = uv.x * ratio * icN;
   float cell = floor(icx);
@@ -33,6 +57,6 @@ vec4 effect(vec2 uv) {
   float w = taper * 0.50;
   float icicle = (1.0 - smoothstep(w - 0.04, w + 0.04, abs(fx))) * (1.0 - smoothstep(len - 0.04, len + 0.04, top_d));
   icicle *= step(0.20, hash11(cell * 3.7 + 9.0));
-  c = mix(c, vec3(0.92, 0.97, 1.0), icicle * (0.5 + 0.5 * amount));
+  c = mix(c, vec3(0.92, 0.97, 1.0), icicle * (0.5 + 0.5 * A));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

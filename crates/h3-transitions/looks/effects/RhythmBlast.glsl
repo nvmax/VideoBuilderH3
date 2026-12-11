@@ -9,36 +9,84 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv) - vec2(0.10, 0.05);
-  float r = length(p);
-  float a = atan(p.y, p.x);
   vec3 src = getColor(uv).rgb;
-
-  // two expanding beat rings: wide, always-on pulse (visible at t=0.45)
-  float ring = 0.0;
-  for (int i = 0; i < 2; i++) {
+  float amt = amount;
+  // beat grid: ~0.465 s per beat, whole frames jitter on every beat
+  float beatT = 0.5;
+  float bi = mod(floor(time / beatT), 6.0);
+  float bp = fract(time / beatT);
+  float decay = exp(-bp * 5.0);
+  vec2 jit = (vec2(hash11(bi * 3.1 + 0.7), hash11(bi * 7.9 + 2.3)) * 2.0 - 1.0) * 0.022 * decay * amt;
+  vec2 p = centred(uv) + jit;
+  // the doodle layer re-seeds and rotates every beat
+  float layerRot = bi * 2.399963 + hash11(bi * 5.1) * 0.8;
+  vec2 pr = rot2(p, -layerRot);
+  // black stage with a faint ghost of the picture
+  vec3 c = mix(src * 0.08, vec3(0.0), 0.85) * amt;
+  c = mix(src * 0.15, c, amt);
+  // chalk/crayon matting texture shared by every stroke
+  float chalk = 0.55 + 0.45 * vnoise(pr * vec2(160.0, 160.0) + bi * 3.0);
+  float rough = vnoise(pr * 60.0 + bi);
+  // eight doodle strokes per beat: loops, zig-zags, arcs, dashes
+  for (int i = 0; i < 8; i++) {
     float fi = float(i);
-    float t2 = fract(time * 2.2 + fi * 0.5);
-    float rr = 0.05 + t2 * 0.55;
-    float band = 1.0 - smoothstep(0.0, 0.16, abs(r - rr));
-    float fade = smoothstep(0.0, 0.25, t2) * (1.0 - smoothstep(0.55, 1.0, t2));
-    ring += band * fade;
+    float h1 = hash11(bi * 13.1 + fi * 5.7 + 1.3);
+    float h2 = hash11(bi * 17.3 + fi * 9.1 + 4.7);
+    float h3 = hash11(bi * 23.7 + fi * 3.3 + 8.2);
+    float h4 = hash11(bi * 29.3 + fi * 7.7 + 2.9);
+    float type = floor(h4 * 4.0);
+    vec2 ctr = vec2((h1 * 2.0 - 1.0) * 0.42 * ratio, (h2 * 2.0 - 1.0) * 0.40);
+    float sz = 0.10 + 0.16 * h3;
+    // colour rotates beat to beat through the neon palette
+    float ci = mod(bi + fi, 7.0);
+    vec3 col = vec3(1.0, 0.62, 0.12);
+    if (ci > 0.5) col = vec3(1.0, 0.88, 0.18);
+    if (ci > 1.5) col = vec3(0.30, 0.95, 0.40);
+    if (ci > 2.5) col = vec3(0.25, 0.85, 1.0);
+    if (ci > 3.5) col = vec3(1.0, 0.24, 0.18);
+    if (ci > 4.5) col = vec3(0.32, 0.45, 1.0);
+    if (ci > 5.5) col = vec3(1.0, 1.0, 1.0);
+    // draw-on envelope: stroke sketches in over the first third of the beat, holds, fades
+    float draw = smoothstep(0.0, 0.30, bp);
+    float life = smoothstep(0.0, 0.06, bp) * (1.0 - smoothstep(0.82, 1.0, bp));
+    vec2 dq = pr - ctr;
+    float stroke = 0.0;
+    if (type < 0.5) {
+      // loop: circle drawn on progressively
+      float rr = length(dq) - sz;
+      float aa = atan(dq.y, dq.x);
+      float prog = smoothstep(-3.1416, 3.1416, aa) * draw;
+      stroke = exp(-rr * rr * 2600.0) * step(0.02, prog) * (aa < (draw * 6.2831 - 3.1416) ? 1.0 : 0.0);
+    } else if (type < 1.5) {
+      // zig-zag: triangle wave line drawn left to right
+      float zz = abs(fract(dq.x / (sz * 0.5) + 0.25) * 2.0 - 1.0) * sz * 0.45 - dq.y;
+      stroke = exp(-zz * zz * 3000.0) * step(abs(dq.x), sz * (0.2 + 0.9 * draw));
+    } else if (type < 2.5) {
+      // arc: partial ring window
+      float rr = length(dq) - sz * 0.8;
+      float aa = atan(dq.y, dq.x);
+      stroke = exp(-rr * rr * 2200.0) * smoothstep(0.9, 0.2, abs(aa - (h1 * 6.2831))) * draw;
+    } else {
+      // dash: short capsule
+      vec2 da = vec2(cos(h2 * 6.2831), sin(h2 * 6.2831));
+      float t = clamp(dot(dq, da) / (sz * 0.6), 0.0, 1.0);
+      float dd = length(dq - da * sz * 0.6 * t);
+      stroke = exp(-dd * dd * 3200.0) * step(t, draw);
+    }
+    stroke *= chalk * (0.7 + 0.3 * rough) * life;
+    c += col * clamp(stroke, 0.0, 1.0) * amt * 1.2;
   }
-  ring = min(ring, 1.0) * amount;
-
-  // static soft halo around the blast point (replaces the old streaks)
-  float halo = exp(-r * r * 9.0) * 0.35;
-
-  // radiating warm streaks from the same point
-  float streaks = pow(0.5 + 0.5 * sin(a * 7.0 + time * 3.0), 3.0);
-  streaks *= exp(-r * 3.0) * 0.5;
-
-  // beat glow: brightens with the ring pulse
-  float beat = 0.5 + 0.5 * sin(time * 6.9);
-  float glow = (halo + streaks * 0.6 + ring * 0.8) * (0.7 + 0.6 * beat);
-
-  c += vec3(1.0, 0.72, 0.38) * glow * amount;
-  c = mix(c, src * vec3(1.12, 1.0, 0.9), ring * 0.35);
+  // white bloom strobe flashes on the beat frames 16, 24, 32, 65, 81 of the loop
+  float loopPh = fract(time / 3.0);
+  float fl = 0.0;
+  fl += exp(-pow((loopPh - 0.178) / 0.020, 2.0));
+  fl += exp(-pow((loopPh - 0.267) / 0.020, 2.0));
+  fl += exp(-pow((loopPh - 0.356) / 0.020, 2.0));
+  fl += exp(-pow((loopPh - 0.722) / 0.020, 2.0));
+  fl += exp(-pow((loopPh - 0.900) / 0.020, 2.0));
+  fl = min(fl, 1.0);
+  vec2 fpos = vec2((hash11(bi * 11.3) * 2.0 - 1.0) * 0.30 * ratio, (hash11(bi * 19.7) * 2.0 - 1.0) * 0.30);
+  float bloom = exp(-dot(p - fpos, p - fpos) * 18.0);
+  c += vec3(1.0) * (fl * 0.55 + bloom * fl * 0.8) * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

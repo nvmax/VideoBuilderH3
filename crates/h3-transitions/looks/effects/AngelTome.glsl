@@ -9,12 +9,74 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float A = clamp(amount, 0.0, 1.0);
+  float rate = 0.33;
+  float T = fract(time * rate);
   vec2 p = centred(uv);
   float r = length(p);
-  float a = atan(p.y, p.x);
-  float rays = pow(max(0.0, cos(a * float(8.0) + time * 0.4)), 2.0);
-  float fall = smoothstep(0.9, 0.05, r);
-  c += vec3(1.0, 0.95, 0.8) * rays * fall * amount * 0.7;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float wipe = smoothstep(0.0, 0.20, T);
+  float open = ease(smoothstep(0.10, 0.44, T));
+  float zoom = 1.0 + 2.2 * smoothstep(0.44, 0.62, T);
+  float flash = exp(-pow((T - 0.645) / 0.05, 2.0));
+  float burst = smoothstep(0.66, 0.72, T) * (1.0 - smoothstep(0.84, 0.92, T));
+  float fade = 1.0 - smoothstep(0.88, 1.0, T);
+  vec2 sp = p / zoom;
+  float sr = length(sp);
+  float sa = atan(sp.y, sp.x);
+  float wipeR = 1.35 * wipe;
+  float wipeM = smoothstep(wipeR, wipeR - 0.16, r);
+  float rb = 0.12 * smoothstep(0.42, 0.60, T) * (1.0 - smoothstep(0.62, 0.72, T));
+  vec3 pic = getColor(fold(uv)).rgb;
+  if (rb > 0.001) {
+    pic = mix(pic, radialBlur(uv, vec2(0.5), rb).rgb, clamp(rb * 5.0, 0.0, 1.0));
+  }
+  vec3 dark = pic * 0.10;
+  vec3 scene = vec3(0.0);
+  float bw = 0.055 + 0.115 * open;
+  float bh = 0.150 * (1.0 + 0.9 * smoothstep(0.0, 0.30, T));
+  vec2 bq = vec2(abs(sp.x) / max(bw, 0.001), sp.y / max(bh, 0.001));
+  float pageBox = max(bq.x, abs(bq.y));
+  float page = 1.0 - smoothstep(0.86, 1.0, pageBox);
+  float cover = (1.0 - smoothstep(0.05, 0.30, open)) * page;
+  float pages = open * page;
+  float curve = 1.0 - 0.35 * min(pow(abs(sp.x) / max(bw, 0.001), 2.0), 1.0);
+  vec3 pageCol = vec3(0.93, 0.90, 0.80) * curve;
+  vec2 fq = vec2((abs(sp.x) - bw * 0.5) / (bw * 0.42), sp.y / (bh * 0.62));
+  float feather = (1.0 - smoothstep(0.55, 1.0, length(fq * vec2(1.0, 0.42)))) * open;
+  float featherShaft = (1.0 - smoothstep(0.0, 0.06, abs(fq.x))) * (1.0 - smoothstep(0.4, 1.0, abs(fq.y))) * open;
+  vec3 gold = vec3(1.0, 0.84, 0.36);
+  float emblem = 1.0 - smoothstep(0.0, 0.055, length(sp) / max(bh, 0.001) * 0.5);
+  float rim = smoothstep(0.70, 0.98, pageBox) * page;
+  scene += gold * cover * (0.55 + 0.45 * emblem);
+  scene += pageCol * pages * 0.9;
+  scene += gold * feather * 0.85 + gold * featherShaft * 0.5;
+  scene += gold * rim * 0.7;
+  float spine = (1.0 - smoothstep(0.0, 0.030 + 0.05 * open, abs(sp.x))) * (1.0 - smoothstep(0.0, bh * 1.1, abs(sp.y)));
+  scene += vec3(1.0, 0.92, 0.62) * spine * (0.35 + 0.85 * open);
+  float rayRot = time * 0.5;
+  float rays = pow(abs(cos(sa * 6.0 + rayRot)), 6.0) + 0.5 * pow(abs(cos(sa * 11.0 - rayRot * 1.3)), 8.0);
+  float rayFall = smoothstep(0.95, 0.04, sr / (0.35 + 0.5 * zoom));
+  float rayEnv = (0.25 + 0.75 * open) * (0.5 + 0.9 * flash) + burst * 0.8;
+  scene += vec3(1.0, 0.93, 0.70) * rays * rayFall * rayEnv * 0.55;
+  for (int i = 0; i < 14; i++) {
+    float fi = float(i);
+    float fa = hash21(vec2(fi, 1.73)) * 6.28318;
+    float fsp = 0.25 + 0.55 * hash21(vec2(fi, 5.31));
+    float fph = hash21(vec2(fi, 9.17));
+    float ft = fract(T * (0.8 + fsp) + fph);
+    float fr = 0.10 + ft * (0.45 + 0.4 * fsp);
+    vec2 fp = vec2(cos(fa), sin(fa)) * fr;
+    float fsz = 0.012 + 0.014 * hash21(vec2(fi, 3.77));
+    vec2 dq = sp - fp;
+    float dca = cos(fa + 1.5708);
+    float sna = sin(fa + 1.5708);
+    vec2 lq = vec2(dca * dq.x + sna * dq.y, -sna * dq.x + dca * dq.y);
+    float fmask = 1.0 - smoothstep(0.4, 1.0, length(lq / vec2(fsz * 3.2, fsz)));
+    float fenv = smoothstep(0.0, 0.12, ft) * (1.0 - smoothstep(0.55, 0.95, ft));
+    scene += vec3(1.0) * fmask * fenv * (0.5 + 0.5 * open) * 0.8;
+  }
+  scene += vec3(1.0) * flash * (0.6 + 0.8 * rays * rayFall) * 1.2;
+  vec3 col = mix(dark, scene, wipeM);
+  col *= fade;
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

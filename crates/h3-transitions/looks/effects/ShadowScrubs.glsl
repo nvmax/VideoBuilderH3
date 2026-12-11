@@ -10,22 +10,40 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
+  float rate = 0.5;
+  float T = fract(time * rate);
   vec3 c = getColor(uv).rgb;
-  // shadow scrubs: a deep mottled shadow washes the frame toward black
-  float sweep = 0.55 + 0.42 * (0.5 + 0.5 * sin(time * 1.6 + 1.2));
-  float n1 = vnoise(vec2(uv.y * 5.0 + 3.7, time * 0.8 + 1.1)) - 0.5;
-  float n2 = vnoise(vec2(uv.y * 9.0 + 7.3, time * 1.3)) - 0.5;
-  float edge = sweep + n1 * 0.12 + n2 * 0.05;
-  float dark = 1.0 - smoothstep(edge - 0.50, edge + 0.02, uv.x);
-  float mottle = 0.62 + 0.58 * vnoise(vec2(uv.x * 5.0 + 2.5, uv.y * 5.0 + 4.5) + time * 0.2);
-  float amt = clamp(dark * mottle, 0.0, 1.0) * A;
-  c = mix(c, vec3(0.010, 0.010, 0.024), amt);
-  // heavy overall exposure collapse - the frame reads near-black
-  c *= mix(1.0, 0.15, A);
-  // faint scrubbed band near the right edge - the only tonal hint
-  float sweep2 = 0.64 + 0.32 * sin(time * 2.3 + 2.6);
-  float band = smoothstep(sweep2 - 0.11, sweep2 + 0.03, uv.x)
-             * (1.0 - smoothstep(sweep2 + 0.03, sweep2 + 0.20, uv.x));
-  c += vec3(0.075, 0.075, 0.105) * band * A;
+  float streak = vnoise(vec2(uv.x * 22.0, uv.y * 3.0 - time * 0.6)) - 0.5;
+  float glow = smoothstep(0.9, 0.0, length(centred(uv))) * (0.5 + 0.5 * sin(time * 2.0));
+  vec3 field = vec3(0.02, 0.00, 0.00) + vec3(0.30, 0.02, 0.02) * glow + vec3(0.18, 0.01, 0.01) * max(streak, 0.0);
+  c = mix(c, field, 0.75 * A);
+  float stepN = floor(T * 12.0);
+  float stepF = fract(T * 12.0);
+  float on = step(0.45, hash21(vec2(stepN, 7.0)));
+  float flash = on * smoothstep(0.0, 0.10, stepF) * (1.0 - smoothstep(0.55, 0.75, stepF));
+  vec2 spos = vec2(hash21(vec2(stepN, 13.0)), hash21(vec2(stepN, 29.0))) * 0.80 + 0.10;
+  float stype = floor(hash21(vec2(stepN, 43.0)) * 4.0);
+  vec2 d = (uv - spos) * vec2(ratio, 1.0);
+  vec2 dR = d + vec2(0.014, 0.0);
+  vec2 dB = d - vec2(0.014, 0.0);
+  float mR = 0.0; float mG = 0.0; float mB = 0.0;
+  if (stype < 1.0) {
+    mR = (1.0 - smoothstep(0.0, 0.045, abs(dR.x + (vnoise(vec2(dR.y * 30.0, stepN)) - 0.5) * 0.03))) * step(abs(dR.y), 0.30) * step(0.0, 1.0 - abs(dR.y) * 2.5);
+    mG = (1.0 - smoothstep(0.0, 0.045, abs(d.x + (vnoise(vec2(d.y * 30.0, stepN)) - 0.5) * 0.03))) * step(abs(d.y), 0.30) * step(0.0, 1.0 - abs(d.y) * 2.5);
+    mB = (1.0 - smoothstep(0.0, 0.045, abs(dB.x + (vnoise(vec2(dB.y * 30.0, stepN)) - 0.5) * 0.03))) * step(abs(dB.y), 0.30) * step(0.0, 1.0 - abs(dB.y) * 2.5);
+  } else if (stype < 2.0) {
+    mR = step(0.4, cos(atan(dR.y, dR.x) * 3.0)) * (1.0 - smoothstep(0.04, 0.15, length(dR)));
+    mG = step(0.4, cos(atan(d.y, d.x) * 3.0)) * (1.0 - smoothstep(0.04, 0.15, length(d)));
+    mB = step(0.4, cos(atan(dB.y, dB.x) * 3.0)) * (1.0 - smoothstep(0.04, 0.15, length(dB)));
+  } else if (stype < 3.0) {
+    mR = (1.0 - smoothstep(0.0, 0.028, abs(dR.y))) * (1.0 - smoothstep(0.10, 0.20, abs(dR.x)));
+    mG = (1.0 - smoothstep(0.0, 0.028, abs(d.y))) * (1.0 - smoothstep(0.10, 0.20, abs(d.x)));
+    mB = (1.0 - smoothstep(0.0, 0.028, abs(dB.y))) * (1.0 - smoothstep(0.10, 0.20, abs(dB.x)));
+  } else {
+    mR = (1.0 - smoothstep(0.0, 0.028, abs(length(dR - vec2(0.0, 0.10)) - 0.13))) * step(dR.y, 0.04);
+    mG = (1.0 - smoothstep(0.0, 0.028, abs(length(d - vec2(0.0, 0.10)) - 0.13))) * step(d.y, 0.04);
+    mB = (1.0 - smoothstep(0.0, 0.028, abs(length(dB - vec2(0.0, 0.10)) - 0.13))) * step(dB.y, 0.04);
+  }
+  c += vec3(mR, mG, mB) * flash * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
