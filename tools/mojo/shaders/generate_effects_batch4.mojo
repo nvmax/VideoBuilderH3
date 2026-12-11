@@ -1959,26 +1959,30 @@ def spec_hexatechring() -> String:
 
 def spec_horizontalreel() -> String:
     var uniforms = ""
-    uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the reel is")
+    uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the reel smear is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float scroll = fract(uv.x * 2.0 - time * 0.4);
-  float top = smoothstep(0.16, 0.14, uv.y);
-  float bot = smoothstep(0.16, 0.14, 1.0 - uv.y);
-  float strip = max(top, bot);
-  float holes = step(0.55, fract(scroll * 8.0)) * smoothstep(0.05, 0.03, abs(uv.y - 0.08)) +
-                step(0.55, fract(scroll * 8.0)) * smoothstep(0.05, 0.03, abs(uv.y - 0.92));
-  float frame = smoothstep(0.01, 0.0, abs(fract(scroll * 8.0) - 0.5) - 0.42) * strip;
-  c = mix(c, vec3(0.06), strip * amount * 0.9);
-  c = mix(c, vec3(0.85), holes * amount);
-  c = mix(c, vec3(0.3), frame * amount * 0.5);
+  // Horizontal Reel: the picture drags sideways like film spinning past the
+  // gate. The smear is biased along the reel's turning direction (a whip) and
+  // its strength breathes as the reel turns.
+  float dir = sin(time * 1.3);
+  float spin = 0.85 + 0.15 * sin(time * 2.0);
+  float blurAmt = 0.20 * amount * spin;
+
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 32; i++) {
+    float fi = float(i) / 31.0;
+    float off = fi * blurAmt * (0.35 + 0.65 * dir);
+    acc += getColor(vec2(uv.x + off, uv.y)).rgb;
+  }
+  vec3 c = acc / 32.0;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "HorizontalReel",
-        "A horizontal film reel scrolls",
+        "The picture smears sideways like a spinning reel",
         "Film",
-        "effect, capcut, horizontal, reel, film, sprocket",
+        "effect, capcut, horizontal, reel, blur, motion",
         uniforms,
         body,
     )
