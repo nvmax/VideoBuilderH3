@@ -9,15 +9,18 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
-  // Slow spin: the picture turns behind a fixed window.
-  float ang = time * 0.3 * amount;
-  vec3 c = getColor(fold(uncentred(rot2(p, ang)))).rgb;
-  // Hard corner vignette: straight-edged black wedges cut the corners to an octagon.
-  float u = abs(p.x) * 2.0 / ratio;
-  float v = abs(p.y) * 2.0;
-  float mask = 1.0 - smoothstep(1.14, 1.22, u + v);
-  float vig = clamp(amount * 1.25, 0.0, 1.0);
-  c *= mix(1.0, mask, vig);
+  float angle = -progress * PI * 0.5;
+  vec2 ru = rot2(p, angle);
+  float halfExtent = mix(0.25, 1.2, progress);
+  float feather = 0.08 * halfExtent;
+  float dist = max(abs(ru.x), abs(ru.y));
+  float mask = 1.0 - smoothstep(halfExtent - feather, halfExtent, dist);
+  vec3 texel = getColor(fold(uncentred(ru))).rgb;
+  vec3 c = mix(texel * 0.2, texel, mask);
+  c += vec3(0.15) * clamp((halfExtent - dist) / feather, 0.0, 1.0) * mask * amt;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

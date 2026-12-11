@@ -10,21 +10,58 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  float t = time;
-  vec3 photo = getColor(uv).rgb;
-  vec3 c = photo;
-  // album page-turn: a page sweeps across revealing the photo. Phase tuned so
-  // the turn is essentially complete at t~0.45 -> the frame reads as a
-  // full-bleed photo, matching CapCut's reference.
-  float prog = 0.5 + 0.5 * sin(t * 1.35 + 0.75);
-  float edge = 0.05 + prog * 1.05;
-  float pageM = smoothstep(edge - 0.012, edge + 0.012, uv.x);
-  float d = uv.x - edge;
-  float curl = exp(-d * d * 700.0);
-  vec3 pageCol = photo * 0.5 + vec3(0.05, 0.045, 0.04);
-  c = mix(c, pageCol, pageM * 0.75 * A);
-  c *= 1.0 - curl * 0.30 * A;
-  // subtle warm album tone so the full-frame state still differs from the base
-  c = mix(c, c * vec3(1.04, 1.0, 0.95), 0.55 * A);
+  float pr = clamp(progress, 0.0, 1.0);
+  float t = ease(pr);
+  float moveT = smoothstep(0.0, 0.75, t);
+  float rotT = smoothstep(0.0, 0.82, t);
+  float angle = mix(radians(160.0), 0.0, rotT);
+  float ca = cos(angle);
+  float sa = sin(angle);
+  float lt = fract(time / 3.0);
+  vec2 center = mix(vec2(0.82, 0.18), vec2(0.5, 0.5), moveT);
+  center += vec2(0.004 * sin(lt * 6.2831853), 0.003 * cos(lt * 6.2831853)) * A;
+  float bounceScale = 1.0 + 0.05 * (smoothstep(0.78, 0.90, t) - smoothstep(0.90, 1.0, t));
+  vec2 p = (uv - center) * vec2(ratio, 1.0) / bounceScale;
+  float k = 1.15 * sa;
+  float x = p.x / max(ca + k * p.x, 1e-4);
+  float d = 1.0 - k * x;
+  float y = p.y * d;
+  float hx = 0.36;
+  float hy = 0.36 * 0.72;
+  float card = step(abs(x), hx) * step(abs(y), hy);
+  vec3 bg = getColor(uv).rgb;
+  vec2 sp = (uv - (center + vec2(-0.055, 0.065))) * vec2(ratio, 1.0);
+  float sh = exp(-dot(sp, sp) / 0.045) * (0.22 + 0.25 * abs(sa));
+  bg *= 1.0 - clamp(sh, 0.0, 1.0) * A;
+  vec2 fuv = vec2(x / hx * 0.5 + 0.5, y / hy * 0.5 + 0.5);
+  float back = step(ca, 0.0);
+  fuv.x = mix(fuv.x, 1.0 - fuv.x, back);
+  float blurAmt = 0.018 * sign(sa) * exp(-pow((rotT - 0.5) / 0.22, 2.0)) * (1.0 - abs(ca));
+  vec3 face = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = -4; i <= 4; i++) {
+    float fi = float(i);
+    float w = exp(-fi * fi / 6.0);
+    face += getColor(fold(fuv + vec2(fi / 4.0 * blurAmt, 0.0))).rgb * w;
+    wsum += w;
+  }
+  face /= wsum;
+  vec3 L = normalize(vec3(-0.45, 0.55, 0.7));
+  vec3 N = vec3(sa, 0.0, ca);
+  float diff = max(dot(N, L), 0.0);
+  float shade = mix(0.58, 1.0, diff);
+  shade = mix(shade, shade * 0.72, back);
+  float edgeAO = 1.0 - 0.25 * smoothstep(0.82, 1.0, max(abs(x) / hx, abs(y) / hy));
+  vec3 cardCol = face * shade * edgeAO;
+  float sideMask = card * smoothstep(0.05, 0.4, abs(sa)) * step(hx * 0.9, abs(x)) * step(abs(x), hx);
+  float edgeCol = mix(0.02, 0.98, step(0.0, x * sa));
+  vec3 sideCol = getColor(fold(vec2(edgeCol, clamp(fuv.y, 0.0, 1.0)))).rgb * mix(0.62, 0.80, abs(sa));
+  vec3 c = bg;
+  c = mix(c, cardCol, card * A);
+  c = mix(c, sideCol, sideMask * A);
+  float env = smoothstep(0.0, 0.1, pr) * (1.0 - smoothstep(0.9, 1.0, pr));
+  c = mix(getColor(uv).rgb, c, env * A);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 7.13) - 0.5) * 0.03 * A * env;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

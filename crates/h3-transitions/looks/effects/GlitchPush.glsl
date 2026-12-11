@@ -9,21 +9,31 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 14.0);
-  vec2 p = uv;
-  vec3 c = getColor(uv).rgb;
-  // Displaced blocks: horizontal bands shoved sideways on the beat.
-  for (int b = 0; b < 22; b++) {
-    float fb = float(b);
-    float y0 = hash11(fb * 3.1 + tick);
-    float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
-    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.07;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
-  }
-  // RGB split on the whole frame.
-  float sp = 0.02 * (0.5 + 0.5 * sin(time * 9.0));
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float env = smoothstep(0.0, 0.2, pr) * (1.0 - smoothstep(0.75, 1.0, pr));
+  float zoomPulse = exp(-pow((pr - 0.5) / 0.22, 2.0));
+  float zoomFactor = mix(1.0, 0.15, zoomPulse);
+  vec2 zuv = (uv - 0.5) / zoomFactor + 0.5;
+  float stripIdx = floor(uv.y * 12.0);
+  float q80 = floor(pr * 80.0);
+  float primary = (hash21(vec2(stripIdx, q80)) * 2.0 - 1.0) * 0.08;
+  float secondary = (hash21(vec2(stripIdx + 37.0, q80 + 11.0)) * 2.0 - 1.0) * 0.08 * 0.4;
+  float stripShift = primary + secondary;
+  float vjit = (hash21(vec2(stripIdx + 91.0, q80 + 5.0)) * 2.0 - 1.0) * 0.04;
+  float scan = sin((uv.y + pr * 4.0) * 120.0 + lt * 6.2831853 * 8.0) * 0.0025;
+  vec2 guv = fold(zuv + vec2(stripShift, vjit + scan));
+  float tick = floor(lt * 24.0);
+  float fine = (hash21(vec2(stripIdx, tick)) * 2.0 - 1.0) * 0.012 * env;
+  vec3 c;
+  c.r = getColor(fold(guv + vec2(stripShift * 1.4 + fine, 0.0))).r;
+  c.g = getColor(fold(guv + vec2(stripShift * 0.9 - fine * 0.5, 0.0))).g;
+  c.b = getColor(fold(guv + vec2(-stripShift * 1.1, 0.0))).b;
+  float shiftStrength = clamp(env * A * 1.2, 0.0, 1.0);
+  vec3 base = getColor(uv).rgb;
+  vec3 col = mix(base, c, shiftStrength);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + tick * 4.61) - 0.5) * 0.03 * A * env;
+  col += grain;
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

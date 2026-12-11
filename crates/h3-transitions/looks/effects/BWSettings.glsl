@@ -10,8 +10,13 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, -0.1, -0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 1.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // Ambient breathing of the mix, scaled so it is exactly 0 at amount=0 and amount=1.
+  float breathe = 0.05 * sin(6.2831853 * lt) * am * (1.0 - am) * 4.0;
+  float m = clamp(am + breathe, 0.0, 1.0);
+  // LumiSaturation: mix toward the package grey weights (0.20854, 0.70209, 0.08937).
+  vec3 grey = vec3(dot(c, vec3(0.20854, 0.70209, 0.08937)));
+  vec3 outc = mix(c, grey, m);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

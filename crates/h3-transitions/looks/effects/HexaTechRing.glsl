@@ -9,15 +9,37 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  for (int i = 0; i < 6; i++) {
-    float fi = float(i);
-    float a = time * (0.5 + hash11(fi * 3.3)) + fi * 1.05;
-    vec2 pos = vec2(sin(a * 1.3 + fi), cos(a * 0.9 + fi * 2.0)) * 0.4;
-    vec2 pq = rot2(centred(uv) - pos, a * 2.0);
-    float tri = abs(pq.x) * 0.87 + abs(pq.y) * 0.5 - 0.12;
-    float poly = smoothstep(0.02, -0.02, tri);
-    c += vec3(0.3, 0.9, 1.0) * poly * amount * (0.4 + 0.6 * hash11(fi + floor(time * 3.0)));
-  }
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  vec2 p = centred(uv);
+  float edgeRadius = length(vec2(0.5 * ratio, 0.5));
+  float r1 = edgeRadius * pr * 1.0;
+  float r2 = edgeRadius * max(pr - 0.0893, 0.0) * 1.28;
+  float life = smoothstep(0.0, 0.04, pr) * (1.0 - smoothstep(1.0, 1.18, pr));
+  float ang = atan(p.y, p.x);
+  float sector = PI / 3.0;
+  float pm = length(p) * cos(floor(0.5 + ang / sector) * sector - ang);
+  float d1 = abs(pm - r1);
+  float d2 = abs(pm - r2);
+  float core1 = 1.0 - smoothstep(0.0, 0.012, d1);
+  float glow1 = 1.0 - smoothstep(0.0, 0.08, d1);
+  float core2 = 1.0 - smoothstep(0.0, 0.012, d2);
+  float glow2 = 1.0 - smoothstep(0.0, 0.08, d2);
+  float core = clamp(core1 + core2, 0.0, 1.0);
+  float glow = clamp(glow1 + glow2, 0.0, 1.0);
+  float passMask = clamp(core * 0.9 + glow * 0.4, 0.0, 1.0) * life;
+  vec2 dir = p / max(length(p), 1e-4);
+  float shift = 0.015 * passMask;
+  vec3 baseU = getColor(uv).rgb;
+  vec3 baseS = getColor(fold(uncentred(p + dir * shift))).rgb;
+  vec3 base = mix(baseU, baseS, 0.22 * passMask);
+  vec3 glowCol = vec3(1.0, 0.92, 0.78) * (core * 0.55 + glow * 0.35) * 0.85;
+  vec3 c = base + glowCol * life;
+  float br = 1.0 + 0.08 * sin(lt * 6.2831853 * 2.0) * A;
+  c += glowCol * (br - 1.0) * life;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 8.53) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

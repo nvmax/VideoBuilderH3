@@ -9,12 +9,59 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float a = atan(centred(uv).y, centred(uv).x);
-    float r = length(centred(uv));
-    float sides = float(6.0);
-    float poly_r = cos(PI / sides) / cos(mod(a + time * 0.5, 2.0 * PI / sides) - PI / sides);
-    float edge = smoothstep(0.02, 0.0, abs(r - poly_r * 0.35));
-    c += vec3(0.4, 0.9, 1.0) * edge * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
+  bool isC = uv.x >= 0.25 && uv.x <= 0.75 && uv.y >= 0.25 && uv.y <= 0.75;
+  bool isT = uv.y > 0.75;
+  bool isB = uv.y < 0.25;
+  bool isL = (!isC && !isT && !isB && uv.x < 0.25);
+  vec2 rc = vec2(0.5, 0.5);
+  vec2 off = vec2(0.0);
+  float scale = 1.0;
+  float op = 1.0;
+  float aC = smoothstep(0.0, 0.32, tc);
+  float backC = 1.0 + 2.7 * pow(aC - 1.0, 3.0) + 1.7 * pow(aC - 1.0, 2.0);
+  float aSide = smoothstep(0.0, 0.3, tc);
+  float press = smoothstep(1.47, 1.47 + 0.267, tc) * (1.0 - smoothstep(1.47 + 0.267, 1.47 + 0.534, tc));
+  float pressB = 1.0 + 0.55 * press;
+  float relT = clamp((tc - 2.0) / 0.333, 0.0, 1.0);
+  float rel = sin(relT * PI * 0.5);
+  float relC = clamp((tc - 2.0) / 0.2, 0.0, 1.0);
+  if (isC) {
+    rc = vec2(0.5, 0.5);
+    scale = mix(0.2, 1.0, backC) * (1.0 - 0.04 * press) * (1.0 - relC);
+    op = aC * (1.0 - relC);
+    off = vec2(0.0, -0.05 * press);
+  } else if (isT) {
+    rc = vec2(0.5, 0.875);
+    float yo = mix(6.0, 0.0, aSide) + 0.25 * press + 7.5 * rel;
+    off = vec2(0.0, yo);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  } else if (isB) {
+    rc = vec2(0.5, 0.125);
+    float yo = mix(-6.0, 0.0, aSide) - 0.25 * press - 7.5 * rel;
+    off = vec2(0.0, yo);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  } else if (isL) {
+    rc = vec2(0.125, 0.5);
+    float xo = mix(-6.0, 0.0, aSide) - 0.25 * press - 7.5 * rel;
+    off = vec2(xo, 0.0);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  } else {
+    rc = vec2(0.875, 0.5);
+    float xo = mix(6.0, 0.0, aSide) + 0.25 * press + 7.5 * rel;
+    off = vec2(xo, 0.0);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  }
+  vec2 suv = rc + (uv - rc - off) / max(scale, 0.001);
+  vec3 colr = getColor(fold(suv)).rgb * pressB;
+  vec3 bg = vec3(0.02);
+  vec3 c = mix(bg, colr, clamp(op, 0.0, 1.0) * amt);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.04;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

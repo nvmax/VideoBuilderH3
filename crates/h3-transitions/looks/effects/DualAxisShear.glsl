@@ -7,21 +7,35 @@
 
 // @param How strong the shear is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param Sway amplitude of the beat shear metronome.
+uniform float swayAmount; // = 0.8 (0.0 .. 1.0)
+// @param Strength of the per-beat flash: shear gain, darken and warm tint mix.
+uniform float flashStrength; // = 0.6 (0.0 .. 1.0)
+// @param Width of the flash window that scales the shear amplitude.
+uniform float flashWidth; // = 0.5 (0.0 .. 1.0)
+// @param Oscillations per beat of the shear waveform (1 to 4).
+uniform float swayFrequency; // = 2.0 (1.0 .. 4.0)
 
 vec4 effect(vec2 uv) {
-  // dual-axis shear, always active with wide envelope at t~0.45
-  float sx = (0.6 + 0.4 * sin(time * 1.6)) * 0.16 * amount;
-  float sy = (0.6 + 0.4 * cos(time * 1.3)) * 0.10 * amount;
-  float beat = 0.5 + 0.5 * sin(time * 2.0 + 0.8);
-  // horizontal band split across the waist: top half slides sideways
-  float split = (beat - 0.5) * 0.22 * amount;
-  float band = smoothstep(0.40, 0.50, uv.y);
-  vec2 duv = uv;
-  duv.x += sx * (uv.y - 0.5) + band * split;
-  duv.y += sy * (uv.x - 0.5);
-  // ghosted double image (smear)
-  vec3 c1 = getColor(fold(duv)).rgb;
-  vec3 c2 = getColor(fold(duv + vec2(0.035 * amount * beat, 0.0))).rgb;
-  vec3 c = mix(c1, c2, 0.35);
+  float TAU = 6.2831853;
+  float bt = progress * 4.0;
+  float bp = fract(bt);
+  float idx = floor(bt);
+  float osc = clamp(floor(swayFrequency + 0.5), 1.0, 4.0);
+  float E = smoothstep(0.0, 0.07, bp) * (1.0 - smoothstep(0.42, 0.66, bp)) * sin(bp * TAU * osc) + 0.20 * sin(bp * TAU);
+  float sg = clamp(swayAmount * 24.0, 0.0, 1.0) * (1.0 + 0.6 * clamp((swayAmount - 1.0 / 24.0) / 0.2, 0.0, 1.0));
+  float amtE = sg * (0.78 + 0.44 * flashStrength) * (0.55 + 0.45 * intensity);
+  float k = amtE * E;
+  float pad = 1.0 + 0.45 * abs(k);
+  vec2 q = (uv - 0.5) / pad + 0.5;
+  float dir = 1.0 - 2.0 * mod(idx, 2.0);
+  float axis = mod(idx, 2.0);
+  float amp = dir * k * (0.10 + flashWidth * 0.22);
+  vec2 wuv = q + vec2((q.y - 0.5) * amp * (1.0 - axis), (q.x - 0.5) * amp * axis);
+  wuv = clamp(wuv, 0.0, 1.0);
+  vec3 col = getColor(wuv).rgb;
+  col *= (1.0 - abs(k) * 0.05 * flashStrength);
+  col = mix(col, col * vec3(1.0, 0.98, 0.9), 0.04 * abs(k) * flashStrength);
+  vec3 c = mix(getColor(uv).rgb, col, clamp(amount, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

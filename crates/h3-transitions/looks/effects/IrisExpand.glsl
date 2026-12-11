@@ -9,13 +9,35 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.35);
-  float open = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float r = length(centred(uv));
-  float iris = smoothstep(open * 0.75, open * 0.75 - 0.06, r);
-  float edge = smoothstep(0.03, 0.0, abs(r - open * 0.75));
-  c = mix(c * 0.1, c, iris);
-  c = mix(c, vec3(0.9), edge * amount * 0.6);
+  float amt = clamp(amount, 0.0, 1.0);
+  float openT = smoothstep(0.0, 1.0, progress);
+  float R = mix(0.06, 1.25, openT);
+  float feather = mix(0.05, 0.12, openT);
+  vec2 p = centred(uv);
+  float r = length(p);
+  float ang = atan(p.y, p.x);
+  float insideMask = 1.0 - smoothstep(R - feather, R + feather, r);
+  vec3 blurC = blurDisc(uv, 0.008 * (1.0 - 0.65 * openT)).rgb;
+  vec3 cream = vec3(1.0, 0.97, 0.92);
+  float centerW = clamp(1.0 - r / max(R, 0.001), 0.0, 1.0);
+  vec3 insideCol = mix(blurC, cream, (0.5 + 0.2 * (1.0 - openT)) * centerW);
+  float focusMix = smoothstep(0.1, 1.0, openT);
+  insideCol = mix(insideCol, getColor(uv).rgb, focusMix);
+  vec3 outBlur = blurDisc(uv, 0.02).rgb;
+  vec3 outerGlow = outBlur * (1.0 - 0.25 * smoothstep(0.18, 1.15, r)) + cream * 0.15 * 0.75;
+  vec3 c = mix(outerGlow, insideCol, insideMask);
+  float ring = exp(-abs(r - R) * 36.0);
+  float bladeShape = pow(max(0.0, 1.0 - abs(fract((ang + 0.35 * 6.2831853 * openT) / 6.2831853 * 7.0) - 0.5) * 2.0), 1.8);
+  c += vec3(1.0, 0.91, 0.78) * bladeShape * ring * (1.0 - 0.55 * openT) * 0.26 * amt;
+  float edgeGlow = ring * 0.75 * (1.0 - smoothstep(0.72, 1.0, openT)) * 0.22;
+  c += vec3(1.0, 0.91, 0.78) * edgeGlow * amt;
+  vec2 grid = uv * vec2(70.0, 40.0);
+  vec2 gcell = floor(grid);
+  vec2 gf = fract(grid) - 0.5;
+  vec2 hpos = vec2(hash11(gcell.x + gcell.y * 7.0), hash11(gcell.x * 3.0 + gcell.y)) - 0.5;
+  float pdist = length(gf - hpos * 0.6);
+  float part = smoothstep(0.17, 0.0, pdist);
+  float tw = 0.5 + 0.5 * sin(time * 8.0 + hash11(gcell.x + gcell.y) * 6.28);
+  c += vec3(1.0, 0.9, 0.76) * part * exp(-abs(r - R) * 26.0) * tw * 0.35 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

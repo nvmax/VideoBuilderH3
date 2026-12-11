@@ -9,15 +9,79 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
   vec2 p = centred(uv);
-  vec2 q = abs(p) - vec2(0.22, 0.4);
-  float outside = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
-  float phone = smoothstep(0.03, 0.02, outside);
-  float edge = smoothstep(0.015, 0.0, abs(outside - 0.025));
-  c = mix(c, vec3(0.05), phone * amount * 0.7);
-  c = mix(c, vec3(0.7, 0.75, 0.85), edge * amount);
-  float notch = step(abs(p.x), 0.08) * step(0.38, p.y);
-  c = mix(c, vec3(0.02), notch * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float shrink = 1.0 - 0.18 * smoothstep(0.0, 0.17, pr);
+  float spin = 6.2831853 * smoothstep(0.17, 0.83, pr);
+  float tilt = -1.5707963 * sin(PI * clamp((pr - 0.17) / 0.66, 0.0, 1.0));
+  float zoomPeak = pow(sin(PI * clamp((pr - 0.40) / 0.35, 0.0, 1.0)), 2.0);
+  float spread = mix(0.49, 0.84, smoothstep(0.20, 0.50, pr));
+  spread = mix(spread, 0.30, smoothstep(0.70, 0.95, pr));
+  vec3 bg = vec3(0.015, 0.016, 0.02) + vec3(0.05, 0.052, 0.06) * exp(-dot(p, p) * 1.4);
+  vec3 c = bg;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float side = fi - 1.0;
+    float isMain = step(abs(side), 0.5);
+    float scale = shrink * mix(0.52, 1.0 + 0.10 * zoomPeak, isMain);
+    vec2 off = vec2(side * spread * ratio * 0.55, 0.0);
+    float spinI = spin + side * 0.35;
+    float tiltI = tilt * mix(0.5, 1.0, isMain);
+    vec2 lp = p - off;
+    vec2 b = rot2(lp / scale, -tiltI);
+    float cs = cos(spinI);
+    float faceC = max(abs(cs), 0.12);
+    float bx = b.x / faceC * sign(cs);
+    float by = b.y;
+    float hw = 0.20;
+    float hh = 0.42;
+    float rr = 0.05;
+    vec2 wq = abs(vec2(bx, by)) - vec2(hw - rr, hh - rr);
+    float sd = length(max(wq, vec2(0.0))) + min(max(wq.x, wq.y), 0.0) - rr;
+    float inBody = 1.0 - smoothstep(-0.004, 0.004, sd);
+    vec2 sq = abs(vec2(bx, by)) - vec2(hw - 0.022 - rr * 0.6, hh - 0.022 - rr * 0.6);
+    float sdS = length(max(sq, vec2(0.0))) + min(max(sq.x, sq.y), 0.0) - rr * 0.6;
+    float inScreen = (1.0 - smoothstep(-0.004, 0.004, sdS)) * step(0.0, cs);
+    vec2 sup = rot2(vec2(bx, by), tiltI) / vec2(0.178, 0.398) * 0.5 + 0.5;
+    vec3 photo = getColor(fold(clamp(sup, 0.0, 1.0))).rgb;
+    float lum = luma(photo);
+    photo = mix(vec3(lum), photo, 1.0 - 0.5 * zoomPeak);
+    photo = (photo - 0.5) * (1.0 + 0.3 * zoomPeak) + 0.5 + 0.12 * zoomPeak;
+    if (zoomPeak > 0.05) {
+      vec4 rb = radialBlur(clamp(sup, 0.0, 1.0), vec2(0.5), 0.10 * zoomPeak);
+      photo = mix(photo, rb.rgb, zoomPeak * 0.7);
+    }
+    float dim = mix(0.55, 1.0, isMain);
+    vec3 screenCol = photo * dim;
+    float softbox = exp(-pow((bx * 0.7 + by * 0.7 - 0.1) / 0.16, 2.0)) * 0.5;
+    float fres = pow(1.0 - abs(cs), 3.0) * 0.4;
+    float glassA = clamp(softbox + fres, 0.0, 0.29);
+    screenCol = mix(screenCol, vec3(0.9, 0.93, 1.0), glassA * step(0.0, cs));
+    float brushed = sin(by * 500.0) * 0.004;
+    vec3 bodyCol = vec3(0.62, 0.63, 0.66) + brushed;
+    bodyCol += vec3(0.25) * exp(-pow((bx + 0.16) / 0.1, 2.0)) * 0.3;
+    float rim = pow(1.0 - abs(cs), 5.0);
+    bodyCol += vec3(0.8, 0.82, 0.9) * rim * 0.5;
+    float back = step(cs, 0.0);
+    vec2 cq = vec2(bx + 0.10, by - 0.26);
+    vec2 cwq = abs(cq) - vec2(0.045, 0.06);
+    float plate = 1.0 - smoothstep(0.0, 0.006, length(max(cwq, vec2(0.0))) + min(max(cwq.x, cwq.y), 0.0) - 0.03);
+    float ring1 = 1.0 - smoothstep(0.006, 0.014, abs(length(cq - vec2(0.0, 0.03)) - 0.032));
+    float ring2 = 1.0 - smoothstep(0.006, 0.014, abs(length(cq - vec2(0.0, -0.03)) - 0.026));
+    vec2 gl = cq - vec2(-0.012, 0.042);
+    float glint = exp(-dot(gl, gl) * 900.0);
+    vec3 backCol = vec3(0.30, 0.31, 0.34);
+    backCol = mix(backCol, vec3(0.10), plate * 0.8);
+    backCol += vec3(0.7) * (ring1 + ring2) * 0.4;
+    backCol += vec3(1.0) * glint * 0.8;
+    vec3 phoneCol = mix(bodyCol, screenCol, inScreen);
+    phoneCol = mix(phoneCol, backCol, back * plate);
+    c = mix(c, phoneCol, inBody * mix(0.9, 1.0, isMain));
+  }
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 3.41) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

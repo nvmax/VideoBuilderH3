@@ -9,23 +9,29 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float a = amount;
-  // scrub seam sweeping across; mid-frame near t=0.45
-  float s = fract(time * 0.25 + 0.35) * 1.25 - 0.12;
-  // torn / noisy edge
-  float n = (vnoise(vec2(uv.y * 16.0, time * 1.3 + 2.0)) - 0.5) * 0.22;
-  // weak horizontal glitch slices
-  float bandId = floor(uv.y * 13.0);
-  float jit = (hash11(bandId + floor(time * 5.0) * 7.13) - 0.5) * 0.035 * a;
-  vec2 guv = fold(uv + vec2(jit, 0.0));
-  vec3 src = getColor(guv).rgb;
-  // slight RGB split hugging the seam
-  float near = 1.0 - clamp(abs(uv.x - s - n) * 7.0, 0.0, 1.0);
-  float dsp = near * 0.01 * a;
-  vec3 csp = vec3(getColor(fold(guv + vec2(dsp, 0.0))).r, src.g,
-                  getColor(fold(guv - vec2(dsp, 0.0))).b);
-  vec3 inv = 1.0 - csp;
-  float side = step(uv.x, s + n);
-  vec3 c = mix(csp, inv, side * a);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  vec2 o = vec2(0.004 / ratio, 0.004);
+  vec3 col = getColor(uv).rgb;
+  float l0 = luma(col);
+  float dx = abs(luma(getColor(fold(uv + vec2(o.x, 0.0))).rgb) - l0)
+           + abs(luma(getColor(fold(uv - vec2(o.x, 0.0))).rgb) - l0);
+  float dy = abs(luma(getColor(fold(uv + vec2(0.0, o.y))).rgb) - l0)
+           + abs(luma(getColor(fold(uv - vec2(0.0, o.y))).rgb) - l0);
+  float detail = (dx + dy) * 0.5 * 3.0;
+  float speedFactor = clamp(1.0 - 0.85 * detail, 0.0, 1.0);
+  float globalShift = fract(pr * 4.0 + lt);
+  float phase = fract(l0 + globalShift * speedFactor);
+  float bandIndex = floor(phase * 8.0);
+  float bandLum = bandIndex / 7.0;
+  vec3 poster = mix(vec3(bandLum), clamp(col * (bandLum / max(l0, 0.08)), 0.0, 1.0), 0.75);
+  float fb = fract(phase * 8.0);
+  float distToBoundary = min(fb, 1.0 - fb) / 8.0;
+  float edge = 1.0 - smoothstep(0.0, 0.04, distToBoundary);
+  vec3 c = clamp(poster + edge * 0.35, 0.0, 1.0);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 7.77) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

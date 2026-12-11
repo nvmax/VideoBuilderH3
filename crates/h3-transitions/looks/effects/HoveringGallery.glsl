@@ -9,30 +9,28 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // A 3x3 gallery of photo copies on a white sheet; tiles gently bob and sway.
-  vec3 base = getColor(uv).rgb;
-  float A = amount;
-  float gut = 0.02;
-  vec3 col = vec3(1.0);
-  for (int i = 0; i < 9; i++) {
+  vec3 c = getColor(uv).rgb;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float TAU = 6.2831853;
+  float camZ = 2.0;
+  for (int i = 0; i < 8; i++) {
     float fi = float(i);
-    float cx = mod(fi, 3.0);
-    float cy = floor(fi / 3.0);
-    float ph = hash21(vec2(cx, cy) + 7.31) * 6.28318;
-    float bob = sin(time * 1.4 + ph) * 0.05;
-    float sway = sin(time * 0.9 + ph * 1.7) * 0.014;
-    vec2 lo = vec2(cx / 3.0, cy / 3.0) + vec2(gut, gut) + vec2(sway, bob);
-    vec2 hi = vec2((cx + 1.0) / 3.0, (cy + 1.0) / 3.0) - vec2(gut, gut) + vec2(sway, bob);
-    vec2 loc = (uv - lo) / (hi - lo);
-    float hit = step(0.0, loc.x) * step(loc.x, 1.0) * step(0.0, loc.y) * step(loc.y, 1.0);
-    vec2 off = (hash21(vec2(cx, cy) + 3.77) - 0.5) * vec2(0.30, 0.22)
-             + (hash21(vec2(cy, cx) + 11.13) - 0.5) * vec2(0.22, 0.30);
-    vec2 ts = clamp((loc - 0.5) * 0.8 + 0.5 + off, 0.0, 1.0);
-    vec3 tile = getColor(ts).rgb;
-    vec2 e = min(loc, 1.0 - loc);
-    float aa = smoothstep(0.0, 0.02, min(e.x, e.y));
-    col = mix(col, tile, hit * aa);
+    float ang = fi * 0.7853981 + 0.4;
+    float rad = 0.25 + 0.06 * fi;
+    float zi = -0.35 + 0.12 * fi;
+    float sc = 0.16 + 0.018 * fi;
+    float spin = TAU * lt * (1.0 + fi);
+    float bob = sin(TAU * lt * (1.0 + mod(fi, 3.0)) + fi * 1.7) * 0.03;
+    vec2 wpos = vec2(cos(ang) * rad, sin(ang) * rad * 0.7) + vec2(0.0, bob);
+    float depth = camZ - zi;
+    vec2 worldHit = (uv - 0.5) * vec2(ratio, 1.0) * depth;
+    vec2 local = rot2(worldHit - wpos, -spin) / sc;
+    float inQuad = step(max(abs(local.x), abs(local.y)), 0.5);
+    vec2 luv = fold(local + 0.5);
+    vec3 layerCol = getColor(luv).rgb;
+    float opacity = (0.5 + 0.06 * fi) * am;
+    c = mix(c, layerCol, inQuad * opacity);
   }
-  vec3 c = mix(base, col, A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

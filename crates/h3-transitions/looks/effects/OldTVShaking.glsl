@@ -9,15 +9,35 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float jx = (hash11(floor(time * 12.0)) - 0.5) * 0.02 * amount;
-  float jy = (hash11(floor(time * 12.0) + 7.0) - 0.5) * 0.01 * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float t = time;
+  float tc = mod(t, 3.0);
+  float jx = (hash11(floor(t * 12.0)) - 0.5) * 0.02 * amt;
+  float jy = (hash11(floor(t * 12.0) + 7.0) - 0.5) * 0.01 * amt;
   vec2 uv2 = uv + vec2(jx, jy);
-  vec3 c = getColor(fold(uv2)).rgb;
-  float scan = 0.5 + 0.5 * sin(uv.y * 220.0 + time * 8.0);
-  c = mix(c, c * 0.88, scan * 0.3 * amount);
-  float roll = smoothstep(0.1, 0.0, abs(fract(uv.y - time * 0.5) - 0.5) - 0.4);
-  c += vec3(0.1) * roll * amount;
-  float flick = 0.92 + 0.08 * hash11(floor(time * 20.0));
-  c *= flick;
+  vec2 p = centred(uv2);
+  float sniff = sin(PI * tc / 3.0);
+  p /= vec2(1.0 - 0.16 * sniff, 1.0 - 0.12 * sniff);
+  float kick = 0.6 * exp(-tc * 4.0);
+  float dist = length(p);
+  p += normalize(p + 1e-5) * sin(dist * 39.0 - tc * 33.0) * kick * 0.025;
+  float tick = floor(t * 38.0);
+  float row = floor(p.y * 28.0);
+  float tear = step(0.85, hash21(vec2(row, tick)));
+  p.x += tear * 0.7 * 0.018 * sin(tick * 9.1);
+  vec2 suv = uncentred(p);
+  vec3 c = getColor(fold(suv)).rgb;
+  c = vec3(luma(c));
+  float ax = abs(p.x), ay = abs(p.y);
+  float ap = smoothstep(0.486, 0.504, max(ax, ay));
+  c = mix(c, vec3(0.009, 0.013, 0.012), ap);
+  float snow = hash21(floor(uv * vec2(245.0, 185.0)) + vec2(tick * 3.7));
+  float band = exp(-pow((uv.y - fract(t * 0.63)) / 0.09, 2.0));
+  c = mix(c, vec3(snow), 0.7 * (0.26 + 0.26 * band));
+  c += vec3(0.72, 0.84, 1.0) * step(0.977, snow) * 0.7 * 0.43;
+  float flash = 0.96 * exp(-tc * 5.0);
+  c += vec3(0.73, 0.86, 1.0) * flash * (0.14 + 0.72 * exp(-pow(uv.y / 0.017, 2.0)));
+  c *= 0.988 + 0.012 * cos(uv.y * 800.0);
+  c += exp(-pow((uv.x - 0.18) / 0.30, 2.0) - pow((uv.y - 0.97) / 0.016, 2.0)) * vec3(0.021, 0.025, 0.027);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

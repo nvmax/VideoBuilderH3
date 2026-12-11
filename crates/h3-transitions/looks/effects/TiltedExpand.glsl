@@ -9,20 +9,22 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  // animated tilt (~17 deg at t~0.45, amount=0.8) and expand (zoom ~1.35x)
-  float ang = amount * (0.30 + 0.16 * sin(time * 1.25));
-  float zoom = 1.0 + amount * (0.30 + 0.14 * sin(time * 1.7 + 0.8));
-  vec2 q = rot2(p, -ang);
-  float hx = 0.53 * ratio;
-  float hy = 0.56;
-  float mx = 1.0 - smoothstep(hx - 0.006, hx + 0.006, abs(q.x));
-  float my = 1.0 - smoothstep(hy - 0.006, hy + 0.006, abs(q.y));
-  float m = mx * my;
-  // expanded (cropped, magnified) content inside the tilted rect
-  vec2 sp = q / zoom;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  // uncovered frame corners fall to black background
-  c = mix(vec3(0.0), c, m);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 c = getColor(uv).rgb;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float win = smoothstep(0.1, 0.16, progress) * (1.0 - smoothstep(0.84, 0.9, progress));
+  float angle = radians(45.0) * progress + 0.10 * sin(6.2831853 * lt) * am;
+  vec2 p = rot2(centred(uv), angle);
+  float dm = abs(p.x) + abs(p.y);
+  float size = mix(0.05, 1.5, progress);
+  float glowWidth = 0.08;
+  float mask = 1.0 - smoothstep(size - glowWidth * 0.5, size, dm);
+  vec3 outc = mix(vec3(0.0), c, mask * win * am + (1.0 - win) * 0.0);
+  outc = mix(getColor(uv).rgb * 0.0, outc, 1.0);
+  float inner = size - glowWidth;
+  float outer = size + glowWidth;
+  float ring = smoothstep(inner, inner + glowWidth * 0.5, dm) * (1.0 - smoothstep(outer - glowWidth * 0.5, outer, dm));
+  float pulse = 0.6 + 0.4 * sin(6.2831853 * lt * 2.0);
+  outc += vec3(1.0, 0.95, 0.85) * 0.35 * ring * pulse * win * am;
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

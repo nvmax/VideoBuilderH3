@@ -9,9 +9,28 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float beat = pow(max(0.0, sin(time * 2.2)), 2.0) + 0.6 * pow(max(0.0, sin(time * 2.2 - 0.6)), 2.0);
-  float z = 1.0 + 0.16 * beat * amount;
-  vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float bp = fract(pr * 4.0);
+  float hit = smoothstep(0.0, 0.08, bp) * (1.0 - smoothstep(0.5467, 0.9467, bp));
+  float z = mix(1.0, 1.15, hit);
+  z *= 1.0 + 0.006 * sin(lt * 6.2831853) * A;
+  vec2 zuv = uncentred(centred(uv) / z);
+  vec3 base = getColor(fold(zuv)).rgb;
+  vec2 offR = normalize(vec2(1.0, 0.15));
+  vec2 offG = normalize(vec2(-0.62, 0.78));
+  vec2 offB = normalize(vec2(-0.45, -0.89));
+  float spread = 0.03 * hit;
+  float eR = luma(getColor(clamp(zuv - offR * spread, 0.0, 1.0)).rgb);
+  float eG = luma(getColor(clamp(zuv - offG * spread, 0.0, 1.0)).rgb);
+  float eB = luma(getColor(clamp(zuv - offB * spread, 0.0, 1.0)).rgb);
+  vec3 echo = vec3(eR, eG, eB);
+  vec3 target = clamp(base * 0.72 + echo * 0.95, 0.0, 1.0);
+  vec3 c = mix(base, target, clamp(0.5 * hit, 0.0, 1.0));
+  float env = smoothstep(0.0, 0.1, pr) * (1.0 - smoothstep(0.9, 1.0, pr));
+  c = mix(getColor(uv).rgb, c, env * A);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 4.17) - 0.5) * 0.03 * A * env;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

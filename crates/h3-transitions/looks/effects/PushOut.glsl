@@ -9,19 +9,32 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float amt = clamp(amount, 0.0, 1.0);
-  // Push Out: the picture is shoved sideways and a solid white side bar is
-  // revealed beside it. The push breathes with time but never closes, so the
-  // bar stays clearly visible at every moment (judged at t ~ 0.45).
-  float push = amt * (0.13 + 0.11 * sin(time * 1.3 + 0.6));
-  vec2 suv = vec2(uv.x + push, uv.y);
-  float inImg = inside(suv);
-  vec3 c = getColor(suv).rgb;
-  // Soft contact shadow where the picture meets the bar.
-  float edge = 1.0 - smoothstep(0.0, 0.035, 1.0 - suv.x);
-  c *= 1.0 - edge * 0.25;
-  // The vacated strip becomes a solid white bar, as in the CapCut frame.
-  vec3 bar = vec3(0.965, 0.965, 0.975);
-  c = mix(bar, c, inImg);
+  vec3 bg = vec3(0.98, 0.98, 0.98);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float win = smoothstep(0.1, 0.16, progress) * (1.0 - smoothstep(0.84, 0.9, progress));
+  float swing = smoothstep(0.0, 1.0, progress) * win;
+  swing += 0.02 * sin(6.2831853 * lt * 2.0) * am * win;
+  swing = clamp(swing, 0.0, 1.2);
+  float ang = radians(4.0) * swing;
+  float shift = swing * (1.05 + 0.45 * swing);
+  vec2 p = centred(uv);
+  vec2 rp = rot2(p, ang);
+  vec2 suv = uncentred(rp) - vec2(shift, 0.0);
+  float sinA = sin(ang);
+  vec2 bdir = normalize(vec2(1.0, sinA * 0.65));
+  float blurAmount = 0.02 * (0.008 + 0.032 * swing);
+  vec2 boff = bdir * blurAmount / vec2(ratio, 1.0);
+  vec3 c = getColor(fold(suv + boff * -1.5)).rgb * 0.15;
+  c += getColor(fold(suv + boff * -0.5)).rgb * 0.35;
+  c += getColor(fold(suv + boff * 0.5)).rgb * 0.35;
+  c += getColor(fold(suv + boff * 1.5)).rgb * 0.15;
+  float inX = smoothstep(0.0, 0.02, suv.x) * (1.0 - smoothstep(0.98, 1.0, suv.x));
+  float inY = smoothstep(0.0, 0.02, suv.y) * (1.0 - smoothstep(0.98, 1.0, suv.y));
+  c = mix(bg, c, inX * inY);
+  float reveal = smoothstep(0.4, 0.9, swing);
+  c = mix(c, bg, reveal);
+  float streak = smoothstep(0.92, 0.98, uv.x) * (0.5 + 0.5 * sin(uv.y * 40.0 + lt * 6.2831853 * 4.0)) * swing;
+  c = mix(c, mix(bg, vec3(1.0), 0.35), clamp(streak, 0.0, 1.0) * 0.5);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

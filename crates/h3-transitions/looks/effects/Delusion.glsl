@@ -9,26 +9,38 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 src = getColor(uv).rgb;
-  float amt = amount;
-  vec3 c = mix(vec3(luma(src)), src, 0.65);
-  c = c * 0.9 + 0.07;
-  c += vec3(-0.012, 0.0, 0.025);
-  for (int e = 1; e <= 3; e++) {
-    float fe = float(e);
-    float wob = sin(time * 0.9 + fe * 2.1);
-    vec2 off = vec2(wob * 0.05, 0.6 + 0.4 * cos(time * 0.7 + fe * 1.6)) * 0.06 * fe * amt;
-    vec3 gc = getColor(fold(uv + off)).rgb;
-    vec3 pale = mix(vec3(luma(gc)), vec3(0.88, 0.92, 1.0), 0.5);
-    c = mix(c, pale, (0.34 / fe) * amt);
-  }
-  vec4 zb = radialBlur(uv, vec2(0.5, 0.52), 0.22 * amt);
-  c = mix(c, zb.rgb, 0.3 * amt);
-  vec4 hb = blurDisc(uv, 0.02);
-  c = mix(c, hb.rgb, 0.25 * amt);
-  float d = length(centred(uv));
-  c *= 1.0 - 0.3 * amt * smoothstep(0.28, 0.75, d);
-  float gr = hash21(uv * vec2(ratio, 1.0) * 320.0 + floor(time * 18.0) * 0.0131);
-  c += (gr - 0.5) * 0.05 * amt;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float breathe = sin(6.2831853 * lt);
+  // Window the whole effect to progress 0.1-0.9, eased.
+  float e = ease(clamp((progress - 0.1) / 0.8, 0.0, 1.0));
+  float ang = radians(12.0) * e + 0.05 * breathe * am;
+  float zoom = mix(1.1, 0.5, e) * (1.0 + 0.02 * breathe * am);
+  vec2 p = centred(uv);
+  vec2 tp = rot2(p, ang) / zoom;
+  vec2 tuv = uncentred(tp);
+  // Tangent of the rotate+zoom path.
+  vec2 tang = vec2(-p.y, p.x);
+  tang = tang / (length(tang) + 0.00001);
+  float ramp = smoothstep(0.0, 0.8, e);
+  float boost = mix(0.4, 1.0, e);
+  float stepLen = 0.6 * ramp * boost * am;
+  vec2 off = tang * stepLen / vec2(ratio, 1.0);
+  // 7-tap motion blur, weights 0.42 centre / 0.15 / 0.09 / 0.05 each side.
+  vec3 acc = getColor(fold(tuv)).rgb * 0.42;
+  acc += getColor(fold(tuv + off)).rgb * 0.15;
+  acc += getColor(fold(tuv - off)).rgb * 0.15;
+  acc += getColor(fold(tuv + off * 2.0)).rgb * 0.09;
+  acc += getColor(fold(tuv - off * 2.0)).rgb * 0.09;
+  acc += getColor(fold(tuv + off * 3.0)).rgb * 0.05;
+  acc += getColor(fold(tuv - off * 3.0)).rgb * 0.05;
+  vec3 c = acc;
+  // Desaturation smoothstep(0.3,1)*0.35 plus softness*0.15 grayscale mix.
+  float desat = smoothstep(0.3, 1.0, e) * 0.35;
+  float soft = ramp * 0.15;
+  c = mix(c, vec3(luma(c)), clamp(desat + soft, 0.0, 1.0));
+  // fadeOut smoothstep(0.6,1)^2 toward black.
+  float fo = smoothstep(0.6, 1.0, e);
+  c *= 1.0 - fo * fo;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

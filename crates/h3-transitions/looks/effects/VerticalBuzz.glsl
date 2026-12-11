@@ -9,16 +9,18 @@
 uniform float amount; // = 0.7 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 11.0);
-  vec3 c = getColor(uv).rgb;
-  // Vertical bars of interference noise flicker across the picture.
-  float bar = floor(uv.x * ratio * 26.0);
-  float pick = hash21(vec2(bar, tick));
-  float hit = step(0.84, pick) * amount;
-  float noise = vnoise(vec2(uv.x * ratio * 55.0, uv.y * 3.0) + tick * 3.0);
-  c = mix(c, vec3(noise) * vec3(0.85, 1.0, 0.95), hit * 0.72);
-  // The bars drag a colour shadow with them.
-  float shadow = step(0.93, hash21(vec2(bar, tick + 4.0))) * amount;
-  c = mix(c, c * vec3(0.4, 1.1, 1.2) + 0.08, shadow * 0.5);
+  float amt = clamp(amount, 0.0, 1.0);
+  float bs = 0.2 * (1.0 - smoothstep(0.0, 0.1, progress));
+  float floorB = 0.05 * (0.6 + 0.4 * sin(time * 6.0));
+  bs = (bs + floorB) * amt;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 21; i++) {
+    float offset = float(i) * (2.0 * bs) / 20.0 - bs;
+    float ty = clamp(uv.y + offset, 0.0, 1.0);
+    sum += getColor(vec2(uv.x, ty)).rgb;
+  }
+  vec3 c = sum / 21.0;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.04;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

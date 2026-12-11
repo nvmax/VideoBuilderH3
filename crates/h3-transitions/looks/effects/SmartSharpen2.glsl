@@ -9,9 +9,41 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float e = edgeAt(uv, 0.003);
-  float mask = smoothstep(0.15, 0.5, e);
-  c = sharpenAt(uv, c, amount * (0.4 + 0.6 * mask));
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float sharpen = 0.9;
+  float range = 1.0;
+  float strength = 0.45;
+  float blur = 0.5;
+  float e1 = edgeAt(uv, 0.003);
+  float e2 = edgeAt(uv, 0.008);
+  float rang = smoothstep(0.0, 1.0, e1 * range + e2 * range * 0.5);
+  vec3 base = getColor(uv).rgb;
+  vec2 o = vec2(0.006 * blur / ratio, 0.006 * blur);
+  vec3 blurC = (getColor(fold(uv + vec2(o.x, 0.0))).rgb + getColor(fold(uv - vec2(o.x, 0.0))).rgb
+              + getColor(fold(uv + vec2(0.0, o.y))).rgb + getColor(fold(uv - vec2(0.0, o.y))).rgb) * 0.25;
+  float bl = luma(blurC);
+  float white = smoothstep(0.05, 0.5, luma(base) - bl) * rang;
+  float dark = smoothstep(0.05, 0.5, bl - luma(base)) * rang;
+  vec3 edgeCol = vec3(clamp(0.5 + 0.5 * (white - dark), 0.0, 1.0));
+  vec3 ov = mix(2.0 * base * edgeCol, 1.0 - 2.0 * (1.0 - base) * (1.0 - edgeCol), step(0.5, base));
+  vec2 o2 = o * 2.2;
+  vec3 blurC2 = (getColor(fold(uv + vec2(o2.x, 0.0))).rgb + getColor(fold(uv - vec2(o2.x, 0.0))).rgb
+               + getColor(fold(uv + vec2(0.0, o2.y))).rgb + getColor(fold(uv - vec2(0.0, o2.y))).rgb) * 0.25;
+  float bl2 = luma(blurC2);
+  float white2 = smoothstep(0.03, 0.4, luma(base) - bl2) * rang;
+  float dark2 = smoothstep(0.03, 0.4, bl2 - luma(base)) * rang;
+  vec3 edgeCol2 = vec3(clamp(0.5 + 0.5 * (white2 - dark2), 0.0, 1.0));
+  vec3 ov2 = mix(2.0 * base * edgeCol2, 1.0 - 2.0 * (1.0 - base) * (1.0 - edgeCol2), step(0.5, base));
+  float mask = smoothstep(0.15, 0.5, e1);
+  float br = 1.0 + 0.03 * sin(lt * 6.2831853 * 2.0) * A;
+  float amt = sharpen * strength * (0.4 + 0.6 * mask) * A * br;
+  vec3 c = mix(base, ov, clamp(amt, 0.0, 1.0));
+  c = mix(c, ov2, clamp(amt * 0.6, 0.0, 1.0));
+  float strip = smoothstep(0.4, 0.6, sin(uv.y * 40.0 + lt * 6.2831853));
+  c = mix(c, c * hsv2rgb(vec3(0.08, 0.6, 1.0)), strip * 0.15 * A);
+  c = mix(c, clamp((c - 0.5) * (1.0 + 0.2 * 0.4) + 0.5 + 0.03 * 0.4, 0.0, 1.0), 0.4);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 8.11) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

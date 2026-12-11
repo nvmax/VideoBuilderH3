@@ -11,19 +11,31 @@ uniform float radius; // = 0.035 (0.01 .. 0.07)
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Bokeh: bright parts of the picture bloom into discs of light.
-  vec3 c = vec3(0.0);
-  for (int i = 0; i < 14; i++) {
-    float a = float(i) * 0.4488;
-    vec2 o = vec2(cos(a), sin(a)) * radius / vec2(ratio, 1.0);
-    vec3 s = getColor(fold(uv + o)).rgb;
-    float l = luma(s);
-    c += s * smoothstep(0.25, 0.6, l);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float rad = radius * (1.0 + 0.10 * sin(6.2831853 * lt)) * am;
+  float T = 0.6;
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 20; i++) {
+    float a = float(i) * 2.399963;
+    float rr = sqrt((float(i) + 0.5) / 20.0) * rad;
+    vec2 o = vec2(cos(a), sin(a)) * rr / vec2(ratio, 1.0);
+    vec3 p = getColor(fold(uv + o)).rgb;
+    float s = p.r + p.g + p.b;
+    if (s > T * 3.0) p *= (1.0 + T);
+    acc += p;
   }
-  c /= 14.0;
-  vec3 orig = getColor(uv).rgb;
-  // A gentle overall softening keeps the darks from crunching.
-  vec3 soft = blurDisc(uv, radius * 0.5).rgb;
-  c = mix(mix(orig, soft, 0.15), c, 0.85);
-  return vec4(mix(orig, c, amount), 1.0);
+  vec3 c = acc / 20.0;
+  // Blue-channel 8x8 LUT grade (procedural stand-in for filter.png), mixed by intensity.
+  float b = clamp(c.b, 0.0, 1.0);
+  float rq = floor(clamp(c.r, 0.0, 1.0) * 8.0) / 7.0;
+  float bq = floor(b * 8.0) / 7.0;
+  vec3 lut = c;
+  lut.r *= mix(0.90, 1.12, bq);
+  lut.g *= mix(0.95, 1.05, bq);
+  lut.b *= mix(1.08, 0.92, bq);
+  lut = lut * 0.96 + vec3(0.03, 0.02, 0.05);
+  lut = mix(lut, lut * vec3(1.0, 0.98, 1.06), rq);
+  c = mix(c, lut, am);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,30 +9,18 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float phase = fract(time / 0.5);
   vec2 p = centred(uv);
-  float A = clamp(amount, 0.0, 1.0);
-  // heartbeat double-thump envelope
-  float ph = time * 2.6;
-  float beat = pow(0.5 + 0.5 * sin(ph), 2.0) + 0.55 * pow(0.5 + 0.5 * sin(ph - 0.85), 2.0);
-  beat = clamp(beat, 0.0, 1.3);
-
-  vec3 c = getColor(uv).rgb;
-
-  // ghost echoes: LARGER (divide-scale, so the copy extends beyond the base
-  // subject) + upward-offset duplicates that spread on the beat. min-blend
-  // darkens them into faint halos that read against the light backdrop.
-  float z1 = 1.0 + (0.10 + 0.14 * beat) * A;
-  vec2 g1 = uncentred(p / z1 - vec2(0.0, (0.06 + 0.08 * beat) * A));
-  vec3 e1 = getColor(fold(g1)).rgb;
-  float z2 = 1.0 + (0.20 + 0.24 * beat) * A;
-  vec2 g2 = uncentred(p / z2 - vec2(0.0, (0.12 + 0.14 * beat) * A));
-  vec3 e2 = getColor(fold(g2)).rgb;
-
-  float op = 0.45 * A;
-  c = mix(c, min(c, e1), op);
-  c = mix(c, min(c, e2), op * 0.6);
-
-  // faint white pulse on the beat
-  c += vec3(0.05) * beat * A;
+  float zoom = 1.02 + 0.38 * amt * exp(-phase * 6.0);
+  vec3 base = getColor(fold(uncentred(p / zoom))).rgb;
+  float es = mix(1.38, 4.99, phase);
+  vec3 echo = getColor(fold(uncentred(p / es))).rgb;
+  float op = 0.41 * (1.0 - phase) * amt;
+  vec3 c = mix(base, echo, op);
+  float br = 0.5 + 0.5 * sin(time * 4.0);
+  c *= (0.97 + 0.03 * br);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.04;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

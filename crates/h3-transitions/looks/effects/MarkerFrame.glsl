@@ -9,9 +9,31 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float m = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    float border = smoothstep(0.035, 0.035 * 0.5, m);
-    c = mix(c, vec3(0.2, 0.4, 1.0), border * amount);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float flow = 2.0;
+  vec2 p = centred(uv);
+  vec2 q = vec2(p.x, p.y / 0.88);
+  vec2 hb = vec2(0.5 * ratio - 0.09, 0.5 / 0.88 - 0.09);
+  vec2 wq = abs(q) - (hb - vec2(0.065));
+  float dBase = length(max(wq, vec2(0.0))) + min(max(wq.x, wq.y), 0.0) - 0.065;
+  float a = atan(q.y, q.x);
+  dBase += (sin(a * 3.0) * 0.012 + sin(a * 7.0 + 1.3) * 0.008) * flow * 0.5;
+  float drawHead = smoothstep(-0.03, 1.0, pr * 1.10);
+  float tp = fract((a + PI) / (2.0 * PI) + 0.06 * sin(3.0 * a) + 0.025 * sin(7.0 * a + 0.9));
+  float reveal = smoothstep(-0.015, 0.045, drawHead - tp);
+  float loopOffset = 0.011 * (sin(a * 9.0 + pr * 6.2831853 * (1.2 + flow * 0.3) + sin(a * 2.7) * 1.3)
+                     + sin(a * 5.0 - pr * 4.2 + 1.7)) * 0.5;
+  loopOffset += 0.002 * sin(lt * 6.2831853 * 3.0 + a * 2.0) * A;
+  float strand1 = exp(-pow((dBase + loopOffset) / 0.010, 2.0));
+  float strand2 = exp(-pow((dBase - loopOffset) / 0.010, 2.0));
+  float thread = clamp(strand1 + strand2, 0.0, 1.0) * reveal;
+  float depth = 0.75 + 0.45 * clamp(0.5 - dBase * 4.0, 0.0, 1.0);
+  float sparkle = 0.65 * max(0.0, sin(a * 14.0 - dBase * 140.0 + pr * 8.0 + lt * 6.2831853 * 2.0));
+  vec3 threadCol = vec3(0.93, 0.86, 0.78) * depth + vec3(1.0, 0.97, 0.9) * sparkle;
+  vec3 c = mix(getColor(uv).rgb, threadCol, thread * A);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 5.43) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

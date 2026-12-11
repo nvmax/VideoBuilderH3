@@ -9,10 +9,46 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float e = edgeAt(uv, 0.004);
-  float pulse = 0.5 + 0.5 * sin(time * 5.0);
-  float line = smoothstep(0.25, 0.6, e);
-  c += vec3(0.4, 0.8, 1.0) * line * pulse * amount;
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float t = pr * 1.45;
+  vec3 base = getColor(uv).rgb;
+  float l = luma(base);
+  float high = smoothstep(0.70, 0.74, l);
+  float low = 1.0 - smoothstep(0.32, 0.36, l);
+  float mid = clamp(1.0 - high - low, 0.0, 1.0);
+  float sweep = clamp(t / 1.25, 0.0, 1.0);
+  float iHigh = mix(0.30, 0.10, sweep);
+  float iLow = mix(0.20, 0.10, sweep);
+  float pH = pow(0.5 + 0.5 * sin(6.28318 * t / iHigh), 4.0);
+  float pM = pow(0.5 + 0.5 * sin(6.28318 * t / iHigh + 1.7), 4.0);
+  float pL = pow(0.5 + 0.5 * sin(6.28318 * t / iLow + 3.1), 4.0);
+  float gateHigh = smoothstep(0.05, 0.09, t);
+  float gateMid = smoothstep(0.25, 0.30, t);
+  float gateLow = smoothstep(0.75, 0.80, t);
+  float gHigh = mix(1.0, 2.0, sweep) + 0.35 * gateHigh;
+  float gMid = mix(mix(1.0, 1.8, smoothstep(0.25, 0.75, t)), 2.2, smoothstep(0.75, 1.25, t)) + 0.30 * gateMid;
+  float gLow = mix(1.0, 2.5, sweep) + 0.25 * gateLow;
+  float strobe = high * (pH - 0.5) * (gHigh - 1.0) * gateHigh
+               + mid * (pM - 0.5) * (gMid - 1.0) * gateMid
+               + low * (pL - 0.5) * (gLow - 1.0) * gateLow;
+  vec3 layered = base * (1.0 + strobe);
+  float flash = exp(-pow((t - 1.25) / 0.03, 2.0)) * 2.6;
+  layered += vec3(1.0, 0.96, 0.88) * flash;
+  float gsum = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.78539816 + 0.4;
+    vec2 o = vec2(cos(a), sin(a)) * 0.016 / vec2(ratio, 1.0);
+    gsum += luma(getColor(fold(uv + o)).rgb);
+  }
+  layered += vec3(0.851, 0.702, 0.416) * (gsum / 8.0) * high * gateHigh * 0.9;
+  float grainGain = mix(0.0, 0.1, sweep);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 260.0) + floor(lt * 30.0) * 5.71) - 0.5);
+  layered += grain * grainGain * low * gateLow;
+  float recover = 1.0 - smoothstep(1.3, 1.45, t);
+  vec3 c = mix(base, layered, recover * A);
+  float amb = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 3.31) - 0.5) * 0.03 * A;
+  c += amb;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

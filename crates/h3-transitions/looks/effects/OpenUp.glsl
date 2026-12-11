@@ -10,11 +10,13 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.4);
-  float open = ease(clamp(t2 * 1.8, 0.0, 1.0));
-  float bar = smoothstep(open * 0.5, open * 0.5 - 0.04, abs(uv.y - 0.5));
-  float edge = smoothstep(0.02, 0.0, abs(abs(uv.y - 0.5) - open * 0.5));
-  c = mix(c * 0.12, c, bar);
-  c = mix(c, vec3(0.9), edge * amount * 0.6);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float feather = 0.01;
+  float edge = progress + 0.012 * sin(6.2831853 * lt * 2.0) * am;
+  float mask = smoothstep(edge - feather, edge + feather, uv.y);
+  vec3 outc = c * mask;
+  float edgeGlow = smoothstep(0.035, 0.0, abs(uv.y - edge)) * (0.5 + 0.5 * sin(6.2831853 * lt * 3.0));
+  outc += vec3(0.10, 0.12, 0.16) * edgeGlow * am;
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

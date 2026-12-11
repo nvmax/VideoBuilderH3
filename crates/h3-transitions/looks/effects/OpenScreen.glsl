@@ -9,15 +9,27 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.4);
-  float open = ease(clamp(t2 * 1.8, 0.0, 1.0));
-  vec2 q = abs(uv - 0.5);
-  float sx = smoothstep(open * 0.5, open * 0.5 - 0.03, q.x);
-  float sy = smoothstep(open * 0.4, open * 0.4 - 0.03, q.y);
-  float screen = sx * sy;
-  float edge = smoothstep(0.02, 0.0, abs(q.x - open * 0.5)) + smoothstep(0.02, 0.0, abs(q.y - open * 0.4));
-  c = mix(c * 0.15, c, screen);
-  c = mix(c, vec3(0.85, 0.9, 1.0), edge * amount * 0.6);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float expoOut = 1.0 - pow(2.0, -10.0 * pr);
+  float lineHalfHeight = mix(0.002, 0.55, expoOut);
+  float screenMask = 1.0 - smoothstep(lineHalfHeight, lineHalfHeight + 0.04, abs(uv.y - 0.5));
+  float shift = 0.004 * (1.0 - 0.5 * pr);
+  float tick = floor(lt * 24.0);
+  float noise = hash21(uv * vec2(640.0, 360.0) + vec2(pr * 173.0, pr * 97.0) + tick * 3.17);
+  float flick = hash21(vec2(floor(pr * 120.0) + tick, 7.13)) * 0.2 * (1.0 - smoothstep(0.0, 0.6, pr));
+  float scan = 1.0 - 0.28 * (0.5 + 0.5 * sin(uv.y * 900.0 / ratio + lt * 6.2831853 * 8.0));
+  vec3 c;
+  c.r = getColor(fold(uv + vec2(shift, 0.0))).r;
+  c.g = getColor(uv).g;
+  c.b = getColor(fold(uv - vec2(shift, 0.0))).b;
+  c *= scan * (1.0 - 0.18 * noise) * (1.0 - flick);
+  float y = abs(uv.y - 0.5);
+  vec3 glow = vec3(0.75, 0.9, 1.0) * 0.22 * exp(-y * 18.0);
+  c = c * screenMask + glow * screenMask * 0.8;
+  vec3 dark = getColor(uv).rgb * 0.08;
+  vec3 cc = mix(dark, c, screenMask);
+  vec3 outc = mix(getColor(uv).rgb, cc, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

@@ -664,22 +664,25 @@ def spec_sparkle2() -> String:
     uniforms += param_line("amount", "float", "1.0", "0.0", "2.0", "How bright the sparkles are")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  for (int i = 0; i < 48; i++) {
-    float alive = step(float(i) + 0.5, float(count));
-    float fi = float(i);
-    float x = (hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio;
-    float y = (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5;
-    float ph = hash11(fi * 3.3 + 8.2) * 6.28;
-    float rate = 1.5 + hash11(fi * 7.7 + 2.9) * 4.0;
-    float tw = 0.3 + 0.7 * pow(max(sin(time * rate + ph), 0.0), 3.0);
-    vec2 q = p - vec2(x, y);
-    float r = length(q);
-    float star = smoothstep(0.02, 0.0, r);
-    float spikes = smoothstep(0.005, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(0.07, 0.0, r);
-    c += vec3(1.0, 0.97, 0.88) * (star * 1.8 + spikes * 1.0) * tw * alive * amount;
-  }
-  return vec4(c, 1.0);
+  float am = clamp(amount, 0.0, 2.0);
+  float lt = fract(time / 3.0);
+  float TAU = 6.2831853;
+  // Highlight extraction: blur and threshold so sparkles ride the bright parts.
+  vec3 blur = blurDisc(uv, 0.03).rgb;
+  float hl = smoothstep(0.35, 0.8, luma(blur));
+  // Gradient-noise sparkle field drifting on a circular path (loop-seamless evolution).
+  vec2 drift = vec2(cos(TAU * lt), sin(TAU * lt)) * 1.5;
+  vec2 sp = uv * vec2(ratio, 1.0) * float(count) * 0.5 + drift;
+  float noise = vnoise(sp);
+  float sparkle = pow(noise, 4.0) * 1.6;
+  float noise2 = vnoise(sp * 2.3 + 17.0);
+  sparkle += pow(noise2, 6.0) * 0.9;
+  vec3 tint = mix(vec3(1.0, 0.95, 0.8), vec3(0.8, 0.9, 1.0), noise);
+  vec3 spark = tint * sparkle * hl * am;
+  // Screen-blend the sparkle layers over the frame (two passes, like the package's layered gains).
+  c = 1.0 - (1.0 - c) * (1.0 - clamp(spark, 0.0, 1.0));
+  c = 1.0 - (1.0 - c) * (1.0 - clamp(spark * 0.5, 0.0, 1.0));
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "Sparkle2",
@@ -1794,17 +1797,19 @@ def spec_verticalbuzz() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.7", "0.0", "1.0", "How strong the buzz is")
     var body = """vec4 effect(vec2 uv) {
-  float tick = floor(time * 11.0);
-  vec3 c = getColor(uv).rgb;
-  // Vertical bars of interference noise flicker across the picture.
-  float bar = floor(uv.x * ratio * 26.0);
-  float pick = hash21(vec2(bar, tick));
-  float hit = step(0.84, pick) * amount;
-  float noise = vnoise(vec2(uv.x * ratio * 55.0, uv.y * 3.0) + tick * 3.0);
-  c = mix(c, vec3(noise) * vec3(0.85, 1.0, 0.95), hit * 0.72);
-  // The bars drag a colour shadow with them.
-  float shadow = step(0.93, hash21(vec2(bar, tick + 4.0))) * amount;
-  c = mix(c, c * vec3(0.4, 1.1, 1.2) + 0.08, shadow * 0.5);
+  float amt = clamp(amount, 0.0, 1.0);
+  float bs = 0.2 * (1.0 - smoothstep(0.0, 0.1, progress));
+  float floorB = 0.05 * (0.6 + 0.4 * sin(time * 6.0));
+  bs = (bs + floorB) * amt;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 21; i++) {
+    float offset = float(i) * (2.0 * bs) / 20.0 - bs;
+    float ty = clamp(uv.y + offset, 0.0, 1.0);
+    sum += getColor(vec2(uv.x, ty)).rgb;
+  }
+  vec3 c = sum / 21.0;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.04;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -2330,21 +2335,33 @@ def spec_lensblur() -> String:
     uniforms += param_line("radius", "float", "0.035", "0.01", "0.07", "How big the bokeh discs are")
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the bokeh is")
     var body = """vec4 effect(vec2 uv) {
-  // Bokeh: bright parts of the picture bloom into discs of light.
-  vec3 c = vec3(0.0);
-  for (int i = 0; i < 14; i++) {
-    float a = float(i) * 0.4488;
-    vec2 o = vec2(cos(a), sin(a)) * radius / vec2(ratio, 1.0);
-    vec3 s = getColor(fold(uv + o)).rgb;
-    float l = luma(s);
-    c += s * smoothstep(0.25, 0.6, l);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float rad = radius * (1.0 + 0.10 * sin(6.2831853 * lt)) * am;
+  float T = 0.6;
+  vec3 acc = vec3(0.0);
+  for (int i = 0; i < 20; i++) {
+    float a = float(i) * 2.399963;
+    float rr = sqrt((float(i) + 0.5) / 20.0) * rad;
+    vec2 o = vec2(cos(a), sin(a)) * rr / vec2(ratio, 1.0);
+    vec3 p = getColor(fold(uv + o)).rgb;
+    float s = p.r + p.g + p.b;
+    if (s > T * 3.0) p *= (1.0 + T);
+    acc += p;
   }
-  c /= 14.0;
-  vec3 orig = getColor(uv).rgb;
-  // A gentle overall softening keeps the darks from crunching.
-  vec3 soft = blurDisc(uv, radius * 0.5).rgb;
-  c = mix(mix(orig, soft, 0.15), c, 0.85);
-  return vec4(mix(orig, c, amount), 1.0);
+  vec3 c = acc / 20.0;
+  // Blue-channel 8x8 LUT grade (procedural stand-in for filter.png), mixed by intensity.
+  float b = clamp(c.b, 0.0, 1.0);
+  float rq = floor(clamp(c.r, 0.0, 1.0) * 8.0) / 7.0;
+  float bq = floor(b * 8.0) / 7.0;
+  vec3 lut = c;
+  lut.r *= mix(0.90, 1.12, bq);
+  lut.g *= mix(0.95, 1.05, bq);
+  lut.b *= mix(1.08, 0.92, bq);
+  lut = lut * 0.96 + vec3(0.03, 0.02, 0.05);
+  lut = mix(lut, lut * vec3(1.0, 0.98, 1.06), rq);
+  c = mix(c, lut, am);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "LensBlur",

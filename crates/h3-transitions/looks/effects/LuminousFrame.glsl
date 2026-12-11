@@ -9,12 +9,27 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float pulse = 0.6 + 0.4 * sin(time * 3.0);
-  float d = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y));
-  float border = smoothstep(0.05, 0.0, d);
-  float core = smoothstep(0.02, 0.0, d);
-  c += vec3(0.4, 0.7, 1.0) * border * pulse * amount * 0.6;
-  c += vec3(0.9, 0.95, 1.0) * core * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+  float radius = length(p);
+  float angle01 = atan(p.y, p.x) / (2.0 * PI) + 0.5;
+  float angularProgress = smoothstep(0.0, 1.0, progress);
+  float angleMask = 1.0 - smoothstep(angularProgress - 0.3, angularProgress + 0.3, angle01);
+  float diamondSize = mix(0.08, 0.9, progress);
+  float diamondMask = smoothstep(diamondSize + 0.015, diamondSize - 0.015, abs(p.x) + abs(p.y));
+  float revealMask = diamondMask * angleMask;
+  vec3 base = getColor(uv).rgb;
+  float maxCh = max(max(base.r, base.g), base.b);
+  vec2 d = vec2(0.004 / ratio, 0.004);
+  vec3 diag = (getColor(fold(uv + d)).rgb + getColor(fold(uv - d)).rgb + getColor(fold(uv + vec2(d.x, -d.y))).rgb + getColor(fold(uv - vec2(d.x, -d.y))).rgb) * 0.25;
+  vec3 bloomColor = mix(base, diag, 0.35 * smoothstep(0.55, 0.9, maxCh));
+  float edgeMag = edgeAt(uv, 0.003);
+  vec3 glowColor = vec3(0.3, 0.8, 1.0);
+  float shim = 0.8 + 0.2 * sin(time * 8.0);
+  vec3 c = mix(base, bloomColor, 0.35 * revealMask);
+  c += glowColor * edgeMag * 0.6 * (0.6 + 0.4 * progress) * revealMask * shim * amt;
+  c += glowColor * exp(-pow((radius - progress * 0.65) * 15.0, 2.0)) * revealMask * 0.4 * amt;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

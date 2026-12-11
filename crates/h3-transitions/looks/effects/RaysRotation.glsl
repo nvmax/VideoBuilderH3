@@ -9,12 +9,32 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float amt = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float rays = pow(max(0.0, cos(a * float(10.0) + time * 0.6)), 4.0);
-  float fall = smoothstep(0.9, 0.05, r);
-  c += vec3(1.0, 0.9, 0.55) * rays * fall * amount * 0.7;
+  float radius = length(p);
+  float radiusNorm = clamp(radius / length(vec2(0.5 * ratio, 0.5)), 0.0, 1.0);
+  float angle = atan(p.y, p.x);
+  float env = sin(progress * PI);
+  float outerMask = smoothstep(0.18, 0.95, radiusNorm);
+  float rotation = 1.2 * env * outerMask * (0.35 + radiusNorm * 1.4);
+  float delta = (0.015 + radiusNorm * 0.06) * (0.6 + env * 0.4) * 0.45;
+  vec3 acc = vec3(0.0);
+  float offs[4]; offs[0] = 0.0; offs[1] = delta; offs[2] = -delta; offs[3] = 2.2 * delta;
+  float wts[4]; wts[0] = 1.0; wts[1] = 0.65; wts[2] = 0.65; wts[3] = 0.45;
+  for (int i = 0; i < 4; i++) {
+    float a = angle + rotation + offs[i];
+    vec2 sp = vec2(cos(a), sin(a)) * radius;
+    acc += getColor(fold(uncentred(sp))).rgb * wts[i];
+  }
+  acc /= 2.75;
+  acc = mix(acc, vec3(1.0, 0.9, 0.75), 0.35 + 0.65 * 0.35);
+  vec3 base = getColor(uv).rgb;
+  float m = clamp(env * 0.65 * outerMask, 0.0, 1.0);
+  vec3 c = mix(base, acc, m * amt);
+  float s = sin(angle * 24.0 + progress * 9.0);
+  float bands = s * s * s * smoothstep(0.35, 0.95, radiusNorm) * outerMask * 0.79 * env;
+  c += vec3(1.0, 0.9, 0.75) * bands * amt;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

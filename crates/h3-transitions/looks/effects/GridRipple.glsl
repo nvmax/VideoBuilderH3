@@ -9,13 +9,55 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float d = length(p);
-  float rip = sin(d * 20.0 - time * 3.0) * 0.015 * amount;
-  vec2 duv = uv + normalize(p + 0.0001) * rip / vec2(ratio, 1.0);
-  vec3 c = getColor(fold(duv)).rgb;
-  float gx = abs(fract(duv.x * 5.0) - 0.5);
-  float gy = abs(fract(duv.y * 4.0) - 0.5);
-  c = mix(c, vec3(0.9), smoothstep(0.02, 0.0, min(gx, gy)) * amount * 0.6);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 base = getColor(uv).rgb;
+  float am = clamp(amount, 0.0, 1.0);
+  float t = fract(time / 3.0) * 3.0;
+  vec2 g = uv * 10.0;
+  vec2 cell = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float c = cell.x;
+  float r = cell.y;
+  vec2 tc = vec2(c - 5.5, 5.5 - r);
+  float dist = length(tc);
+  // Bob: three 150ms sinusoidal in-out phases (0 -> 1.2 -> -0.8 -> 0) from 300+dist*35 ms.
+  float bobStart = 0.30 + dist * 0.035;
+  float z = 0.0;
+  float bt = (t - bobStart) / 0.15;
+  if (bt > 0.0 && bt < 3.0) {
+    float ph = bt - floor(bt);
+    float s = 0.5 * (1.0 - cos(PI * ph));
+    float phIdx = floor(bt);
+    if (phIdx < 0.5) z = mix(0.0, 1.2, s);
+    else if (phIdx < 1.5) z = mix(1.2, -0.8, s);
+    else z = mix(-0.8, 0.0, s);
+  }
+  // Vanish scale 1 -> 0 (Back.In) at 1100+dist*35 ms over 350ms.
+  float vStart = 1.10 + dist * 0.035;
+  float vt = clamp((t - vStart) / 0.35, 0.0, 1.0);
+  float backIn = vt * vt * (2.70158 * vt - 1.70158);
+  // Reveal scale 0 -> 1 (Back.Out) at 1900+dist*30 ms over 350ms.
+  float rStart = 1.90 + dist * 0.030;
+  float rt = clamp((t - rStart) / 0.35, 0.0, 1.0);
+  float backOut = 1.0 + 2.70158 * pow(rt - 1.0, 3.0) + 1.70158 * pow(rt - 1.0, 2.0);
+  float scale;
+  if (t < vStart) scale = 1.0;
+  else if (t < vStart + 0.35) scale = 1.0 - backIn;
+  else if (t < rStart) scale = 0.0;
+  else if (t < rStart + 0.35) scale = backOut;
+  else scale = 1.0;
+  // Parallax lift: higher z scales the tile up and pushes it outward from frame centre.
+  float liftScale = 1.0 + z * 0.10 * am;
+  float effScale = max(scale * liftScale, 0.0001);
+  vec2 tileCentre = (cell + 0.5) / 10.0;
+  vec2 outward = (tileCentre - 0.5) * z * 0.05 * am;
+  vec2 suv = uv - outward;
+  vec2 q = (fract(suv * 10.0) - 0.5);
+  vec2 atlasUV = (cell + q / effScale + 0.5) / 10.0;
+  float vis = step(max(abs(q.x), abs(q.y)), 0.5 * effScale);
+  vec3 tileCol = getColor(fold(atlasUV)).rgb;
+  // Depth shading: lifted tiles darken slightly so the lift reads as height.
+  tileCol *= 1.0 - clamp(z, 0.0, 1.2) * 0.10 * am;
+  vec3 outc = mix(base, tileCol, clamp(vis, 0.0, 1.0) * am + (1.0 - am) * 0.0);
+  outc = mix(outc, base, 1.0 - clamp(vis, 0.0, 1.0));
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

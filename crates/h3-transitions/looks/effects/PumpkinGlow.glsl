@@ -9,9 +9,67 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 0.6, 0.15), 0.45, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float time3 = lt * 3.0;
+  vec2 p = centred(uv);
+  float sw = 0.2 * sin(lt * 6.2831853) + 0.05 * sin(lt * 6.2831853 * 2.0);
+  vec2 sp = rot2(p, sw) + vec2(0.03 * sin(lt * 6.2831853), 0.02 * cos(lt * 6.2831853));
+  float fog = vnoise(sp * 1.8) * 0.5 + vnoise(sp * 4.5) * 0.5;
+  vec3 fogCol = vec3(0.16, 0.11, 0.20);
+  vec3 c = mix(getColor(uv).rgb, fogCol, fog * 0.6 * A);
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float m0 = step(fi, 0.5);
+    vec2 pos = mix(vec2(0.35, -0.05 + 0.03 * cos(lt * 6.2831853)),
+                   vec2(-0.45, -0.1 + 0.04 * sin(lt * 6.2831853)), m0);
+    float scl = mix(0.45, 0.55, m0);
+    vec2 q = (p - pos) / scl;
+    float body = length(vec2(q.x * 0.78, q.y * 1.1)) - 1.0 + 0.08 * sin(q.x * 12.0);
+    float inBody = 1.0 - smoothstep(-0.02, 0.02, body);
+    vec2 e1 = q - vec2(-0.4, 0.1);
+    vec2 e2 = q - vec2(0.4, 0.1);
+    float eye = min(1.0 - smoothstep(0.0, 0.16, length(e1 * vec2(1.0, 1.4))),
+                    1.0 - smoothstep(0.0, 0.16, length(e2 * vec2(1.0, 1.4))));
+    float mouth = 1.0 - smoothstep(0.0, 0.1, abs(length((q - vec2(0.0, 0.42)) * vec2(0.9, 1.6)) - 0.34));
+    mouth *= step(q.y, -0.05);
+    float carve = clamp(eye + mouth, 0.0, 1.0);
+    float flick = 0.5 + 0.5 * sin(lt * 6.2831853 * 3.0 + fog * 3.0);
+    float inner = carve * (0.7 + flick * 0.3);
+    float rim = (1.0 - smoothstep(-0.25, 0.0, body)) * inBody * 0.2;
+    vec3 pumpCol = vec3(0.45, 0.20, 0.05) * (0.6 + 0.4 * fog);
+    pumpCol += vec3(1.0, 0.55, 0.0) * (inner + rim);
+    float sweep = 0.5 + 0.5 * sin(q.x * 3.0 - lt * 6.2831853);
+    pumpCol *= 1.0 - 0.35 * sweep * inBody;
+    c = mix(c, pumpCol, inBody * A);
+    float halo = exp(-max(body, 0.0) * 3.0) * (0.5 + 0.5 * flick);
+    c += vec3(1.0, 0.55, 0.0) * halo * 0.25 * A;
+  }
+  float sparkEnv = pr;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    vec2 spos = vec2((h1 - 0.5) * ratio * 0.9, (h2 - 0.5) * 0.8);
+    float rate = 2.0 + floor(h1 * 4.0);
+    float ph = fract(lt * rate + h2);
+    vec2 dv = p - spos - vec2(0.0, ph * 0.3);
+    float spark = exp(-dot(dv, dv) * 800.0) * smoothstep(0.94, 1.0, ph);
+    c += vec3(1.0, 0.7, 0.3) * spark * 0.6 * sparkEnv * A;
+  }
+  float emberEnv = smoothstep(0.7, 1.0, pr) * 0.3;
+  for (int i = 0; i < 14; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 3.1 + 7.7);
+    float h2 = hash11(fi * 6.3 + 2.9);
+    float rate = 1.0 + floor(h1 * 3.0);
+    vec2 epos = vec2((h1 - 0.5) * ratio, fract(h2 + lt * rate) - 0.5);
+    vec2 dv = p - epos;
+    float ember = exp(-dot(dv, dv) * 1200.0);
+    c += vec3(1.0, 0.45, 0.1) * ember * emberEnv * (0.5 + 0.5 * sin(lt * 12.0 + fi)) * A;
+  }
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 4.19) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

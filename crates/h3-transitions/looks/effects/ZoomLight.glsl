@@ -9,10 +9,66 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float z = 1.0 + 0.25 * pow(max(0.0, sin(time * 1.4)), 3.0) * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
   vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
-  float f = pow(max(0.0, sin(time * 1.4)), 6.0);
-  c += vec3(1.0, 0.95, 0.85) * f * amount * 0.5;
+  float punchA = smoothstep(0.3, 0.45, tc) * (1.0 - smoothstep(0.45, 0.6, tc));
+  float punchB = smoothstep(1.2, 1.32, tc) * (1.0 - smoothstep(1.32, 1.44, tc));
+  float punchC = smoothstep(2.2, 2.35, tc) * (1.0 - smoothstep(2.35, 2.5, tc));
+  float scale = 1.0 + 0.06 * punchA + 0.04 * punchB + 0.12 * punchC;
+  vec2 kick = vec2(0.65 * punchA - 0.5 * punchB, 0.4 * punchA + 0.6 * punchC);
+  vec2 suv = uncentred(p / scale + kick * 0.02);
+  vec2 dir = uv - 0.5;
+  float edge = smoothstep(0.2, 0.95, length(dir) * 1.4);
+  float cOff = 0.02 * edge;
+  vec2 nd = normalize(dir + 1e-5);
+  vec3 base = vec3(getColor(fold(suv + nd * cOff)).r, getColor(fold(suv)).g, getColor(fold(suv - nd * cOff)).b);
+  vec3 magenta = vec3(0.85, 0.28, 0.95); vec3 cyan = vec3(0.13, 0.83, 0.93); vec3 violet = vec3(0.54, 0.36, 0.96); vec3 blue = vec3(0.20, 0.42, 0.98); vec3 pink = vec3(0.96, 0.35, 0.78);
+  vec3 lights = vec3(0.0);
+  float ambF = fract(tc / 3.0);
+  vec3 ambPal = mix(magenta, cyan, clamp(ambF * 5.0, 0.0, 1.0));
+  ambPal = mix(ambPal, violet, clamp(ambF * 5.0 - 1.0, 0.0, 1.0));
+  ambPal = mix(ambPal, blue, clamp(ambF * 5.0 - 2.0, 0.0, 1.0));
+  ambPal = mix(ambPal, pink, clamp(ambF * 5.0 - 3.0, 0.0, 1.0));
+  ambPal = mix(ambPal, magenta, clamp(ambF * 5.0 - 4.0, 0.0, 1.0));
+  lights += ambPal * 0.10 * (0.5 + 0.5 * sin(tc * 2.0943951023931953));
+  float w1 = smoothstep(0.05, 0.10, tc) * (1.0 - smoothstep(0.28, 0.32, tc));
+  vec2 c0 = vec2(-0.4 + 1.8 * (tc - 0.05) / 0.25, 1.2 - 1.8 * (tc - 0.05) / 0.25);
+  float f1 = fract(tc * 0.7 + 0.1);
+  vec3 pal1 = mix(magenta, cyan, clamp(f1 * 5.0, 0.0, 1.0)); pal1 = mix(pal1, violet, clamp(f1 * 5.0 - 1.0, 0.0, 1.0)); pal1 = mix(pal1, blue, clamp(f1 * 5.0 - 2.0, 0.0, 1.0)); pal1 = mix(pal1, pink, clamp(f1 * 5.0 - 3.0, 0.0, 1.0)); pal1 = mix(pal1, magenta, clamp(f1 * 5.0 - 4.0, 0.0, 1.0));
+  lights += smoothstep(0.65, 0.0, length(p - c0)) * pal1 * 0.55 * w1;
+  float w2 = smoothstep(0.60, 0.66, tc) * (1.0 - smoothstep(1.14, 1.20, tc));
+  float angP = atan(p.y, p.x);
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float beamAng = tc * (1.8 + fi * 0.21) + fi * 0.83;
+    float shift = sin(tc * (2.1 + fi * 0.4) + fi) * 0.35;
+    float d = abs(mod(angP - (beamAng + shift) + PI, 2.0 * PI) - PI);
+    float beamI = smoothstep(0.035, 0.0, d);
+    float f2 = fract(fi * 0.14 + tc * 0.5);
+    vec3 pal2 = mix(magenta, cyan, clamp(f2 * 5.0, 0.0, 1.0)); pal2 = mix(pal2, violet, clamp(f2 * 5.0 - 1.0, 0.0, 1.0)); pal2 = mix(pal2, blue, clamp(f2 * 5.0 - 2.0, 0.0, 1.0)); pal2 = mix(pal2, pink, clamp(f2 * 5.0 - 3.0, 0.0, 1.0)); pal2 = mix(pal2, magenta, clamp(f2 * 5.0 - 4.0, 0.0, 1.0));
+    lights += beamI * pal2 * (0.6 + 0.4 * sin(tc * 16.0 + fi * 1.3)) * 0.35 * w2;
+  }
+  float w3 = smoothstep(1.45, 1.52, tc) * (1.0 - smoothstep(2.13, 2.20, tc));
+  for (int j = 0; j < 4; j++) {
+    float fj = float(j);
+    vec2 cen = 0.30 * vec2(cos(tc * (1.5 + fj * 0.3) + fj * 1.2), sin(tc * (1.2 + fj * 0.25) + fj));
+    float len = length(p - cen);
+    float glow = smoothstep(0.42, 0.0, len);
+    float ring = smoothstep(0.25, 0.0, abs(len - (0.10 + 0.06 * sin(tc * 5.0 + fj))));
+    float f3 = fract(tc * 0.4 + fj * 0.2);
+    vec3 pal3 = mix(magenta, cyan, clamp(f3 * 5.0, 0.0, 1.0)); pal3 = mix(pal3, violet, clamp(f3 * 5.0 - 1.0, 0.0, 1.0)); pal3 = mix(pal3, blue, clamp(f3 * 5.0 - 2.0, 0.0, 1.0)); pal3 = mix(pal3, pink, clamp(f3 * 5.0 - 3.0, 0.0, 1.0)); pal3 = mix(pal3, magenta, clamp(f3 * 5.0 - 4.0, 0.0, 1.0));
+    lights += (glow + ring) * pal3 * w3;
+  }
+  float w4 = smoothstep(2.50, 2.55, tc) * (1.0 - smoothstep(2.75, 2.80, tc));
+  float radius = (tc - 2.5) / 0.3 * 1.2;
+  float burstP = clamp((tc - 2.5) / 0.3, 0.0, 1.0);
+  float f4 = fract(0.9 + tc * 0.35);
+  vec3 pal4 = mix(magenta, cyan, clamp(f4 * 5.0, 0.0, 1.0)); pal4 = mix(pal4, violet, clamp(f4 * 5.0 - 1.0, 0.0, 1.0)); pal4 = mix(pal4, blue, clamp(f4 * 5.0 - 2.0, 0.0, 1.0)); pal4 = mix(pal4, pink, clamp(f4 * 5.0 - 3.0, 0.0, 1.0)); pal4 = mix(pal4, magenta, clamp(f4 * 5.0 - 4.0, 0.0, 1.0));
+  lights += smoothstep(radius + 0.18, radius, length(p)) * (1.0 - burstP) * pal4 * 1.2 * w4;
+  float pulse = 0.5 + 0.5 * sin(tc * 10.0);
+  vec3 c = base + lights * (0.65 + 0.35 * pulse) * amt;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

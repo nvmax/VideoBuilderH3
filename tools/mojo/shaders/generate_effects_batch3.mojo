@@ -1211,10 +1211,15 @@ def spec_bwsettings() -> String:
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the grade is")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, -0.1, -0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 1.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // Ambient breathing of the mix, scaled so it is exactly 0 at amount=0 and amount=1.
+  float breathe = 0.05 * sin(6.2831853 * lt) * am * (1.0 - am) * 4.0;
+  float m = clamp(am + breathe, 0.0, 1.0);
+  // LumiSaturation: mix toward the package grey weights (0.20854, 0.70209, 0.08937).
+  vec3 grey = vec3(dot(c, vec3(0.20854, 0.70209, 0.08937)));
+  vec3 outc = mix(c, grey, m);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "BWSettings",
@@ -1697,10 +1702,68 @@ def spec_pumpkinglow() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the grade is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 0.6, 0.15), 0.45, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float time3 = lt * 3.0;
+  vec2 p = centred(uv);
+  float sw = 0.2 * sin(lt * 6.2831853) + 0.05 * sin(lt * 6.2831853 * 2.0);
+  vec2 sp = rot2(p, sw) + vec2(0.03 * sin(lt * 6.2831853), 0.02 * cos(lt * 6.2831853));
+  float fog = vnoise(sp * 1.8) * 0.5 + vnoise(sp * 4.5) * 0.5;
+  vec3 fogCol = vec3(0.16, 0.11, 0.20);
+  vec3 c = mix(getColor(uv).rgb, fogCol, fog * 0.6 * A);
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float m0 = step(fi, 0.5);
+    vec2 pos = mix(vec2(0.35, -0.05 + 0.03 * cos(lt * 6.2831853)),
+                   vec2(-0.45, -0.1 + 0.04 * sin(lt * 6.2831853)), m0);
+    float scl = mix(0.45, 0.55, m0);
+    vec2 q = (p - pos) / scl;
+    float body = length(vec2(q.x * 0.78, q.y * 1.1)) - 1.0 + 0.08 * sin(q.x * 12.0);
+    float inBody = 1.0 - smoothstep(-0.02, 0.02, body);
+    vec2 e1 = q - vec2(-0.4, 0.1);
+    vec2 e2 = q - vec2(0.4, 0.1);
+    float eye = min(1.0 - smoothstep(0.0, 0.16, length(e1 * vec2(1.0, 1.4))),
+                    1.0 - smoothstep(0.0, 0.16, length(e2 * vec2(1.0, 1.4))));
+    float mouth = 1.0 - smoothstep(0.0, 0.1, abs(length((q - vec2(0.0, 0.42)) * vec2(0.9, 1.6)) - 0.34));
+    mouth *= step(q.y, -0.05);
+    float carve = clamp(eye + mouth, 0.0, 1.0);
+    float flick = 0.5 + 0.5 * sin(lt * 6.2831853 * 3.0 + fog * 3.0);
+    float inner = carve * (0.7 + flick * 0.3);
+    float rim = (1.0 - smoothstep(-0.25, 0.0, body)) * inBody * 0.2;
+    vec3 pumpCol = vec3(0.45, 0.20, 0.05) * (0.6 + 0.4 * fog);
+    pumpCol += vec3(1.0, 0.55, 0.0) * (inner + rim);
+    float sweep = 0.5 + 0.5 * sin(q.x * 3.0 - lt * 6.2831853);
+    pumpCol *= 1.0 - 0.35 * sweep * inBody;
+    c = mix(c, pumpCol, inBody * A);
+    float halo = exp(-max(body, 0.0) * 3.0) * (0.5 + 0.5 * flick);
+    c += vec3(1.0, 0.55, 0.0) * halo * 0.25 * A;
+  }
+  float sparkEnv = pr;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    vec2 spos = vec2((h1 - 0.5) * ratio * 0.9, (h2 - 0.5) * 0.8);
+    float rate = 2.0 + floor(h1 * 4.0);
+    float ph = fract(lt * rate + h2);
+    vec2 dv = p - spos - vec2(0.0, ph * 0.3);
+    float spark = exp(-dot(dv, dv) * 800.0) * smoothstep(0.94, 1.0, ph);
+    c += vec3(1.0, 0.7, 0.3) * spark * 0.6 * sparkEnv * A;
+  }
+  float emberEnv = smoothstep(0.7, 1.0, pr) * 0.3;
+  for (int i = 0; i < 14; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 3.1 + 7.7);
+    float h2 = hash11(fi * 6.3 + 2.9);
+    float rate = 1.0 + floor(h1 * 3.0);
+    vec2 epos = vec2((h1 - 0.5) * ratio, fract(h2 + lt * rate) - 0.5);
+    vec2 dv = p - epos;
+    float ember = exp(-dot(dv, dv) * 1200.0);
+    c += vec3(1.0, 0.45, 0.1) * ember * emberEnv * (0.5 + 0.5 * sin(lt * 12.0 + fi)) * A;
+  }
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 4.19) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -2220,23 +2283,33 @@ def spec_glitchpush() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How glitched the picture is")
     var body = """vec4 effect(vec2 uv) {
-  float tick = floor(time * 14.0);
-  vec2 p = uv;
-  vec3 c = getColor(uv).rgb;
-  // Displaced blocks: horizontal bands shoved sideways on the beat.
-  for (int b = 0; b < 22; b++) {
-    float fb = float(b);
-    float y0 = hash11(fb * 3.1 + tick);
-    float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
-    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.07;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
-  }
-  // RGB split on the whole frame.
-  float sp = 0.02 * (0.5 + 0.5 * sin(time * 9.0));
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float env = smoothstep(0.0, 0.2, pr) * (1.0 - smoothstep(0.75, 1.0, pr));
+  float zoomPulse = exp(-pow((pr - 0.5) / 0.22, 2.0));
+  float zoomFactor = mix(1.0, 0.15, zoomPulse);
+  vec2 zuv = (uv - 0.5) / zoomFactor + 0.5;
+  float stripIdx = floor(uv.y * 12.0);
+  float q80 = floor(pr * 80.0);
+  float primary = (hash21(vec2(stripIdx, q80)) * 2.0 - 1.0) * 0.08;
+  float secondary = (hash21(vec2(stripIdx + 37.0, q80 + 11.0)) * 2.0 - 1.0) * 0.08 * 0.4;
+  float stripShift = primary + secondary;
+  float vjit = (hash21(vec2(stripIdx + 91.0, q80 + 5.0)) * 2.0 - 1.0) * 0.04;
+  float scan = sin((uv.y + pr * 4.0) * 120.0 + lt * 6.2831853 * 8.0) * 0.0025;
+  vec2 guv = fold(zuv + vec2(stripShift, vjit + scan));
+  float tick = floor(lt * 24.0);
+  float fine = (hash21(vec2(stripIdx, tick)) * 2.0 - 1.0) * 0.012 * env;
+  vec3 c;
+  c.r = getColor(fold(guv + vec2(stripShift * 1.4 + fine, 0.0))).r;
+  c.g = getColor(fold(guv + vec2(stripShift * 0.9 - fine * 0.5, 0.0))).g;
+  c.b = getColor(fold(guv + vec2(-stripShift * 1.1, 0.0))).b;
+  float shiftStrength = clamp(env * A * 1.2, 0.0, 1.0);
+  vec3 base = getColor(uv).rgb;
+  vec3 col = mix(base, c, shiftStrength);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + tick * 4.61) - 0.5) * 0.03 * A * env;
+  col += grain;
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "GlitchPush",
@@ -2704,13 +2777,65 @@ def spec_misalignflash() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How misaligned the flash is")
     var body = """vec4 effect(vec2 uv) {
-  float f = pow(max(0.0, sin(time * 2.0)), 4.0);
-  float sp = 0.03 * f * amount;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float fi = progress * 131.0;
+  // Base RGB channel misalignment tear, time-driven and loop-seamless.
+  float tear = pow(max(sin(6.2831853 * lt * 2.0), 0.0), 2.0);
+  float off = 0.03 * tear * am;
   vec3 c;
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.g = getColor(uv).g;
-  c.b = getColor(fold(uv - vec2(sp, sp * 0.5))).b;
-  c += vec3(0.2) * f * amount;
+  c.r = getColor(fold(vec2(uv.x + off, uv.y))).r;
+  c.g = getColor(fold(uv)).g;
+  c.b = getColor(fold(vec2(uv.x - off, uv.y - off * 0.5))).b;
+  // Per-shot easeOutCubic zoom settles.
+  float zoom = 1.0;
+  float staticAmt = 0.0;
+  if (fi < 30.0) {
+    float s = clamp(fi / 5.0, 0.0, 1.0);
+    zoom = mix(1.05, 1.0, 1.0 - pow(1.0 - s, 3.0));
+  } else if (fi < 45.0) {
+    float seg = mod(fi - 30.0, 5.0);
+    zoom = seg < 1.66 ? 0.82 : (seg < 3.33 ? 1.24 : 0.78);
+    staticAmt = 0.5;
+  } else if (fi < 75.0) {
+    float s = clamp((fi - 45.0) / 6.0, 0.0, 1.0);
+    zoom = mix(1.18, 1.08, 1.0 - pow(1.0 - s, 3.0));
+  } else if (fi < 100.0) {
+    float s = clamp((fi - 75.0) / 6.0, 0.0, 1.0);
+    zoom = mix(1.16, 1.00, 1.0 - pow(1.0 - s, 3.0));
+    float s2 = clamp((fi - 88.0) / 6.0, 0.0, 1.0);
+    zoom = mix(zoom, mix(1.10, 1.00, 1.0 - pow(1.0 - s2, 3.0)), step(88.0, fi));
+  } else if (fi < 123.0) {
+    zoom = 1.05;
+  } else {
+    float s = clamp((fi - 123.0) / 7.0, 0.0, 1.0);
+    zoom = mix(1.18, 1.05, 1.0 - pow(1.0 - s, 3.0));
+  }
+  vec2 suv = (uv - 0.5) / zoom + 0.5;
+  vec3 zc;
+  zc.r = getColor(fold(vec2(suv.x + off, suv.y))).r;
+  zc.g = getColor(fold(suv)).g;
+  zc.b = getColor(fold(vec2(suv.x - off, suv.y - off * 0.5))).b;
+  c = zc;
+  // Analog static grain during the insert shots (tick wrapped to the 3s loop).
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 240.0) + floor(lt * 90.0) * 17.0);
+  c = mix(c, vec3(grain), staticAmt * am * 0.6);
+  // Orange duotone across f102-118 with a push, mix(1.72,1) grade dimming to 0.34.
+  float duo = smoothstep(102.0, 104.0, fi) * (1.0 - smoothstep(116.0, 118.0, fi));
+  float push = smoothstep(102.0, 118.0, fi) * 0.05;
+  vec2 duv = (uv - 0.5) / (1.0 + push) + 0.5;
+  vec3 dc = getColor(fold(duv)).rgb;
+  float dl = luma(dc);
+  vec3 orange = vec3(dl * 1.72, dl * 0.9, dl * 0.35);
+  orange = mix(orange, orange * 0.34, smoothstep(110.0, 118.0, fi));
+  c = mix(c, orange, duo * am);
+  // White flash vec3(1.0) across f118-123.
+  float flash = smoothstep(118.0, 119.5, fi) * (1.0 - smoothstep(121.5, 123.0, fi));
+  c = mix(c, vec3(1.0), flash * am);
+  // Ending motion blur through ~f130.
+  float mb = smoothstep(123.0, 125.0, fi) * (1.0 - smoothstep(128.0, 130.0, fi));
+  vec3 mbc = getColor(fold(vec2(uv.x + 0.02 * mb, uv.y))).rgb;
+  c = mix(c, mbc, mb * am * 0.7);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -3445,23 +3570,15 @@ def spec_negativeflash() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the inversion is")
     var body = """vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
   vec3 c = getColor(uv).rgb;
-  float L = luma(c);
-  // Wide flash pulse, clearly on around t~0.45
-  float pulse = 0.5 + 0.5 * sin(time * 2.1 + 0.9);
-  pulse = smoothstep(0.05, 0.85, pulse);
-  // Full photo-negative inversion - the defining move, pushed hard.
-  float m = clamp(amount * (0.65 + 0.35 * pulse), 0.0, 1.0);
-  vec3 inv = 1.0 - c;
-  inv = clamp((inv - 0.5) * 1.45 + 0.5, 0.0, 1.0);
-  c = mix(c, inv, m);
-  // A radial white flash burst from the centre - the "flash" of Negative Flash.
-  vec2 p = centred(uv);
-  float burst = exp(-2.0 * dot(p, p)) * pulse;
-  c = mix(c, vec3(1.0), burst * 0.50 * amount);
-  // Highlight blow-out on the brightest areas.
-  float halo = smoothstep(0.55, 0.95, L) * pulse;
-  c = mix(c, vec3(1.0), halo * 0.30 * amount);
+  float negEnv = 1.0 - smoothstep(1.48, 1.52, tc);
+  c = mix(c, 1.0 - c, amt * negEnv);
+  float flashEnv = smoothstep(0.333, 0.667, tc) * (1.0 - smoothstep(1.5, 1.567, tc));
+  c = mix(c, vec3(1.0), flashEnv);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -3478,25 +3595,31 @@ def spec_negativescrub() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the inversion is")
     var body = """vec4 effect(vec2 uv) {
-  float a = amount;
-  // scrub seam sweeping across; mid-frame near t=0.45
-  float s = fract(time * 0.25 + 0.35) * 1.25 - 0.12;
-  // torn / noisy edge
-  float n = (vnoise(vec2(uv.y * 16.0, time * 1.3 + 2.0)) - 0.5) * 0.22;
-  // weak horizontal glitch slices
-  float bandId = floor(uv.y * 13.0);
-  float jit = (hash11(bandId + floor(time * 5.0) * 7.13) - 0.5) * 0.035 * a;
-  vec2 guv = fold(uv + vec2(jit, 0.0));
-  vec3 src = getColor(guv).rgb;
-  // slight RGB split hugging the seam
-  float near = 1.0 - clamp(abs(uv.x - s - n) * 7.0, 0.0, 1.0);
-  float dsp = near * 0.01 * a;
-  vec3 csp = vec3(getColor(fold(guv + vec2(dsp, 0.0))).r, src.g,
-                  getColor(fold(guv - vec2(dsp, 0.0))).b);
-  vec3 inv = 1.0 - csp;
-  float side = step(uv.x, s + n);
-  vec3 c = mix(csp, inv, side * a);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  vec2 o = vec2(0.004 / ratio, 0.004);
+  vec3 col = getColor(uv).rgb;
+  float l0 = luma(col);
+  float dx = abs(luma(getColor(fold(uv + vec2(o.x, 0.0))).rgb) - l0)
+           + abs(luma(getColor(fold(uv - vec2(o.x, 0.0))).rgb) - l0);
+  float dy = abs(luma(getColor(fold(uv + vec2(0.0, o.y))).rgb) - l0)
+           + abs(luma(getColor(fold(uv - vec2(0.0, o.y))).rgb) - l0);
+  float detail = (dx + dy) * 0.5 * 3.0;
+  float speedFactor = clamp(1.0 - 0.85 * detail, 0.0, 1.0);
+  float globalShift = fract(pr * 4.0 + lt);
+  float phase = fract(l0 + globalShift * speedFactor);
+  float bandIndex = floor(phase * 8.0);
+  float bandLum = bandIndex / 7.0;
+  vec3 poster = mix(vec3(bandLum), clamp(col * (bandLum / max(l0, 0.08)), 0.0, 1.0), 0.75);
+  float fb = fract(phase * 8.0);
+  float distToBoundary = min(fb, 1.0 - fb) / 8.0;
+  float edge = 1.0 - smoothstep(0.0, 0.04, distToBoundary);
+  vec3 c = clamp(poster + edge * 0.35, 0.0, 1.0);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 7.77) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "NegativeScrub",
@@ -3814,27 +3937,33 @@ def spec_phantomzoom() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the zoom is")
     var body = """vec4 effect(vec2 uv) {
-    float amt = clamp(amount, 0.0, 1.0);
-    float w = 0.50 + 0.50 * sin(time * 2.6 + 1.0);
-    float k = amt * (0.45 + 0.55 * w);
-    vec2 centre = vec2(0.5, 0.5);
-    // main radial zoom-blur smear toward the focal point
-    vec4 c = radialBlur(uv, centre, 0.55 * k);
-    // phantom echo: discrete zoomed copies stacked along the radius
-    vec3 echo = vec3(0.0);
-    for (int i = 1; i <= 4; i++) {
-        float fi = float(i);
-        float sc = 1.0 - 0.055 * fi * k;
-        vec2 uvs = clamp(centre + (uv - centre) * sc, 0.0, 1.0);
-        echo += getColor(uvs).rgb;
-    }
-    echo *= 0.25;
-    c.rgb = mix(c.rgb, echo, 0.40 * amt);
-    // oversaturated phantom push
-    vec3 hsv = rgb2hsv(c.rgb);
-    hsv.y = clamp(hsv.y * (1.0 + 0.35 * amt), 0.0, 1.0);
-    c.rgb = hsv2rgb(hsv);
-    return vec4(clamp(c.rgb, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float whip = pow(sin(progress * PI), 2.0);
+  float angle = 0.28 * (0.35 + 0.65 * whip);
+  float zoom = 1.0 - 0.35 * whip;
+  vec2 p = rot2(centred(uv), angle) / max(0.35, zoom);
+  vec2 uvBase = uncentred(p);
+  vec2 dir = normalize(p + 1e-5);
+  float trail = 0.55 * (0.15 + 0.85 * whip);
+  vec3 mb = getColor(fold(uvBase)).rgb * 0.30;
+  float fs[5]; fs[0] = 0.18; fs[1] = 0.36; fs[2] = 0.54; fs[3] = 0.72; fs[4] = 0.90;
+  float ws[5]; ws[0] = 0.22; ws[1] = 0.18; ws[2] = 0.13; ws[3] = 0.10; ws[4] = 0.07;
+  for (int i = 0; i < 5; i++) {
+    mb += getColor(fold(uvBase - dir * trail * fs[i])).rgb * ws[i];
+  }
+  float ca = 0.012 * (0.4 + 0.6 * whip);
+  vec3 chroma = vec3(getColor(fold(uvBase + dir * ca)).r, getColor(fold(uvBase)).g, getColor(fold(uvBase - dir * ca)).b);
+  vec3 c = mix(mb, chroma, 0.65);
+  float l = luma(c);
+  c = mix(vec3(l), c, 1.15);
+  c = (c - 0.5) * (1.0 + 0.405) + 0.5;
+  float v = 1.0 - smoothstep(0.25, 1.05, length(p) * 1.25);
+  c *= mix(0.35, 1.0, v);
+  c += vec3(1.0, 0.12, 0.08) * (0.10 + 0.40 * whip) * (1.0 - v * 0.35) * (0.35 + 0.65 * smoothstep(0.45, 0.95, luma(c)));
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
+  c = mix(getColor(uv).rgb, c, amt);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "PhantomZoom",
@@ -3881,23 +4010,23 @@ def spec_tiltzoomin() -> String:
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the zoom is")
     var body = """vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  vec2 p = centred(uv);
-  // tilted-square window (~38 deg, breathing)
-  float pulse = 0.5 + 0.5 * sin(time * 0.9 + 0.6);
-  float th = 0.66 + 0.06 * sin(time * 0.7 + 1.0);
-  float s = (0.25 + 0.03 * pulse) * (0.80 + 0.42 * A);
-  vec2 rq = rot2(p, th);
-  float sd = max(abs(rq.x), abs(rq.y)) - s;
-  float cover = 1.0 - smoothstep(-0.02, 0.03, sd);
-  // picture inside, zooming in; slight counter-tilt for the "tilt zoom" feel
-  float zm = 1.0 + 0.15 * A * pulse;
-  vec2 sp = rot2(p, th * 0.25) / zm;
-  vec3 col = getColor(clamp(uncentred(sp), 0.0, 1.0)).rgb;
-  vec3 c = mix(vec3(0.0), col, cover);
-  // soft hazy glow: wide gradual falloff, no hard outline
-  float g = 1.0 - smoothstep(0.0, 0.18, abs(sd));
-  c += vec3(1.0, 0.97, 0.9) * g * (0.20 + 0.18 * A);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float angle = pr * 0.78539816;
+  vec2 rotated = rot2(uv - 0.5, angle);
+  float dist = abs(rotated.x) + abs(rotated.y);
+  float size = mix(0.1, 1.1, pr);
+  float feather = min(mix(0.02, 0.12, pr), size * 0.5);
+  float innerMask = 1.0 - smoothstep(size - feather, size, dist);
+  vec3 col = getColor(uv).rgb;
+  vec3 c = mix(vec3(0.0), col, innerMask);
+  float rim = smoothstep(size - 0.01, size + 0.01, dist) * (1.0 - smoothstep(size + 0.06, size + 0.08, dist));
+  float br = 0.35 * (1.0 + 0.15 * sin(lt * 6.2831853 * 2.0) * A);
+  c += vec3(1.0, 0.95, 0.8) * rim * br;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 5.87) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "TiltZoomIn",
@@ -3913,11 +4042,67 @@ def spec_zoomlight() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the zoom is")
     var body = """vec4 effect(vec2 uv) {
-  float z = 1.0 + 0.25 * pow(max(0.0, sin(time * 1.4)), 3.0) * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
   vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
-  float f = pow(max(0.0, sin(time * 1.4)), 6.0);
-  c += vec3(1.0, 0.95, 0.85) * f * amount * 0.5;
+  float punchA = smoothstep(0.3, 0.45, tc) * (1.0 - smoothstep(0.45, 0.6, tc));
+  float punchB = smoothstep(1.2, 1.32, tc) * (1.0 - smoothstep(1.32, 1.44, tc));
+  float punchC = smoothstep(2.2, 2.35, tc) * (1.0 - smoothstep(2.35, 2.5, tc));
+  float scale = 1.0 + 0.06 * punchA + 0.04 * punchB + 0.12 * punchC;
+  vec2 kick = vec2(0.65 * punchA - 0.5 * punchB, 0.4 * punchA + 0.6 * punchC);
+  vec2 suv = uncentred(p / scale + kick * 0.02);
+  vec2 dir = uv - 0.5;
+  float edge = smoothstep(0.2, 0.95, length(dir) * 1.4);
+  float cOff = 0.02 * edge;
+  vec2 nd = normalize(dir + 1e-5);
+  vec3 base = vec3(getColor(fold(suv + nd * cOff)).r, getColor(fold(suv)).g, getColor(fold(suv - nd * cOff)).b);
+  vec3 magenta = vec3(0.85, 0.28, 0.95); vec3 cyan = vec3(0.13, 0.83, 0.93); vec3 violet = vec3(0.54, 0.36, 0.96); vec3 blue = vec3(0.20, 0.42, 0.98); vec3 pink = vec3(0.96, 0.35, 0.78);
+  vec3 lights = vec3(0.0);
+  float ambF = fract(tc / 3.0);
+  vec3 ambPal = mix(magenta, cyan, clamp(ambF * 5.0, 0.0, 1.0));
+  ambPal = mix(ambPal, violet, clamp(ambF * 5.0 - 1.0, 0.0, 1.0));
+  ambPal = mix(ambPal, blue, clamp(ambF * 5.0 - 2.0, 0.0, 1.0));
+  ambPal = mix(ambPal, pink, clamp(ambF * 5.0 - 3.0, 0.0, 1.0));
+  ambPal = mix(ambPal, magenta, clamp(ambF * 5.0 - 4.0, 0.0, 1.0));
+  lights += ambPal * 0.10 * (0.5 + 0.5 * sin(tc * 2.0943951023931953));
+  float w1 = smoothstep(0.05, 0.10, tc) * (1.0 - smoothstep(0.28, 0.32, tc));
+  vec2 c0 = vec2(-0.4 + 1.8 * (tc - 0.05) / 0.25, 1.2 - 1.8 * (tc - 0.05) / 0.25);
+  float f1 = fract(tc * 0.7 + 0.1);
+  vec3 pal1 = mix(magenta, cyan, clamp(f1 * 5.0, 0.0, 1.0)); pal1 = mix(pal1, violet, clamp(f1 * 5.0 - 1.0, 0.0, 1.0)); pal1 = mix(pal1, blue, clamp(f1 * 5.0 - 2.0, 0.0, 1.0)); pal1 = mix(pal1, pink, clamp(f1 * 5.0 - 3.0, 0.0, 1.0)); pal1 = mix(pal1, magenta, clamp(f1 * 5.0 - 4.0, 0.0, 1.0));
+  lights += smoothstep(0.65, 0.0, length(p - c0)) * pal1 * 0.55 * w1;
+  float w2 = smoothstep(0.60, 0.66, tc) * (1.0 - smoothstep(1.14, 1.20, tc));
+  float angP = atan(p.y, p.x);
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float beamAng = tc * (1.8 + fi * 0.21) + fi * 0.83;
+    float shift = sin(tc * (2.1 + fi * 0.4) + fi) * 0.35;
+    float d = abs(mod(angP - (beamAng + shift) + PI, 2.0 * PI) - PI);
+    float beamI = smoothstep(0.035, 0.0, d);
+    float f2 = fract(fi * 0.14 + tc * 0.5);
+    vec3 pal2 = mix(magenta, cyan, clamp(f2 * 5.0, 0.0, 1.0)); pal2 = mix(pal2, violet, clamp(f2 * 5.0 - 1.0, 0.0, 1.0)); pal2 = mix(pal2, blue, clamp(f2 * 5.0 - 2.0, 0.0, 1.0)); pal2 = mix(pal2, pink, clamp(f2 * 5.0 - 3.0, 0.0, 1.0)); pal2 = mix(pal2, magenta, clamp(f2 * 5.0 - 4.0, 0.0, 1.0));
+    lights += beamI * pal2 * (0.6 + 0.4 * sin(tc * 16.0 + fi * 1.3)) * 0.35 * w2;
+  }
+  float w3 = smoothstep(1.45, 1.52, tc) * (1.0 - smoothstep(2.13, 2.20, tc));
+  for (int j = 0; j < 4; j++) {
+    float fj = float(j);
+    vec2 cen = 0.30 * vec2(cos(tc * (1.5 + fj * 0.3) + fj * 1.2), sin(tc * (1.2 + fj * 0.25) + fj));
+    float len = length(p - cen);
+    float glow = smoothstep(0.42, 0.0, len);
+    float ring = smoothstep(0.25, 0.0, abs(len - (0.10 + 0.06 * sin(tc * 5.0 + fj))));
+    float f3 = fract(tc * 0.4 + fj * 0.2);
+    vec3 pal3 = mix(magenta, cyan, clamp(f3 * 5.0, 0.0, 1.0)); pal3 = mix(pal3, violet, clamp(f3 * 5.0 - 1.0, 0.0, 1.0)); pal3 = mix(pal3, blue, clamp(f3 * 5.0 - 2.0, 0.0, 1.0)); pal3 = mix(pal3, pink, clamp(f3 * 5.0 - 3.0, 0.0, 1.0)); pal3 = mix(pal3, magenta, clamp(f3 * 5.0 - 4.0, 0.0, 1.0));
+    lights += (glow + ring) * pal3 * w3;
+  }
+  float w4 = smoothstep(2.50, 2.55, tc) * (1.0 - smoothstep(2.75, 2.80, tc));
+  float radius = (tc - 2.5) / 0.3 * 1.2;
+  float burstP = clamp((tc - 2.5) / 0.3, 0.0, 1.0);
+  float f4 = fract(0.9 + tc * 0.35);
+  vec3 pal4 = mix(magenta, cyan, clamp(f4 * 5.0, 0.0, 1.0)); pal4 = mix(pal4, violet, clamp(f4 * 5.0 - 1.0, 0.0, 1.0)); pal4 = mix(pal4, blue, clamp(f4 * 5.0 - 2.0, 0.0, 1.0)); pal4 = mix(pal4, pink, clamp(f4 * 5.0 - 3.0, 0.0, 1.0)); pal4 = mix(pal4, magenta, clamp(f4 * 5.0 - 4.0, 0.0, 1.0));
+  lights += smoothstep(radius + 0.18, radius, length(p)) * (1.0 - burstP) * pal4 * 1.2 * w4;
+  float pulse = 0.5 + 0.5 * sin(tc * 10.0);
+  vec3 c = base + lights * (0.65 + 0.35 * pulse) * amt;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -4232,16 +4417,19 @@ def spec_slowspinview() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How fast the view spins")
     var body = """vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
-  // Slow spin: the picture turns behind a fixed window.
-  float ang = time * 0.3 * amount;
-  vec3 c = getColor(fold(uncentred(rot2(p, ang)))).rgb;
-  // Hard corner vignette: straight-edged black wedges cut the corners to an octagon.
-  float u = abs(p.x) * 2.0 / ratio;
-  float v = abs(p.y) * 2.0;
-  float mask = 1.0 - smoothstep(1.14, 1.22, u + v);
-  float vig = clamp(amount * 1.25, 0.0, 1.0);
-  c *= mix(1.0, mask, vig);
+  float angle = -progress * PI * 0.5;
+  vec2 ru = rot2(p, angle);
+  float halfExtent = mix(0.25, 1.2, progress);
+  float feather = 0.08 * halfExtent;
+  float dist = max(abs(ru.x), abs(ru.y));
+  float mask = 1.0 - smoothstep(halfExtent - feather, halfExtent, dist);
+  vec3 texel = getColor(fold(uncentred(ru))).rgb;
+  vec3 c = mix(texel * 0.2, texel, mask);
+  c += vec3(0.15) * clamp((halfExtent - dist) / feather, 0.0, 1.0) * mask * amt;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -4626,37 +4814,52 @@ def spec_gridcircustwo() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the grid is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 grid = vec2(5.0, 4.0);
-  vec2 cell = floor(uv * grid);
-  vec2 ff = fract(uv * grid);
-  // Hash-staggered phase per cell: a wave of rotation, scale pulse and brightness pop.
-  float ph = hash21(cell + vec2(3.0, 7.0));
-  float wob = sin(time * 2.2 + ph * 6.2831);
-  float bump = smoothstep(0.15, 0.95, wob);
-  float ang = bump * (PI * 0.25);
-  float sc = 1.0 + 0.18 * sin(time * 2.2 + ph * 6.2831 + 1.8) + 0.22 * bump;
-  float popv = 0.90 + 0.45 * pow(bump, 3.0);
-  // Cell-local point in height units; undo the rotation and the pulse, map it back
-  // to the picture so every cell shows its own rotated, scaled crop.
-  vec2 lc = vec2((ff.x - 0.5) * ratio / grid.x, (ff.y - 0.5) / grid.y);
-  vec2 lr = rot2(lc, -ang) / sc;
-  vec2 suv = (cell + 0.5 + vec2(lr.x * grid.x / ratio, lr.y * grid.y)) / grid;
-  vec3 cellCol = getColor(fold(suv)).rgb * popv;
-  cellCol += vec3(1.0, 0.95, 0.85) * pow(bump, 6.0) * 0.35;
-  float hx = 0.5 * ratio / grid.x;
-  float hy = 0.5 / grid.y;
-  float inCell = step(abs(lr.x), hx * 0.97) * step(abs(lr.y), hy * 0.97);
-  vec3 circus = cellCol * inCell;
-  // The yellow circus seams, flickering cell by cell.
-  float gx = abs(ff.x - 0.5);
-  float gy = abs(ff.y - 0.5);
-  float seam = smoothstep(0.455, 0.494, max(gx, gy));
-  float seamFlick = step(0.5, hash11(floor(ph * 91.0) + floor(time * 3.0) * 1.7 + cell.x * 3.0 + cell.y * 7.0));
-  vec3 seamCol = vec3(1.0, 0.8, 0.2) * (0.70 + 0.50 * seamFlick);
-  vec3 col = mix(circus, seamCol, seam * amount);
-  col = mix(c, col, amount);
-  return vec4(clamp(col, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
+  vec2 cell = floor(uv * 3.0);
+  vec2 ff = fract(uv * 3.0);
+  float cx = cell.x;
+  float cy = cell.y;
+  float isTop = step(1.5, cy);
+  float isMid = step(0.5, cy) * (1.0 - isTop);
+  float isBot = 1.0 - step(0.5, cy);
+  float st = isTop * cx + isMid * (mix(mix(7.0, 8.0, step(0.5, cx)), 3.0, step(1.5, cx))) + isBot * (6.0 - cx);
+  float eStart = st * 0.0625;
+  float eT = clamp((tc - eStart) / 0.45, 0.0, 1.0);
+  float backOut = 1.0 + 2.7 * pow(eT - 1.0, 3.0) + 1.7 * pow(eT - 1.0, 2.0);
+  float scaleIn = mix(0.2, 1.0, backOut);
+  float opIn = smoothstep(0.0, 1.0, eT);
+  float hold = smoothstep(1.0, 1.2, tc) * (1.0 - smoothstep(2.2, 2.5, tc));
+  float gridScale = 1.0 + 0.04 * hold;
+  float gridRot = 6.2831853 * clamp((tc - 1.0) / 0.8, 0.0, 1.0) * hold;
+  float bright = 1.0 + 0.6 * hold * sin(PI * clamp((tc - 1.0) / 0.45, 0.0, 1.0));
+  vec2 dirOut = vec2(cx, cy) - vec2(1.0);
+  float gap = hold * smoothstep(0.0, 0.12, tc - 1.0);
+  vec2 gapOff = dirOut * gap * 0.06;
+  float isCenter = step(abs(cx - 1.0), 0.1) * step(abs(cy - 1.0), 0.1);
+  float centerScale = 1.0 + 0.2 * hold * isCenter;
+  float xStart = 2.2 + (8.0 - st) * 0.07;
+  float xT = clamp((tc - xStart) / 0.24, 0.0, 1.0);
+  float sinIn = sin(xT * PI * 0.5);
+  float scaleOut = 1.0 - sinIn;
+  float opOut = 1.0 - sinIn;
+  float tileScale = scaleIn * scaleOut * gridScale * centerScale;
+  float tileOp = opIn * opOut * amt;
+  vec2 lc = ff - 0.5;
+  vec2 tl = lc * tileScale;
+  tl = rot2(tl, gridRot);
+  vec2 suvOff = (tl + gapOff * 3.0) / 3.0;
+  vec2 tileCenter = (vec2(cx, cy) + 0.5) / 3.0;
+  vec2 suv = tileCenter + suvOff;
+  suv.y = 1.0 - suv.y;
+  vec3 colr = getColor(fold(suv)).rgb * bright;
+  vec3 bg = vec3(0.02);
+  float cover = step(max(abs(lc.x), abs(lc.y)), 0.5 * tileScale);
+  colr = mix(bg, colr, cover);
+  vec3 c = mix(getColor(uv).rgb, colr, tileOp);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "GridCircusTwo",
@@ -4672,12 +4875,48 @@ def spec_gridcross() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the grid is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(4.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(4.0)) - 0.5);
-  float line = smoothstep(0.02, 0.02 * 0.4, min(gx, gy));
-  c = mix(c, vec3(1.0, 1.0, 1.0), line * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float t = pr * 1.85;
+  float opA = smoothstep(0.12, 0.30, t) * (1.0 - smoothstep(1.15, 1.45, t));
+  float opB = smoothstep(0.20, 0.38, t) * (1.0 - smoothstep(1.10, 1.40, t));
+  float sp1 = smoothstep(0.12, 0.55, t);
+  float sp2 = smoothstep(0.50, 1.15, t);
+  float scanA = sp1 + sp2;
+  float scanB = fract(scanA * 0.5 + 0.25);
+  float refract = 0.65 * smoothstep(0.50, 0.60, t) * (1.0 - smoothstep(0.60, 0.83, t));
+  vec2 warp = vec2(sin((uv.y + t * 0.35) * 20.0), cos((uv.x - t * 0.28) * 18.0)) * refract * 0.02;
+  float hammer = smoothstep(0.55, 0.58, t) * (1.0 - smoothstep(0.62, 0.65, t));
+  warp += vec2(sin(t * 55.0), cos(t * 47.0)) * 0.03 * hammer;
+  vec3 base = getColor(fold(uv + warp)).rgb;
+  float chroma = 0.45 * smoothstep(0.55, 0.565, t) * (1.0 - smoothstep(0.565, 0.70, t));
+  vec2 dir = uv - 0.5;
+  float coff = chroma * 0.02;
+  base.r = getColor(fold(uv + warp + dir * coff)).r;
+  base.b = getColor(fold(uv + warp - dir * coff)).b;
+  float bandA = exp(-pow((uv.y - fract(scanA)) / 0.06, 2.0));
+  float bandB = exp(-pow((uv.x - scanB) / 0.06, 2.0));
+  float filA = 0.6 + 0.4 * sin((uv.y - t * 0.5) * 45.0);
+  float filB = 0.6 + 0.4 * sin((uv.x - t * 0.5) * 45.0);
+  float gridM = 0.7 + 0.3 * sin((uv.x + uv.y + t) * 30.0);
+  float alphaA = bandA * filA * gridM * opA;
+  float alphaB = bandB * filB * gridM * opB;
+  vec3 c = base;
+  c += vec3(0.18, 0.85, 1.0) * alphaA * 0.18;
+  c += vec3(0.2, 0.45, 0.9) * alphaB * 0.12;
+  c += vec3(0.1, 0.82, 1.0) * alphaA * 0.85;
+  c += vec3(0.55, 0.35, 1.0) * alphaB * 0.85;
+  float ringR = mix(0.1, 1.0, smoothstep(0.0, 0.9, t)) + 0.8 * smoothstep(0.9, 1.85, t);
+  float ringD = length(centred(uv));
+  float ripple = 0.6 + 0.4 * sin(ringD * 40.0 - t * 6.0);
+  float ring = exp(-pow((ringD - ringR) / 0.05, 2.0)) * ripple;
+  float ringEnv = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(1.70, 1.85, t));
+  c += vec3(0.7, 0.85, 1.0) * ring * 0.5 * ringEnv;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 6.29) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "GridCross",
@@ -4693,15 +4932,57 @@ def spec_gridripple() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the ripple is")
     var body = """vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float d = length(p);
-  float rip = sin(d * 20.0 - time * 3.0) * 0.015 * amount;
-  vec2 duv = uv + normalize(p + 0.0001) * rip / vec2(ratio, 1.0);
-  vec3 c = getColor(fold(duv)).rgb;
-  float gx = abs(fract(duv.x * 5.0) - 0.5);
-  float gy = abs(fract(duv.y * 4.0) - 0.5);
-  c = mix(c, vec3(0.9), smoothstep(0.02, 0.0, min(gx, gy)) * amount * 0.6);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 base = getColor(uv).rgb;
+  float am = clamp(amount, 0.0, 1.0);
+  float t = fract(time / 3.0) * 3.0;
+  vec2 g = uv * 10.0;
+  vec2 cell = floor(g);
+  vec2 f = fract(g) - 0.5;
+  float c = cell.x;
+  float r = cell.y;
+  vec2 tc = vec2(c - 5.5, 5.5 - r);
+  float dist = length(tc);
+  // Bob: three 150ms sinusoidal in-out phases (0 -> 1.2 -> -0.8 -> 0) from 300+dist*35 ms.
+  float bobStart = 0.30 + dist * 0.035;
+  float z = 0.0;
+  float bt = (t - bobStart) / 0.15;
+  if (bt > 0.0 && bt < 3.0) {
+    float ph = bt - floor(bt);
+    float s = 0.5 * (1.0 - cos(PI * ph));
+    float phIdx = floor(bt);
+    if (phIdx < 0.5) z = mix(0.0, 1.2, s);
+    else if (phIdx < 1.5) z = mix(1.2, -0.8, s);
+    else z = mix(-0.8, 0.0, s);
+  }
+  // Vanish scale 1 -> 0 (Back.In) at 1100+dist*35 ms over 350ms.
+  float vStart = 1.10 + dist * 0.035;
+  float vt = clamp((t - vStart) / 0.35, 0.0, 1.0);
+  float backIn = vt * vt * (2.70158 * vt - 1.70158);
+  // Reveal scale 0 -> 1 (Back.Out) at 1900+dist*30 ms over 350ms.
+  float rStart = 1.90 + dist * 0.030;
+  float rt = clamp((t - rStart) / 0.35, 0.0, 1.0);
+  float backOut = 1.0 + 2.70158 * pow(rt - 1.0, 3.0) + 1.70158 * pow(rt - 1.0, 2.0);
+  float scale;
+  if (t < vStart) scale = 1.0;
+  else if (t < vStart + 0.35) scale = 1.0 - backIn;
+  else if (t < rStart) scale = 0.0;
+  else if (t < rStart + 0.35) scale = backOut;
+  else scale = 1.0;
+  // Parallax lift: higher z scales the tile up and pushes it outward from frame centre.
+  float liftScale = 1.0 + z * 0.10 * am;
+  float effScale = max(scale * liftScale, 0.0001);
+  vec2 tileCentre = (cell + 0.5) / 10.0;
+  vec2 outward = (tileCentre - 0.5) * z * 0.05 * am;
+  vec2 suv = uv - outward;
+  vec2 q = (fract(suv * 10.0) - 0.5);
+  vec2 atlasUV = (cell + q / effScale + 0.5) / 10.0;
+  float vis = step(max(abs(q.x), abs(q.y)), 0.5 * effScale);
+  vec3 tileCol = getColor(fold(atlasUV)).rgb;
+  // Depth shading: lifted tiles darken slightly so the lift reads as height.
+  tileCol *= 1.0 - clamp(z, 0.0, 1.2) * 0.10 * am;
+  vec3 outc = mix(base, tileCol, clamp(vis, 0.0, 1.0) * am + (1.0 - am) * 0.0);
+  outc = mix(outc, base, 1.0 - clamp(vis, 0.0, 1.0));
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "GridRipple",
@@ -5790,31 +6071,19 @@ def spec_heartbeatecho() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the pulse is")
     var body = """vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float phase = fract(time / 0.5);
   vec2 p = centred(uv);
-  float A = clamp(amount, 0.0, 1.0);
-  // heartbeat double-thump envelope
-  float ph = time * 2.6;
-  float beat = pow(0.5 + 0.5 * sin(ph), 2.0) + 0.55 * pow(0.5 + 0.5 * sin(ph - 0.85), 2.0);
-  beat = clamp(beat, 0.0, 1.3);
-
-  vec3 c = getColor(uv).rgb;
-
-  // ghost echoes: LARGER (divide-scale, so the copy extends beyond the base
-  // subject) + upward-offset duplicates that spread on the beat. min-blend
-  // darkens them into faint halos that read against the light backdrop.
-  float z1 = 1.0 + (0.10 + 0.14 * beat) * A;
-  vec2 g1 = uncentred(p / z1 - vec2(0.0, (0.06 + 0.08 * beat) * A));
-  vec3 e1 = getColor(fold(g1)).rgb;
-  float z2 = 1.0 + (0.20 + 0.24 * beat) * A;
-  vec2 g2 = uncentred(p / z2 - vec2(0.0, (0.12 + 0.14 * beat) * A));
-  vec3 e2 = getColor(fold(g2)).rgb;
-
-  float op = 0.45 * A;
-  c = mix(c, min(c, e1), op);
-  c = mix(c, min(c, e2), op * 0.6);
-
-  // faint white pulse on the beat
-  c += vec3(0.05) * beat * A;
+  float zoom = 1.02 + 0.38 * amt * exp(-phase * 6.0);
+  vec3 base = getColor(fold(uncentred(p / zoom))).rgb;
+  float es = mix(1.38, 4.99, phase);
+  vec3 echo = getColor(fold(uncentred(p / es))).rgb;
+  float op = 0.41 * (1.0 - phase) * amt;
+  vec3 c = mix(base, echo, op);
+  float br = 0.5 + 0.5 * sin(time * 4.0);
+  c *= (0.97 + 0.03 * br);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.04;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -5934,10 +6203,34 @@ def spec_vignetteflash() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How dark the edges are")
     var body = """vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float t = lt * 3.0;
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float v = smoothstep(0.35, 0.95, d) * 0.85 * (0.75 + 0.25 * sin(time * 2.0));
-  c *= 1.0 - clamp(v * amount, 0.0, 1.0);
+  float wf = smoothstep(0.5, 0.6, t) * (1.0 - smoothstep(0.6, 0.7, t));
+  c = mix(c, vec3(1.0), wf);
+  float vAmt = smoothstep(0.6, 0.633, t) * (1.0 - smoothstep(1.033, 1.133, t));
+  float mid = 1.0 - smoothstep(0.633, 0.667, t) + smoothstep(0.667, 1.133, t);
+  mid = clamp(mid, 0.0, 1.0);
+  float vs = mix(1.0, 1.5, smoothstep(0.0, 0.5, t));
+  vs = mix(vs, 1.6, smoothstep(0.5, 0.633, t));
+  vs = mix(vs, 1.0, smoothstep(0.633, 1.133, t));
+  float inner = mix(0.25, 0.6, 1.0 - mid);
+  float d = length(centred(uv) / vs);
+  float v = smoothstep(inner, inner + 0.45, d);
+  float baseVig = 0.12;
+  c *= 1.0 - clamp((v * vAmt + baseVig * v) * A, 0.0, 1.0);
+  float bw = smoothstep(1.367, 1.38, t) * (1.0 - smoothstep(1.62, 1.633, t));
+  float bp = fract((t - 1.367) / 0.0665);
+  float pulse = smoothstep(0.0, 0.15, bp) * (1.0 - smoothstep(0.55, 0.9, bp));
+  c = mix(c, vec3(0.0), pulse * 0.8 * bw);
+  float gw = smoothstep(1.1, 1.113, t) * (1.0 - smoothstep(1.354, 1.367, t));
+  float gp = fract((t - 1.1) / 0.06675);
+  float gpulse = smoothstep(0.0, 0.15, gp) * (1.0 - smoothstep(0.55, 0.9, gp));
+  c += vec3(1.0, 0.97, 0.9) * gpulse * gw * A;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 3.93) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -6785,10 +7078,32 @@ def spec_markerframe() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the frame is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float m = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    float border = smoothstep(0.035, 0.035 * 0.5, m);
-    c = mix(c, vec3(0.2, 0.4, 1.0), border * amount);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float flow = 2.0;
+  vec2 p = centred(uv);
+  vec2 q = vec2(p.x, p.y / 0.88);
+  vec2 hb = vec2(0.5 * ratio - 0.09, 0.5 / 0.88 - 0.09);
+  vec2 wq = abs(q) - (hb - vec2(0.065));
+  float dBase = length(max(wq, vec2(0.0))) + min(max(wq.x, wq.y), 0.0) - 0.065;
+  float a = atan(q.y, q.x);
+  dBase += (sin(a * 3.0) * 0.012 + sin(a * 7.0 + 1.3) * 0.008) * flow * 0.5;
+  float drawHead = smoothstep(-0.03, 1.0, pr * 1.10);
+  float tp = fract((a + PI) / (2.0 * PI) + 0.06 * sin(3.0 * a) + 0.025 * sin(7.0 * a + 0.9));
+  float reveal = smoothstep(-0.015, 0.045, drawHead - tp);
+  float loopOffset = 0.011 * (sin(a * 9.0 + pr * 6.2831853 * (1.2 + flow * 0.3) + sin(a * 2.7) * 1.3)
+                     + sin(a * 5.0 - pr * 4.2 + 1.7)) * 0.5;
+  loopOffset += 0.002 * sin(lt * 6.2831853 * 3.0 + a * 2.0) * A;
+  float strand1 = exp(-pow((dBase + loopOffset) / 0.010, 2.0));
+  float strand2 = exp(-pow((dBase - loopOffset) / 0.010, 2.0));
+  float thread = clamp(strand1 + strand2, 0.0, 1.0) * reveal;
+  float depth = 0.75 + 0.45 * clamp(0.5 - dBase * 4.0, 0.0, 1.0);
+  float sparkle = 0.65 * max(0.0, sin(a * 14.0 - dBase * 140.0 + pr * 8.0 + lt * 6.2831853 * 2.0));
+  vec3 threadCol = vec3(0.93, 0.86, 0.78) * depth + vec3(1.0, 0.97, 0.9) * sparkle;
+  vec3 c = mix(getColor(uv).rgb, threadCol, thread * A);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 5.43) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -6872,13 +7187,60 @@ def spec_polygonmorph() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the polygons are")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float a = atan(centred(uv).y, centred(uv).x);
-    float r = length(centred(uv));
-    float sides = float(6.0);
-    float poly_r = cos(PI / sides) / cos(mod(a + time * 0.5, 2.0 * PI / sides) - PI / sides);
-    float edge = smoothstep(0.02, 0.0, abs(r - poly_r * 0.35));
-    c += vec3(0.4, 0.9, 1.0) * edge * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
+  bool isC = uv.x >= 0.25 && uv.x <= 0.75 && uv.y >= 0.25 && uv.y <= 0.75;
+  bool isT = uv.y > 0.75;
+  bool isB = uv.y < 0.25;
+  bool isL = (!isC && !isT && !isB && uv.x < 0.25);
+  vec2 rc = vec2(0.5, 0.5);
+  vec2 off = vec2(0.0);
+  float scale = 1.0;
+  float op = 1.0;
+  float aC = smoothstep(0.0, 0.32, tc);
+  float backC = 1.0 + 2.7 * pow(aC - 1.0, 3.0) + 1.7 * pow(aC - 1.0, 2.0);
+  float aSide = smoothstep(0.0, 0.3, tc);
+  float press = smoothstep(1.47, 1.47 + 0.267, tc) * (1.0 - smoothstep(1.47 + 0.267, 1.47 + 0.534, tc));
+  float pressB = 1.0 + 0.55 * press;
+  float relT = clamp((tc - 2.0) / 0.333, 0.0, 1.0);
+  float rel = sin(relT * PI * 0.5);
+  float relC = clamp((tc - 2.0) / 0.2, 0.0, 1.0);
+  if (isC) {
+    rc = vec2(0.5, 0.5);
+    scale = mix(0.2, 1.0, backC) * (1.0 - 0.04 * press) * (1.0 - relC);
+    op = aC * (1.0 - relC);
+    off = vec2(0.0, -0.05 * press);
+  } else if (isT) {
+    rc = vec2(0.5, 0.875);
+    float yo = mix(6.0, 0.0, aSide) + 0.25 * press + 7.5 * rel;
+    off = vec2(0.0, yo);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  } else if (isB) {
+    rc = vec2(0.5, 0.125);
+    float yo = mix(-6.0, 0.0, aSide) - 0.25 * press - 7.5 * rel;
+    off = vec2(0.0, yo);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  } else if (isL) {
+    rc = vec2(0.125, 0.5);
+    float xo = mix(-6.0, 0.0, aSide) - 0.25 * press - 7.5 * rel;
+    off = vec2(xo, 0.0);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  } else {
+    rc = vec2(0.875, 0.5);
+    float xo = mix(6.0, 0.0, aSide) + 0.25 * press + 7.5 * rel;
+    off = vec2(xo, 0.0);
+    scale = 1.0 - rel;
+    op = aSide * (1.0 - rel);
+  }
+  vec2 suv = rc + (uv - rc - off) / max(scale, 0.001);
+  vec3 colr = getColor(fold(suv)).rgb * pressB;
+  vec3 bg = vec3(0.02);
+  vec3 c = mix(bg, colr, clamp(op, 0.0, 1.0) * amt);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.04;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -7687,21 +8049,31 @@ def spec_skewedslice() -> String:
 def spec_dualaxisshear() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the shear is")
+    uniforms += param_line("swayAmount", "float", "0.8", "0.0", "1.0", "Sway amplitude of the beat shear metronome.")
+    uniforms += param_line("flashStrength", "float", "0.6", "0.0", "1.0", "Strength of the per-beat flash: shear gain, darken and warm tint mix.")
+    uniforms += param_line("flashWidth", "float", "0.5", "0.0", "1.0", "Width of the flash window that scales the shear amplitude.")
+    uniforms += param_line("swayFrequency", "float", "2.0", "1.0", "4.0", "Oscillations per beat of the shear waveform (1 to 4).")
     var body = """vec4 effect(vec2 uv) {
-  // dual-axis shear, always active with wide envelope at t~0.45
-  float sx = (0.6 + 0.4 * sin(time * 1.6)) * 0.16 * amount;
-  float sy = (0.6 + 0.4 * cos(time * 1.3)) * 0.10 * amount;
-  float beat = 0.5 + 0.5 * sin(time * 2.0 + 0.8);
-  // horizontal band split across the waist: top half slides sideways
-  float split = (beat - 0.5) * 0.22 * amount;
-  float band = smoothstep(0.40, 0.50, uv.y);
-  vec2 duv = uv;
-  duv.x += sx * (uv.y - 0.5) + band * split;
-  duv.y += sy * (uv.x - 0.5);
-  // ghosted double image (smear)
-  vec3 c1 = getColor(fold(duv)).rgb;
-  vec3 c2 = getColor(fold(duv + vec2(0.035 * amount * beat, 0.0))).rgb;
-  vec3 c = mix(c1, c2, 0.35);
+  float TAU = 6.2831853;
+  float bt = progress * 4.0;
+  float bp = fract(bt);
+  float idx = floor(bt);
+  float osc = clamp(floor(swayFrequency + 0.5), 1.0, 4.0);
+  float E = smoothstep(0.0, 0.07, bp) * (1.0 - smoothstep(0.42, 0.66, bp)) * sin(bp * TAU * osc) + 0.20 * sin(bp * TAU);
+  float sg = clamp(swayAmount * 24.0, 0.0, 1.0) * (1.0 + 0.6 * clamp((swayAmount - 1.0 / 24.0) / 0.2, 0.0, 1.0));
+  float amtE = sg * (0.78 + 0.44 * flashStrength) * (0.55 + 0.45 * intensity);
+  float k = amtE * E;
+  float pad = 1.0 + 0.45 * abs(k);
+  vec2 q = (uv - 0.5) / pad + 0.5;
+  float dir = 1.0 - 2.0 * mod(idx, 2.0);
+  float axis = mod(idx, 2.0);
+  float amp = dir * k * (0.10 + flashWidth * 0.22);
+  vec2 wuv = q + vec2((q.y - 0.5) * amp * (1.0 - axis), (q.x - 0.5) * amp * axis);
+  wuv = clamp(wuv, 0.0, 1.0);
+  vec3 col = getColor(wuv).rgb;
+  col *= (1.0 - abs(k) * 0.05 * flashStrength);
+  col = mix(col, col * vec3(1.0, 0.98, 0.9), 0.04 * abs(k) * flashStrength);
+  vec3 c = mix(getColor(uv).rgb, col, clamp(amount, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -7873,21 +8245,27 @@ def spec_reboundswing() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the shear is")
     var body = """vec4 effect(vec2 uv) {
-  float A = amount;
-  // Swing: pendulum rotation + rebound shear + bounce zoom, clearly moving at t~0.45
-  float ang = (sin(time * 2.20) + 0.35 * sin(time * 4.40 + 0.70)) * 0.050 * A;
-  float shear = sin(time * 1.70 + 0.40) * 0.075 * A;
-  float pulse = 1.0 - 0.030 * max(0.0, sin(time * 2.60)) * A;
-  vec2 p = centred(uv) / pulse;
-  p = rot2(p, ang);
-  p.x += shear * p.y * 0.6;
-  vec3 c = getColor(fold(uncentred(p))).rgb;
-  // Diagonal pink -> violet duotone wash across the whole frame
-  float g = smoothstep(0.12, 0.88, clamp(uv.x * 0.82 + uv.y * 0.18, 0.0, 1.0));
-  vec3 tint = mix(vec3(1.00, 0.55, 0.62), vec3(0.52, 0.52, 1.00), g);
-  vec3 castCol = c * mix(vec3(1.0), tint * 1.30, 0.75);
-  c = mix(c, castCol, 0.85 * A);
-  c += tint * 0.05 * A;
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float intensity = 0.5 + 2.5 * A;
+  float minDim = min(ratio, 1.0);
+  float env = exp(-2.2 * lt);
+  float dx = minDim * 0.045 * env * sin(lt * 6.2831853 * 3.0) * intensity;
+  float dy = minDim * 0.030 * env * sin(lt * 6.2831853 * 2.0) * intensity;
+  float dropT = clamp(lt / 0.233, 0.0, 1.0);
+  float elastic = 1.0 - dropT * dropT * (3.0 - 2.0 * dropT);
+  float rewind = smoothstep(0.85, 1.0, lt);
+  float rot = radians(-15.0) * (elastic * (1.0 - rewind) + rewind);
+  vec2 p = centred(uv);
+  p = rot2(p, rot);
+  p -= vec2(dx, dy);
+  vec2 suv = uncentred(p);
+  float blurLen = 0.022 * exp(-1.5 * lt) * abs(cos(lt * 6.2831853 * 3.0)) * sin(PI * lt) * A;
+  vec4 blurred = motionBlur(suv, vec2(1.0, 0.25), blurLen);
+  vec3 c = blurred.rgb;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 6.71) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -8425,22 +8803,24 @@ def spec_tiltedexpand() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the zoom is")
     var body = """vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  // animated tilt (~17 deg at t~0.45, amount=0.8) and expand (zoom ~1.35x)
-  float ang = amount * (0.30 + 0.16 * sin(time * 1.25));
-  float zoom = 1.0 + amount * (0.30 + 0.14 * sin(time * 1.7 + 0.8));
-  vec2 q = rot2(p, -ang);
-  float hx = 0.53 * ratio;
-  float hy = 0.56;
-  float mx = 1.0 - smoothstep(hx - 0.006, hx + 0.006, abs(q.x));
-  float my = 1.0 - smoothstep(hy - 0.006, hy + 0.006, abs(q.y));
-  float m = mx * my;
-  // expanded (cropped, magnified) content inside the tilted rect
-  vec2 sp = q / zoom;
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  // uncovered frame corners fall to black background
-  c = mix(vec3(0.0), c, m);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 c = getColor(uv).rgb;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float win = smoothstep(0.1, 0.16, progress) * (1.0 - smoothstep(0.84, 0.9, progress));
+  float angle = radians(45.0) * progress + 0.10 * sin(6.2831853 * lt) * am;
+  vec2 p = rot2(centred(uv), angle);
+  float dm = abs(p.x) + abs(p.y);
+  float size = mix(0.05, 1.5, progress);
+  float glowWidth = 0.08;
+  float mask = 1.0 - smoothstep(size - glowWidth * 0.5, size, dm);
+  vec3 outc = mix(vec3(0.0), c, mask * win * am + (1.0 - win) * 0.0);
+  outc = mix(getColor(uv).rgb * 0.0, outc, 1.0);
+  float inner = size - glowWidth;
+  float outer = size + glowWidth;
+  float ring = smoothstep(inner, inner + glowWidth * 0.5, dm) * (1.0 - smoothstep(outer - glowWidth * 0.5, outer, dm));
+  float pulse = 0.6 + 0.4 * sin(6.2831853 * lt * 2.0);
+  outc += vec3(1.0, 0.95, 0.85) * 0.35 * ring * pulse * win * am;
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "TiltedExpand",
@@ -9026,13 +9406,33 @@ def spec_raysrotation() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the rays are")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float amt = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float rays = pow(max(0.0, cos(a * float(10.0) + time * 0.6)), 4.0);
-  float fall = smoothstep(0.9, 0.05, r);
-  c += vec3(1.0, 0.9, 0.55) * rays * fall * amount * 0.7;
+  float radius = length(p);
+  float radiusNorm = clamp(radius / length(vec2(0.5 * ratio, 0.5)), 0.0, 1.0);
+  float angle = atan(p.y, p.x);
+  float env = sin(progress * PI);
+  float outerMask = smoothstep(0.18, 0.95, radiusNorm);
+  float rotation = 1.2 * env * outerMask * (0.35 + radiusNorm * 1.4);
+  float delta = (0.015 + radiusNorm * 0.06) * (0.6 + env * 0.4) * 0.45;
+  vec3 acc = vec3(0.0);
+  float offs[4]; offs[0] = 0.0; offs[1] = delta; offs[2] = -delta; offs[3] = 2.2 * delta;
+  float wts[4]; wts[0] = 1.0; wts[1] = 0.65; wts[2] = 0.65; wts[3] = 0.45;
+  for (int i = 0; i < 4; i++) {
+    float a = angle + rotation + offs[i];
+    vec2 sp = vec2(cos(a), sin(a)) * radius;
+    acc += getColor(fold(uncentred(sp))).rgb * wts[i];
+  }
+  acc /= 2.75;
+  acc = mix(acc, vec3(1.0, 0.9, 0.75), 0.35 + 0.65 * 0.35);
+  vec3 base = getColor(uv).rgb;
+  float m = clamp(env * 0.65 * outerMask, 0.0, 1.0);
+  vec3 c = mix(base, acc, m * amt);
+  float s = sin(angle * 24.0 + progress * 9.0);
+  float bands = s * s * s * smoothstep(0.35, 0.95, radiusNorm) * outerMask * 0.79 * env;
+  c += vec3(1.0, 0.9, 0.75) * bands * amt;
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

@@ -9,9 +9,33 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float t = lt * 3.0;
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float v = smoothstep(0.35, 0.95, d) * 0.85 * (0.75 + 0.25 * sin(time * 2.0));
-  c *= 1.0 - clamp(v * amount, 0.0, 1.0);
+  float wf = smoothstep(0.5, 0.6, t) * (1.0 - smoothstep(0.6, 0.7, t));
+  c = mix(c, vec3(1.0), wf);
+  float vAmt = smoothstep(0.6, 0.633, t) * (1.0 - smoothstep(1.033, 1.133, t));
+  float mid = 1.0 - smoothstep(0.633, 0.667, t) + smoothstep(0.667, 1.133, t);
+  mid = clamp(mid, 0.0, 1.0);
+  float vs = mix(1.0, 1.5, smoothstep(0.0, 0.5, t));
+  vs = mix(vs, 1.6, smoothstep(0.5, 0.633, t));
+  vs = mix(vs, 1.0, smoothstep(0.633, 1.133, t));
+  float inner = mix(0.25, 0.6, 1.0 - mid);
+  float d = length(centred(uv) / vs);
+  float v = smoothstep(inner, inner + 0.45, d);
+  float baseVig = 0.12;
+  c *= 1.0 - clamp((v * vAmt + baseVig * v) * A, 0.0, 1.0);
+  float bw = smoothstep(1.367, 1.38, t) * (1.0 - smoothstep(1.62, 1.633, t));
+  float bp = fract((t - 1.367) / 0.0665);
+  float pulse = smoothstep(0.0, 0.15, bp) * (1.0 - smoothstep(0.55, 0.9, bp));
+  c = mix(c, vec3(0.0), pulse * 0.8 * bw);
+  float gw = smoothstep(1.1, 1.113, t) * (1.0 - smoothstep(1.354, 1.367, t));
+  float gp = fract((t - 1.1) / 0.06675);
+  float gpulse = smoothstep(0.0, 0.15, gp) * (1.0 - smoothstep(0.55, 0.9, gp));
+  c += vec3(1.0, 0.97, 0.9) * gpulse * gw * A;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 3.93) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

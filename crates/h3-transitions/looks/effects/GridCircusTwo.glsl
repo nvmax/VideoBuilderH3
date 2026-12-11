@@ -9,35 +9,50 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 grid = vec2(5.0, 4.0);
-  vec2 cell = floor(uv * grid);
-  vec2 ff = fract(uv * grid);
-  // Hash-staggered phase per cell: a wave of rotation, scale pulse and brightness pop.
-  float ph = hash21(cell + vec2(3.0, 7.0));
-  float wob = sin(time * 2.2 + ph * 6.2831);
-  float bump = smoothstep(0.15, 0.95, wob);
-  float ang = bump * (PI * 0.25);
-  float sc = 1.0 + 0.18 * sin(time * 2.2 + ph * 6.2831 + 1.8) + 0.22 * bump;
-  float popv = 0.90 + 0.45 * pow(bump, 3.0);
-  // Cell-local point in height units; undo the rotation and the pulse, map it back
-  // to the picture so every cell shows its own rotated, scaled crop.
-  vec2 lc = vec2((ff.x - 0.5) * ratio / grid.x, (ff.y - 0.5) / grid.y);
-  vec2 lr = rot2(lc, -ang) / sc;
-  vec2 suv = (cell + 0.5 + vec2(lr.x * grid.x / ratio, lr.y * grid.y)) / grid;
-  vec3 cellCol = getColor(fold(suv)).rgb * popv;
-  cellCol += vec3(1.0, 0.95, 0.85) * pow(bump, 6.0) * 0.35;
-  float hx = 0.5 * ratio / grid.x;
-  float hy = 0.5 / grid.y;
-  float inCell = step(abs(lr.x), hx * 0.97) * step(abs(lr.y), hy * 0.97);
-  vec3 circus = cellCol * inCell;
-  // The yellow circus seams, flickering cell by cell.
-  float gx = abs(ff.x - 0.5);
-  float gy = abs(ff.y - 0.5);
-  float seam = smoothstep(0.455, 0.494, max(gx, gy));
-  float seamFlick = step(0.5, hash11(floor(ph * 91.0) + floor(time * 3.0) * 1.7 + cell.x * 3.0 + cell.y * 7.0));
-  vec3 seamCol = vec3(1.0, 0.8, 0.2) * (0.70 + 0.50 * seamFlick);
-  vec3 col = mix(circus, seamCol, seam * amount);
-  col = mix(c, col, amount);
-  return vec4(clamp(col, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
+  vec2 cell = floor(uv * 3.0);
+  vec2 ff = fract(uv * 3.0);
+  float cx = cell.x;
+  float cy = cell.y;
+  float isTop = step(1.5, cy);
+  float isMid = step(0.5, cy) * (1.0 - isTop);
+  float isBot = 1.0 - step(0.5, cy);
+  float st = isTop * cx + isMid * (mix(mix(7.0, 8.0, step(0.5, cx)), 3.0, step(1.5, cx))) + isBot * (6.0 - cx);
+  float eStart = st * 0.0625;
+  float eT = clamp((tc - eStart) / 0.45, 0.0, 1.0);
+  float backOut = 1.0 + 2.7 * pow(eT - 1.0, 3.0) + 1.7 * pow(eT - 1.0, 2.0);
+  float scaleIn = mix(0.2, 1.0, backOut);
+  float opIn = smoothstep(0.0, 1.0, eT);
+  float hold = smoothstep(1.0, 1.2, tc) * (1.0 - smoothstep(2.2, 2.5, tc));
+  float gridScale = 1.0 + 0.04 * hold;
+  float gridRot = 6.2831853 * clamp((tc - 1.0) / 0.8, 0.0, 1.0) * hold;
+  float bright = 1.0 + 0.6 * hold * sin(PI * clamp((tc - 1.0) / 0.45, 0.0, 1.0));
+  vec2 dirOut = vec2(cx, cy) - vec2(1.0);
+  float gap = hold * smoothstep(0.0, 0.12, tc - 1.0);
+  vec2 gapOff = dirOut * gap * 0.06;
+  float isCenter = step(abs(cx - 1.0), 0.1) * step(abs(cy - 1.0), 0.1);
+  float centerScale = 1.0 + 0.2 * hold * isCenter;
+  float xStart = 2.2 + (8.0 - st) * 0.07;
+  float xT = clamp((tc - xStart) / 0.24, 0.0, 1.0);
+  float sinIn = sin(xT * PI * 0.5);
+  float scaleOut = 1.0 - sinIn;
+  float opOut = 1.0 - sinIn;
+  float tileScale = scaleIn * scaleOut * gridScale * centerScale;
+  float tileOp = opIn * opOut * amt;
+  vec2 lc = ff - 0.5;
+  vec2 tl = lc * tileScale;
+  tl = rot2(tl, gridRot);
+  vec2 suvOff = (tl + gapOff * 3.0) / 3.0;
+  vec2 tileCenter = (vec2(cx, cy) + 0.5) / 3.0;
+  vec2 suv = tileCenter + suvOff;
+  suv.y = 1.0 - suv.y;
+  vec3 colr = getColor(fold(suv)).rgb * bright;
+  vec3 bg = vec3(0.02);
+  float cover = step(max(abs(lc.x), abs(lc.y)), 0.5 * tileScale);
+  colr = mix(bg, colr, cover);
+  vec3 c = mix(getColor(uv).rgb, colr, tileOp);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

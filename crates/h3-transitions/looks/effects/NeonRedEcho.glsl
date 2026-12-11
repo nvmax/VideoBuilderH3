@@ -9,25 +9,27 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float amt = clamp(amount, 0.0, 1.0);
-  vec3 c = getColor(uv).rgb;
-  // Horizontal echo trail: ghost copies drifting right, each fainter
-  float sway = sin(time * 1.9) * 0.014;
-  vec3 echo = vec3(0.0);
-  for (int e = 1; e <= 3; e++) {
-    float fe = float(e);
-    vec2 off = vec2((0.04 * fe + sway) * amt, cos(time * 1.6 + fe * 1.3) * 0.01 * fe);
-    vec3 gc = getColor(fold(uv + off)).rgb;
-    echo = max(echo, gc * (0.62 / fe));
-  }
-  c = max(c, echo);
-  // Neon red-magenta bloom fed by blurred highlights
-  vec3 bl = blurDisc(uv, 0.035).rgb;
-  float g = smoothstep(0.32, 0.8, luma(bl));
-  c += vec3(1.0, 0.1, 0.32) * g * 0.6 * amt;
-  // Warm-pink to violet grade across the frame
-  vec3 grad = mix(vec3(0.95, 0.35, 0.5), vec3(0.42, 0.28, 0.85), uv.x);
-  c = mix(c, grad, 0.16 * amt);
-  c += vec3(0.22, 0.02, 0.09) * amt;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float ep = clamp((progress - 0.1) / 0.8, 0.0, 1.0);
+  vec2 dir = normalize(vec2(1.0, 0.2));
+  float blurAmount = 0.45 * ep * am;
+  vec2 off = dir * blurAmount / vec2(ratio, 1.0);
+  vec3 c = getColor(uv).rgb * 0.36;
+  c += getColor(fold(uv + off * 0.5)).rgb * 0.22;
+  c += getColor(fold(uv - off * 0.5)).rgb * 0.22;
+  c += getColor(fold(uv + off)).rgb * 0.10;
+  c += getColor(fold(uv - off)).rgb * 0.10;
+  c = (c - 0.5) * mix(1.0, 1.4, ep) + 0.5;
+  c = mix(vec3(luma(c)), c, mix(1.0, 1.45, ep));
+  float bd = length(centred(uv)) / (0.5 * length(vec2(ratio, 1.0)));
+  // vignette smoothstep(0.7,0.2,bd) rewritten as 1-smoothstep(0.2,0.7,bd); edges x0.65.
+  float vig = 1.0 - smoothstep(0.2, 0.7, bd);
+  c *= mix(0.65, 1.0, vig);
+  float pulse = 0.5 + 0.5 * sin(6.2831853 * lt * 3.0);
+  float band = smoothstep(0.25, 0.55, bd) * (1.0 - smoothstep(0.55, 0.8, bd));
+  c += vec3(1.0, 0.1, 0.05) * 0.6 * pulse * band * am;
+  float redness = smoothstep(0.35, 0.9, c.r) * max(c.r - max(c.g, c.b), 0.0);
+  c += vec3(0.15, 0.0, 0.0) * redness * pulse * am;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

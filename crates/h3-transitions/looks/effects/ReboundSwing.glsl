@@ -9,20 +9,26 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float A = amount;
-  // Swing: pendulum rotation + rebound shear + bounce zoom, clearly moving at t~0.45
-  float ang = (sin(time * 2.20) + 0.35 * sin(time * 4.40 + 0.70)) * 0.050 * A;
-  float shear = sin(time * 1.70 + 0.40) * 0.075 * A;
-  float pulse = 1.0 - 0.030 * max(0.0, sin(time * 2.60)) * A;
-  vec2 p = centred(uv) / pulse;
-  p = rot2(p, ang);
-  p.x += shear * p.y * 0.6;
-  vec3 c = getColor(fold(uncentred(p))).rgb;
-  // Diagonal pink -> violet duotone wash across the whole frame
-  float g = smoothstep(0.12, 0.88, clamp(uv.x * 0.82 + uv.y * 0.18, 0.0, 1.0));
-  vec3 tint = mix(vec3(1.00, 0.55, 0.62), vec3(0.52, 0.52, 1.00), g);
-  vec3 castCol = c * mix(vec3(1.0), tint * 1.30, 0.75);
-  c = mix(c, castCol, 0.85 * A);
-  c += tint * 0.05 * A;
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float intensity = 0.5 + 2.5 * A;
+  float minDim = min(ratio, 1.0);
+  float env = exp(-2.2 * lt);
+  float dx = minDim * 0.045 * env * sin(lt * 6.2831853 * 3.0) * intensity;
+  float dy = minDim * 0.030 * env * sin(lt * 6.2831853 * 2.0) * intensity;
+  float dropT = clamp(lt / 0.233, 0.0, 1.0);
+  float elastic = 1.0 - dropT * dropT * (3.0 - 2.0 * dropT);
+  float rewind = smoothstep(0.85, 1.0, lt);
+  float rot = radians(-15.0) * (elastic * (1.0 - rewind) + rewind);
+  vec2 p = centred(uv);
+  p = rot2(p, rot);
+  p -= vec2(dx, dy);
+  vec2 suv = uncentred(p);
+  float blurLen = 0.022 * exp(-1.5 * lt) * abs(cos(lt * 6.2831853 * 3.0)) * sin(PI * lt) * A;
+  vec4 blurred = motionBlur(suv, vec2(1.0, 0.25), blurLen);
+  vec3 c = blurred.rgb;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 6.71) - 0.5) * 0.03 * A;
+  c += grain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,36 +9,37 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-
-  // Warm faded film grade: desaturate, sepia push, lifted blacks.
-  float L = luma(c);
-  vec3 faded = mix(vec3(L), c, 0.55);
-  vec3 sepia = faded * vec3(1.08, 0.98, 0.82);
-  sepia = sepia * 0.92 + vec3(0.06, 0.05, 0.035);
-  c = mix(c, sepia, 0.75 * amount);
-
-  // Soft vignette.
-  float d = length(uv - 0.5);
-  c *= 1.0 - 0.38 * smoothstep(0.22, 0.72, d) * amount;
-
-  // Animated film grain.
-  float grain = hash21(uv * vec2(ratio, 1.0) * 480.0 + fract(time * 24.0) * 37.0);
-  c += (grain - 0.5) * 0.10 * amount;
-
-  // Twinkling four-pointed sparkle flares, additive.
-  float sp = 0.0;
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    vec2 sc = vec2(0.25 + 0.5 * hash11(fi * 7.7 + 1.3), 0.25 + 0.55 * hash11(fi * 4.1 + 9.2));
-    vec2 sq = (uv - sc) * vec2(ratio, 1.0);
-    float tw = 0.55 + 0.45 * sin(time * 3.4 + fi * 2.3);
-    float rays = pow(max(0.0, 1.0 - abs(sq.x) * 14.0), 4.0)
-               + pow(max(0.0, 1.0 - abs(sq.y) * 14.0), 4.0);
-    float halo = exp(-dot(sq, sq) * 260.0);
-    sp += (rays * 0.9 + halo) * tw;
-  }
-  c += vec3(1.0, 0.97, 0.92) * sp * 0.4 * amount;
-
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // Chromatic aberration: per-channel refraction, RGB sampled at refracted positions.
+  float fringing = 0.6 + 0.2 * sin(6.2831853 * lt);
+  float horz = 0.6;
+  float vert = 0.5;
+  float ca = fringing * 0.05 * am;
+  vec3 c;
+  c.r = getColor(fold(vec2(uv.x + ca * horz, uv.y))).r;
+  c.g = getColor(fold(uv)).g;
+  c.b = getColor(fold(vec2(uv.x - ca * horz, uv.y - ca * vert))).b;
+  // Edge detection: 3x3 gradient kernels on length(rgb), overlay 0.5*sqrt(cn0^2+cn1^2)*amount.
+  float px = 0.004;
+  float gx = length(getColor(fold(uv + vec2(px, 0.0))).rgb) - length(getColor(fold(uv - vec2(px, 0.0))).rgb);
+  float gy = length(getColor(fold(uv + vec2(0.0, px))).rgb) - length(getColor(fold(uv - vec2(0.0, px))).rgb);
+  float edge = 0.5 * sqrt(gx * gx + gy * gy);
+  vec3 outc = c + edge * am;
+  // Blue-channel 8x8 LUT grade mixed by alpha.
+  float uniAlpha = 0.7 * am;
+  float bq = floor(clamp(c.b, 0.0, 1.0) * 8.0) / 7.0;
+  vec3 lut = outc;
+  lut.r *= mix(0.92, 1.10, bq);
+  lut.g *= mix(0.96, 1.04, bq);
+  lut.b *= mix(1.06, 0.94, bq);
+  lut = lut * 0.95 + vec3(0.04, 0.03, 0.06);
+  outc = mix(outc, lut, uniAlpha);
+  // Corner bling: linear-dodge sparkle at the four corners, twinkling with time.
+  vec2 d = min(uv, 1.0 - uv);
+  float corner = smoothstep(0.18, 0.0, length(d));
+  float tw = 0.5 + 0.5 * sin(6.2831853 * lt * 4.0 + uv.x * 20.0);
+  float bling = corner * tw * am;
+  outc = 1.0 - (1.0 - outc) * (1.0 - clamp(bling, 0.0, 1.0) * vec3(1.0, 0.97, 0.9));
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

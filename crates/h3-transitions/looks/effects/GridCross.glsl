@@ -9,10 +9,46 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(4.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(4.0)) - 0.5);
-  float line = smoothstep(0.02, 0.02 * 0.4, min(gx, gy));
-  c = mix(c, vec3(1.0, 1.0, 1.0), line * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float t = pr * 1.85;
+  float opA = smoothstep(0.12, 0.30, t) * (1.0 - smoothstep(1.15, 1.45, t));
+  float opB = smoothstep(0.20, 0.38, t) * (1.0 - smoothstep(1.10, 1.40, t));
+  float sp1 = smoothstep(0.12, 0.55, t);
+  float sp2 = smoothstep(0.50, 1.15, t);
+  float scanA = sp1 + sp2;
+  float scanB = fract(scanA * 0.5 + 0.25);
+  float refract = 0.65 * smoothstep(0.50, 0.60, t) * (1.0 - smoothstep(0.60, 0.83, t));
+  vec2 warp = vec2(sin((uv.y + t * 0.35) * 20.0), cos((uv.x - t * 0.28) * 18.0)) * refract * 0.02;
+  float hammer = smoothstep(0.55, 0.58, t) * (1.0 - smoothstep(0.62, 0.65, t));
+  warp += vec2(sin(t * 55.0), cos(t * 47.0)) * 0.03 * hammer;
+  vec3 base = getColor(fold(uv + warp)).rgb;
+  float chroma = 0.45 * smoothstep(0.55, 0.565, t) * (1.0 - smoothstep(0.565, 0.70, t));
+  vec2 dir = uv - 0.5;
+  float coff = chroma * 0.02;
+  base.r = getColor(fold(uv + warp + dir * coff)).r;
+  base.b = getColor(fold(uv + warp - dir * coff)).b;
+  float bandA = exp(-pow((uv.y - fract(scanA)) / 0.06, 2.0));
+  float bandB = exp(-pow((uv.x - scanB) / 0.06, 2.0));
+  float filA = 0.6 + 0.4 * sin((uv.y - t * 0.5) * 45.0);
+  float filB = 0.6 + 0.4 * sin((uv.x - t * 0.5) * 45.0);
+  float gridM = 0.7 + 0.3 * sin((uv.x + uv.y + t) * 30.0);
+  float alphaA = bandA * filA * gridM * opA;
+  float alphaB = bandB * filB * gridM * opB;
+  vec3 c = base;
+  c += vec3(0.18, 0.85, 1.0) * alphaA * 0.18;
+  c += vec3(0.2, 0.45, 0.9) * alphaB * 0.12;
+  c += vec3(0.1, 0.82, 1.0) * alphaA * 0.85;
+  c += vec3(0.55, 0.35, 1.0) * alphaB * 0.85;
+  float ringR = mix(0.1, 1.0, smoothstep(0.0, 0.9, t)) + 0.8 * smoothstep(0.9, 1.85, t);
+  float ringD = length(centred(uv));
+  float ripple = 0.6 + 0.4 * sin(ringD * 40.0 - t * 6.0);
+  float ring = exp(-pow((ringD - ringR) / 0.05, 2.0)) * ripple;
+  float ringEnv = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(1.70, 1.85, t));
+  c += vec3(0.7, 0.85, 1.0) * ring * 0.5 * ringEnv;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 6.29) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

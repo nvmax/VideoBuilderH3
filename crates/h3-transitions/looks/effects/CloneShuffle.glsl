@@ -9,32 +9,22 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float amt = amount;
-  float t = time;
-
-  vec3 c = getColor(uv).rgb;
-
-  // Neutral, slightly greyed base so the tinted clones pop (the reference's
-  // flat grey stage).
-  float l0 = luma(c);
-  c = mix(c, vec3(l0) * 0.90 + 0.05, 0.30 * amt);
-
-  // Diagonal shuffle: three cut-out clones slide between opposite corners,
-  // each with its own cyan-family tint and a bright cut-out rim.
-  for (int k = 0; k < 3; k++) {
-    float fk = float(k);
-    vec2 corner = (k == 0) ? vec2(-0.150, 0.108)
-                  : ((k == 1) ? vec2(0.150, -0.108) : vec2(0.060, 0.140));
-    float drift = 0.68 + 0.32 * sin(t * (1.05 + 0.22 * fk) + fk * 2.1);
-    vec2 suv = fold(uv + corner * drift * amt);
-    vec3 gc = getColor(suv).rgb;
-    vec3 tint = (k == 0) ? vec3(0.34, 0.74, 0.98)
-              : ((k == 1) ? vec3(0.44, 0.86, 0.80) : vec3(0.64, 0.58, 0.98));
-    float rim = clamp(edgeAt(suv, 0.004) * 1.8, 0.0, 1.0);
-    vec3 lay = clamp(gc * tint * 1.18 + rim * vec3(0.85, 0.92, 1.0) * 0.55, 0.0, 1.0);
-    c = mix(c, lay, (0.52 - 0.09 * fk) * amt);
-    c += vec3(1.0) * rim * 0.09 * amt;
-  }
-
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
+  vec3 baseCol = getColor(uv).rgb;
+  vec3 gray = vec3(luma(baseCol));
+  vec2 cell = floor(uv * 3.0);
+  vec2 ff = fract(uv * 3.0);
+  vec3 cellCol = vec3(luma(getColor(ff).rgb));
+  float ci = cell.x + cell.y * 3.0;
+  float ph = mod(ci * 0.37, 3.0);
+  float lt = mod(tc - ph + 3.0, 3.0);
+  float rise = 3.0 / 90.0;
+  float hold = mix(0.13, 0.5, hash11(ci + 1.0));
+  float fall = rise;
+  float op = smoothstep(0.0, rise, lt) * (1.0 - smoothstep(rise + hold, rise + hold + fall, lt));
+  vec3 c = mix(gray, cellCol, op * amt);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

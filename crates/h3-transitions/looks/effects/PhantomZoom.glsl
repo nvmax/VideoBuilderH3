@@ -9,25 +9,31 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-    float amt = clamp(amount, 0.0, 1.0);
-    float w = 0.50 + 0.50 * sin(time * 2.6 + 1.0);
-    float k = amt * (0.45 + 0.55 * w);
-    vec2 centre = vec2(0.5, 0.5);
-    // main radial zoom-blur smear toward the focal point
-    vec4 c = radialBlur(uv, centre, 0.55 * k);
-    // phantom echo: discrete zoomed copies stacked along the radius
-    vec3 echo = vec3(0.0);
-    for (int i = 1; i <= 4; i++) {
-        float fi = float(i);
-        float sc = 1.0 - 0.055 * fi * k;
-        vec2 uvs = clamp(centre + (uv - centre) * sc, 0.0, 1.0);
-        echo += getColor(uvs).rgb;
-    }
-    echo *= 0.25;
-    c.rgb = mix(c.rgb, echo, 0.40 * amt);
-    // oversaturated phantom push
-    vec3 hsv = rgb2hsv(c.rgb);
-    hsv.y = clamp(hsv.y * (1.0 + 0.35 * amt), 0.0, 1.0);
-    c.rgb = hsv2rgb(hsv);
-    return vec4(clamp(c.rgb, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float whip = pow(sin(progress * PI), 2.0);
+  float angle = 0.28 * (0.35 + 0.65 * whip);
+  float zoom = 1.0 - 0.35 * whip;
+  vec2 p = rot2(centred(uv), angle) / max(0.35, zoom);
+  vec2 uvBase = uncentred(p);
+  vec2 dir = normalize(p + 1e-5);
+  float trail = 0.55 * (0.15 + 0.85 * whip);
+  vec3 mb = getColor(fold(uvBase)).rgb * 0.30;
+  float fs[5]; fs[0] = 0.18; fs[1] = 0.36; fs[2] = 0.54; fs[3] = 0.72; fs[4] = 0.90;
+  float ws[5]; ws[0] = 0.22; ws[1] = 0.18; ws[2] = 0.13; ws[3] = 0.10; ws[4] = 0.07;
+  for (int i = 0; i < 5; i++) {
+    mb += getColor(fold(uvBase - dir * trail * fs[i])).rgb * ws[i];
+  }
+  float ca = 0.012 * (0.4 + 0.6 * whip);
+  vec3 chroma = vec3(getColor(fold(uvBase + dir * ca)).r, getColor(fold(uvBase)).g, getColor(fold(uvBase - dir * ca)).b);
+  vec3 c = mix(mb, chroma, 0.65);
+  float l = luma(c);
+  c = mix(vec3(l), c, 1.15);
+  c = (c - 0.5) * (1.0 + 0.405) + 0.5;
+  float v = 1.0 - smoothstep(0.25, 1.05, length(p) * 1.25);
+  c *= mix(0.35, 1.0, v);
+  c += vec3(1.0, 0.12, 0.08) * (0.10 + 0.40 * whip) * (1.0 - v * 0.35) * (0.35 + 0.65 * smoothstep(0.45, 0.95, luma(c)));
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
+  c = mix(getColor(uv).rgb, c, amt);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

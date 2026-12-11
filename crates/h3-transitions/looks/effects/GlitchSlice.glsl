@@ -9,21 +9,35 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 14.0);
-  vec2 p = uv;
-  vec3 c = getColor(uv).rgb;
-  // Displaced blocks: horizontal bands shoved sideways on the beat.
-  for (int b = 0; b < 20; b++) {
-    float fb = float(b);
-    float y0 = hash11(fb * 3.1 + tick);
-    float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
-    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.08;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
-  }
-  // RGB split on the whole frame.
-  float sp = 0.04 * (0.5 + 0.5 * sin(time * 9.0));
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float win = smoothstep(0.1, 0.16, progress) * (1.0 - smoothstep(0.84, 0.9, progress));
+  float stripPhase = smoothstep(0.25, 0.45, progress);
+  float slidePhase = smoothstep(0.58, 0.90, progress);
+  float zoom = 1.0 + 0.20 * sin(clamp((progress - 0.45) / 0.30, 0.0, 1.0) * PI);
+  float earlyGate = 1.0 - smoothstep(0.30, 0.40, progress);
+  // rgbShift bursts at progress 0.06 / 0.14 / 0.22.
+  float burst = 0.0;
+  burst += exp(-pow((progress - 0.06) / 0.03, 2.0));
+  burst += exp(-pow((progress - 0.14) / 0.03, 2.0));
+  burst += exp(-pow((progress - 0.22) / 0.03, 2.0));
+  burst = clamp(burst, 0.0, 1.0) * earlyGate;
+  float idx = floor(uv.x * 18.0);
+  float dir = mod(idx, 2.0) * 2.0 - 1.0;
+  float jitter = sin(6.2831853 * lt * 18.0 + idx * 1.7) * 0.004 * am;
+  float disp = (0.035 * stripPhase + 1.30 * slidePhase + jitter) * dir * am * win;
+  vec2 p = (uv - 0.5) / zoom + 0.5;
+  vec2 suv = vec2(p.x + disp, p.y);
+  float rgbShift = 0.018 * burst * am;
+  vec3 c;
+  c.r = getColor(fold(vec2(suv.x + rgbShift, suv.y))).r;
+  c.g = getColor(fold(suv)).g;
+  c.b = getColor(fold(vec2(suv.x - rgbShift, suv.y))).b;
+  // Out-of-range samples and the late emptyMix fall to a black background.
+  float inX = step(0.0, suv.x) * step(suv.x, 1.0);
+  float inY = step(0.0, suv.y) * step(suv.y, 1.0);
+  float emptyMix = smoothstep(0.78, 0.96, progress);
+  float vis = inX * inY * (1.0 - emptyMix) * win + (1.0 - win);
+  vec3 outc = mix(vec3(0.0), c, clamp(vis, 0.0, 1.0));
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

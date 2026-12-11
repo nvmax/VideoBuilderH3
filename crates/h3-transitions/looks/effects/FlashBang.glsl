@@ -9,8 +9,36 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float f = (pow(max(0.0, sin(time * 4.0)), 12.0) + 0.6 * pow(max(0.0, sin(time * 4.0 * 2.3)), 12.0)) + (0.3);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  float amt = clamp(amount, 0.0, 1.0);
+  float tc = mod(time, 3.0);
+  float keys[14];
+  keys[0] = 1.18; keys[1] = 1.38; keys[2] = 1.44; keys[3] = 1.50; keys[4] = 1.46; keys[5] = 1.47;
+  keys[6] = 1.58; keys[7] = 1.64; keys[8] = 1.58; keys[9] = 1.45; keys[10] = 1.85; keys[11] = 1.78;
+  keys[12] = 1.28; keys[13] = 1.18;
+  float seg = tc / (3.0 / 13.0);
+  int si = int(clamp(floor(seg), 0.0, 12.0));
+  float f = clamp(seg - float(si), 0.0, 1.0);
+  float sc = mix(keys[si], keys[si + 1], f);
+  float wf1 = smoothstep(1.09 - 0.035, 1.09, tc) * (1.0 - smoothstep(1.09, 1.09 + 0.015, tc));
+  float wf2 = smoothstep(2.18 - 0.035, 2.18, tc) * (1.0 - smoothstep(2.18, 2.18 + 0.015, tc));
+  float inv = smoothstep(1.365 - 0.035, 1.365, tc) * (1.0 - smoothstep(1.365, 1.365 + 0.015, tc));
+  float flashEnv = clamp(wf1 + wf2, 0.0, 1.0);
+  float shakeEnv = 0.4 + 0.6 * flashEnv;
+  float jx = (hash11(floor(tc * 30.0)) - 0.5) * 2.0 * 1.35 * shakeEnv;
+  float jy = (hash11(floor(tc * 30.0) + 7.0) - 0.5) * 2.0 * 1.35 * shakeEnv;
+  float rot = 0.14 * sin(tc * 2.0943951023931953) * shakeEnv;
+  vec2 p = centred(uv);
+  vec2 pr = rot2(p, rot) / sc - vec2(jx, jy);
+  vec2 suv = uncentred(pr);
+  vec3 c = getColor(fold(suv)).rgb;
+  c *= (1.0 + 0.4 * flashEnv + 0.15 * inv);
+  float dg = exp(-length(p) * 8.0) * 1.8 * smoothstep(0.55, 0.7, tc) * (1.0 - smoothstep(0.85, 1.0, tc));
+  c += vec3(1.0, 0.95, 0.85) * dg * 0.3;
+  float star = abs(sin((uv.y - 0.5) * 40.0)) * smoothstep(1.6, 1.75, tc) * (1.0 - smoothstep(1.9, 2.05, tc));
+  c += vec3(1.0) * star * 0.12;
+  c = mix(c, vec3(1.0), flashEnv * amt);
+  c = mix(c, vec3(0.0), inv * amt);
+  float gr = hash21(floor(uv * vec2(ratio, 1.0) * 160.0) + vec2(floor(time * 24.0) * 7.0));
+  c += (gr - 0.5) * 0.02;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

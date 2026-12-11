@@ -9,12 +9,64 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float f = pow(max(0.0, sin(time * 2.0)), 4.0);
-  float sp = 0.03 * f * amount;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float fi = progress * 131.0;
+  // Base RGB channel misalignment tear, time-driven and loop-seamless.
+  float tear = pow(max(sin(6.2831853 * lt * 2.0), 0.0), 2.0);
+  float off = 0.03 * tear * am;
   vec3 c;
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.g = getColor(uv).g;
-  c.b = getColor(fold(uv - vec2(sp, sp * 0.5))).b;
-  c += vec3(0.2) * f * amount;
+  c.r = getColor(fold(vec2(uv.x + off, uv.y))).r;
+  c.g = getColor(fold(uv)).g;
+  c.b = getColor(fold(vec2(uv.x - off, uv.y - off * 0.5))).b;
+  // Per-shot easeOutCubic zoom settles.
+  float zoom = 1.0;
+  float staticAmt = 0.0;
+  if (fi < 30.0) {
+    float s = clamp(fi / 5.0, 0.0, 1.0);
+    zoom = mix(1.05, 1.0, 1.0 - pow(1.0 - s, 3.0));
+  } else if (fi < 45.0) {
+    float seg = mod(fi - 30.0, 5.0);
+    zoom = seg < 1.66 ? 0.82 : (seg < 3.33 ? 1.24 : 0.78);
+    staticAmt = 0.5;
+  } else if (fi < 75.0) {
+    float s = clamp((fi - 45.0) / 6.0, 0.0, 1.0);
+    zoom = mix(1.18, 1.08, 1.0 - pow(1.0 - s, 3.0));
+  } else if (fi < 100.0) {
+    float s = clamp((fi - 75.0) / 6.0, 0.0, 1.0);
+    zoom = mix(1.16, 1.00, 1.0 - pow(1.0 - s, 3.0));
+    float s2 = clamp((fi - 88.0) / 6.0, 0.0, 1.0);
+    zoom = mix(zoom, mix(1.10, 1.00, 1.0 - pow(1.0 - s2, 3.0)), step(88.0, fi));
+  } else if (fi < 123.0) {
+    zoom = 1.05;
+  } else {
+    float s = clamp((fi - 123.0) / 7.0, 0.0, 1.0);
+    zoom = mix(1.18, 1.05, 1.0 - pow(1.0 - s, 3.0));
+  }
+  vec2 suv = (uv - 0.5) / zoom + 0.5;
+  vec3 zc;
+  zc.r = getColor(fold(vec2(suv.x + off, suv.y))).r;
+  zc.g = getColor(fold(suv)).g;
+  zc.b = getColor(fold(vec2(suv.x - off, suv.y - off * 0.5))).b;
+  c = zc;
+  // Analog static grain during the insert shots (tick wrapped to the 3s loop).
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 240.0) + floor(lt * 90.0) * 17.0);
+  c = mix(c, vec3(grain), staticAmt * am * 0.6);
+  // Orange duotone across f102-118 with a push, mix(1.72,1) grade dimming to 0.34.
+  float duo = smoothstep(102.0, 104.0, fi) * (1.0 - smoothstep(116.0, 118.0, fi));
+  float push = smoothstep(102.0, 118.0, fi) * 0.05;
+  vec2 duv = (uv - 0.5) / (1.0 + push) + 0.5;
+  vec3 dc = getColor(fold(duv)).rgb;
+  float dl = luma(dc);
+  vec3 orange = vec3(dl * 1.72, dl * 0.9, dl * 0.35);
+  orange = mix(orange, orange * 0.34, smoothstep(110.0, 118.0, fi));
+  c = mix(c, orange, duo * am);
+  // White flash vec3(1.0) across f118-123.
+  float flash = smoothstep(118.0, 119.5, fi) * (1.0 - smoothstep(121.5, 123.0, fi));
+  c = mix(c, vec3(1.0), flash * am);
+  // Ending motion blur through ~f130.
+  float mb = smoothstep(123.0, 125.0, fi) * (1.0 - smoothstep(128.0, 130.0, fi));
+  vec3 mbc = getColor(fold(vec2(uv.x + 0.02 * mb, uv.y))).rgb;
+  c = mix(c, mbc, mb * am * 0.7);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,14 +9,39 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.25);
-  float d = abs(uv.y - pos);
-  float band = smoothstep(0.15, 0.0, d);
-  float heat = luma(c);
-  vec3 thermal = hsv2rgb(vec3(0.66 - heat * 0.66, 0.9, 1.0));
-  c = mix(c, thermal, band * amount * 0.7);
-  float line = smoothstep(0.01, 0.0, d);
-  c = mix(c, vec3(1.0), line * amount * 0.5);
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = progress;
+  float phase1 = smoothstep(0.0, 0.33, p);
+  float phase2 = smoothstep(0.33, 0.66, p);
+  float phase3 = smoothstep(0.66, 1.0, p);
+  float zoom = 1.0 + 0.6 * phase1 - 0.6 * phase3;
+  float shiftY = 0.15 * phase2;
+  vec2 warped = uncentred(centred(uv) / zoom + vec2(0.0, shiftY));
+  warped = clamp(warped, 0.0, 1.0);
+  vec3 trail = vec3(0.0);
+  float wsum = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float offset = fi * 0.3 * 0.025 * p;
+    vec2 tp = warped - vec2(offset * 0.5, offset);
+    float w = (i == 0) ? 1.0 : ((i == 1) ? 0.7 : 0.4);
+    trail += getColor(fold(tp)).rgb * w;
+    wsum += w;
+  }
+  trail /= wsum;
+  float ca = sin(p * 4.0 * PI) * 0.008;
+  float g = getColor(fold(warped)).g;
+  vec3 chroma = vec3(getColor(fold(warped + vec2(ca, 0.0))).r, g, getColor(fold(warped - vec2(ca, 0.0))).b);
+  vec3 c = mix(trail, chroma, 0.4);
+  float cp = sin(p * 6.0 * PI) * 0.15;
+  c.r += cp; c.b -= cp;
+  float band = smoothstep(p - 0.1, p, uv.y) * (1.0 - smoothstep(p, p + 0.1, uv.y));
+  float edge = edgeAt(uv, 0.004);
+  c += edge * band * vec3(1.0, 0.75, 0.4);
+  float bgp = pow(max(abs(uv.x - 0.5), abs(uv.y - 0.5)), 4.0) * (sin(uv.x * 20.0 + p * 6.0 * PI) * 0.5 + 0.5) * 0.6;
+  c += bgp * vec3(1.0, 0.9, 0.7);
+  float gr = hash21(uv * 120.0 + vec2(p * 10.0));
+  c += (gr - 0.5) * 0.12;
+  c = mix(getColor(uv).rgb, c, amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

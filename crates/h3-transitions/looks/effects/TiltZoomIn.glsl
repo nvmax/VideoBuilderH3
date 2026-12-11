@@ -10,21 +10,21 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  vec2 p = centred(uv);
-  // tilted-square window (~38 deg, breathing)
-  float pulse = 0.5 + 0.5 * sin(time * 0.9 + 0.6);
-  float th = 0.66 + 0.06 * sin(time * 0.7 + 1.0);
-  float s = (0.25 + 0.03 * pulse) * (0.80 + 0.42 * A);
-  vec2 rq = rot2(p, th);
-  float sd = max(abs(rq.x), abs(rq.y)) - s;
-  float cover = 1.0 - smoothstep(-0.02, 0.03, sd);
-  // picture inside, zooming in; slight counter-tilt for the "tilt zoom" feel
-  float zm = 1.0 + 0.15 * A * pulse;
-  vec2 sp = rot2(p, th * 0.25) / zm;
-  vec3 col = getColor(clamp(uncentred(sp), 0.0, 1.0)).rgb;
-  vec3 c = mix(vec3(0.0), col, cover);
-  // soft hazy glow: wide gradual falloff, no hard outline
-  float g = 1.0 - smoothstep(0.0, 0.18, abs(sd));
-  c += vec3(1.0, 0.97, 0.9) * g * (0.20 + 0.18 * A);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float pr = clamp(progress, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float angle = pr * 0.78539816;
+  vec2 rotated = rot2(uv - 0.5, angle);
+  float dist = abs(rotated.x) + abs(rotated.y);
+  float size = mix(0.1, 1.1, pr);
+  float feather = min(mix(0.02, 0.12, pr), size * 0.5);
+  float innerMask = 1.0 - smoothstep(size - feather, size, dist);
+  vec3 col = getColor(uv).rgb;
+  vec3 c = mix(vec3(0.0), col, innerMask);
+  float rim = smoothstep(size - 0.01, size + 0.01, dist) * (1.0 - smoothstep(size + 0.06, size + 0.08, dist));
+  float br = 0.35 * (1.0 + 0.15 * sin(lt * 6.2831853 * 2.0) * A);
+  c += vec3(1.0, 0.95, 0.8) * rim * br;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(lt * 30.0) * 5.87) - 0.5) * 0.03 * A;
+  c += grain;
+  vec3 outc = mix(getColor(uv).rgb, c, A);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

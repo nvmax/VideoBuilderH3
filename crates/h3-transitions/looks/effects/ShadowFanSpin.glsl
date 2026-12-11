@@ -9,15 +9,27 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float TAU = 6.2831853;
+  float win = smoothstep(0.1, 0.16, progress) * (1.0 - smoothstep(0.84, 0.9, progress));
   vec2 p = centred(uv);
-  // spin the fan: blades trail the rotation at time ~0.45
-  float a = atan(p.y, p.x) - time * 1.5 * amount;
-  // 4 hard shadow blades centred on the axes, diagonal gaps left clear
-  float s = abs(cos(2.0 * a));
-  float blade = smoothstep(0.45, 0.62, s);
-  // blades converge cleanly at the centre point
-  blade *= smoothstep(0.0, 0.06, length(p));
-  c = mix(c, vec3(0.015, 0.015, 0.02), clamp(blade * amount, 0.0, 1.0));
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float ang = atan(p.y, p.x);
+  float rot = TAU * (6.0 * progress + 0.22 * sin(TAU * 4.0 * progress)) + TAU * lt * am;
+  float phase = fract(((ang - rot) / TAU) * 3.0);
+  float d = min(phase, 1.0 - phase);
+  float bladeCoverage = 0.30;
+  float blade = 1.0 - smoothstep(bladeCoverage, bladeCoverage + 0.018, d);
+  float beat = pow(max(cos(TAU * 4.0 * progress), 0.0), 10.0);
+  float scale = 1.0 + 0.1 * beat;
+  float blurAmount = 0.015 * (0.25 + 1.75 * beat) * am;
+  vec2 tang = vec2(-p.y, p.x) / (length(p) + 0.00001);
+  vec2 baseUV = uncentred(p / scale);
+  vec3 base = getColor(fold(baseUV)).rgb * 0.5;
+  base += getColor(fold(baseUV + tang * blurAmount)).rgb * 0.25;
+  base += getColor(fold(baseUV - tang * blurAmount)).rgb * 0.25;
+  base *= mix(1.0, 1.0 - 0.88, blade * win * am);
+  float gap = 1.0 - blade;
+  base += vec3(1.0, 0.76, 0.48) * 0.35 * (0.35 + 0.65 * beat) * gap * win * am;
+  return vec4(clamp(base, 0.0, 1.0), 1.0);
 }

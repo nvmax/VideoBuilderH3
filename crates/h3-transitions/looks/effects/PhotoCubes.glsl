@@ -9,16 +9,46 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 g = floor(uv * vec2(4.0, 3.0));
-  float cell = hash21(g);
-  float spin = time * (0.5 + cell) * amount;
-  vec2 q = fract(uv * vec2(4.0, 3.0)) - 0.5;
-  q = rot2(q, spin * step(0.5, cell));
-  float cube = step(max(abs(q.x), abs(q.y)), 0.42);
-  float shade = 0.7 + 0.3 * cos(spin * 2.0);
-  c = mix(c, c * shade, cube * amount * 0.5);
-  float border = smoothstep(0.03, 0.0, max(abs(q.x), abs(q.y)) - 0.4);
-  c = mix(c, vec3(0.9), border * amount * 0.4);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // Fixed view basis for camera (-15,44,23) -> (0,12,0), fov 53.1 (tan half = 0.5).
+  vec3 fwd = vec3(0.3557, -0.7588, -0.5454);
+  vec3 rgt = vec3(0.8377, 0.0, 0.5463);
+  vec3 upv = vec3(0.4145, 0.6511, -0.6360);
+  vec3 camPos = vec3(-15.0, 44.0, 23.0);
+  vec3 target = vec3(0.0, 12.0, 0.0);
+  float spin = 6.2831853 * lt * am;
+  // Ray through the pixel.
+  vec2 ndc = (uv - 0.5) * 2.0;
+  vec3 dir = normalize(fwd + ndc.x * 0.5 * ratio * rgt + ndc.y * 0.5 * upv);
+  // Grid plane through the target, normal = fwd; slow rotation about the view axis.
+  vec3 rel = target - camPos;
+  float denom = dot(dir, fwd);
+  float tt = dot(rel, fwd) / max(abs(denom), 0.0001);
+  vec3 hit = camPos + dir * tt;
+  vec3 local = hit - target;
+  // Rotate the grid layout slowly about the view axis for ambient motion.
+  vec2 gp = vec2(dot(local, rgt), dot(local, upv));
+  gp = rot2(gp, spin * 0.3);
+  // 3x3 cube grid, cube size 20/3, front faces at depth along fwd.
+  vec2 cellf = gp / (20.0 / 3.0) + 0.5;
+  vec2 cid = floor(cellf);
+  vec2 faceUV = fract(cellf);
+  float onGrid = step(0.0, cid.x) * step(cid.x, 1.0) * step(0.0, cid.y) * step(cid.y, 1.0);
+  // Each cube front face maps its atlas third via uvScale(1/3)+uvOffset.
+  vec2 atlas = (cid + faceUV) / 3.0;
+  // Radial chromatic aberration, offset 0.02.
+  vec2 rad = faceUV - 0.5;
+  float ca = 0.02;
+  vec3 c;
+  c.r = getColor(fold(atlas + rad * ca)).r;
+  c.g = getColor(fold(atlas)).g;
+  c.b = getColor(fold(atlas - rad * ca)).b;
+  // Brightness and grayscale from the voxel material.
+  float grey = luma(c);
+  c = mix(c, vec3(grey), 0.25 * am);
+  c *= 1.0 + 0.1 * am;
+  vec3 outc = mix(vec3(0.0), c, onGrid * am + (1.0 - am) * 0.0);
+  outc = mix(getColor(uv).rgb, outc, am);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

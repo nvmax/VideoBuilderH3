@@ -12,20 +12,23 @@ uniform float amount; // = 1.0 (0.0 .. 2.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  for (int i = 0; i < 48; i++) {
-    float alive = step(float(i) + 0.5, float(count));
-    float fi = float(i);
-    float x = (hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio;
-    float y = (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5;
-    float ph = hash11(fi * 3.3 + 8.2) * 6.28;
-    float rate = 1.5 + hash11(fi * 7.7 + 2.9) * 4.0;
-    float tw = 0.3 + 0.7 * pow(max(sin(time * rate + ph), 0.0), 3.0);
-    vec2 q = p - vec2(x, y);
-    float r = length(q);
-    float star = smoothstep(0.02, 0.0, r);
-    float spikes = smoothstep(0.005, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(0.07, 0.0, r);
-    c += vec3(1.0, 0.97, 0.88) * (star * 1.8 + spikes * 1.0) * tw * alive * amount;
-  }
-  return vec4(c, 1.0);
+  float am = clamp(amount, 0.0, 2.0);
+  float lt = fract(time / 3.0);
+  float TAU = 6.2831853;
+  // Highlight extraction: blur and threshold so sparkles ride the bright parts.
+  vec3 blur = blurDisc(uv, 0.03).rgb;
+  float hl = smoothstep(0.35, 0.8, luma(blur));
+  // Gradient-noise sparkle field drifting on a circular path (loop-seamless evolution).
+  vec2 drift = vec2(cos(TAU * lt), sin(TAU * lt)) * 1.5;
+  vec2 sp = uv * vec2(ratio, 1.0) * float(count) * 0.5 + drift;
+  float noise = vnoise(sp);
+  float sparkle = pow(noise, 4.0) * 1.6;
+  float noise2 = vnoise(sp * 2.3 + 17.0);
+  sparkle += pow(noise2, 6.0) * 0.9;
+  vec3 tint = mix(vec3(1.0, 0.95, 0.8), vec3(0.8, 0.9, 1.0), noise);
+  vec3 spark = tint * sparkle * hl * am;
+  // Screen-blend the sparkle layers over the frame (two passes, like the package's layered gains).
+  c = 1.0 - (1.0 - c) * (1.0 - clamp(spark, 0.0, 1.0));
+  c = 1.0 - (1.0 - c) * (1.0 - clamp(spark * 0.5, 0.0, 1.0));
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

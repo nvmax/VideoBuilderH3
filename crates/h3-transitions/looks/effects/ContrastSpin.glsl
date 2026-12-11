@@ -9,22 +9,42 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  // punchier contrast base for the graphic wedges
-  vec3 g = clamp((c - 0.5) * 1.35 + 0.5, 0.0, 1.0);
+  vec3 base = getColor(uv).rgb;
+  float am = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  float TAU = 6.2831853;
+  // u_viewAngle tweened 0 -> 6pi over the loop (6pi is three full turns, so it is seamless).
+  float viewAngle = 6.0 * PI * lt;
+  // Prism dispersion: 12 taps scaling 1.04 -> 0.97 about the centre, each tinted by the
+  // start/mid/end colour ramp mixed against near-black by the weight, with a radial power term.
+  vec3 cStart = vec3(1.0, 0.18, 0.18);
+  vec3 cMid = vec3(0.08, 0.92, 0.32);
+  vec3 cEnd = vec3(0.12, 0.38, 1.0);
+  float weight = 0.55;
   vec2 p = centred(uv);
-  float a = atan(p.y, p.x) + time * 1.4 * amount;
-  // 4 pinwheel segments around the centre, spinning over time
-  float seg = floor((a + 3.14159265) * (4.0 / 6.2831853));
-  float alt = mod(seg, 2.0);
-  // teal-and-orange: alternate warm amber and dark navy wedges
-  vec3 warm = vec3(1.0, 0.55, 0.12);
-  vec3 cool = vec3(0.03, 0.15, 0.27);
-  vec3 tint = mix(cool, warm, alt);
-  float amt = clamp(amount * 0.85, 0.0, 1.0);
-  c = mix(g, tint * (0.3 + 1.1 * luma(g)), amt);
-  // keep the pivot readable: unwind the tint near the centre
-  float hub = smoothstep(0.05, 0.22, length(p));
-  c = mix(g, c, hub);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  float pspin = TAU * lt;
+  for (int i = 0; i < 12; i++) {
+    float t = float(i) / 11.0;
+    float scale = mix(1.04, 0.97, t);
+    vec2 sp = rot2(p / scale, pspin * 0.5);
+    sp = abs(mod(sp + 1.0, 2.0) - 1.0);
+    vec3 tap = getColor(fold(uncentred(sp))).rgb;
+    vec3 ramp = mix(mix(cStart, cMid, smoothstep(0.0, 0.5, t)), cEnd, smoothstep(0.5, 1.0, t));
+    vec3 tint = mix(vec3(0.01), ramp, clamp(weight, 0.0, 1.0));
+    float radial = pow(t, 1.0 + (1.04 - 0.97) * 2.0);
+    acc += tap * tint * radial;
+    wsum += radial;
+  }
+  vec3 prism = acc / max(wsum, 0.0001);
+  // Dichroic glass overlay: rotate centred uv by viewAngle, scale by patchScale 6.
+  vec2 rot = rot2(p, viewAngle) * 6.0;
+  float layer = sin(rot.x) + cos(rot.y);
+  float mask = step(0.5, smoothstep(-0.025, 0.025, layer));
+  vec3 transmitted = prism * vec3(0.31, 0.82, 0.98);
+  vec3 reflected = (1.0 - prism) * vec3(1.0, 0.51, 0.2) * 1.4;
+  vec3 finalc = mix(reflected, transmitted, mask);
+  vec3 outc = mix(base, finalc, am);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }
