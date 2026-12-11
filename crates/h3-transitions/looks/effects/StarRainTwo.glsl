@@ -17,8 +17,11 @@ uniform float size; // = 0.022 (0.008 .. 0.04)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // Density envelope over a 2.5 s loop: empty -> build -> peak -> thin -> fade.
+  float ph = fract(time / 2.5);
+  float env = clamp(smoothstep(0.0, 0.13, ph) * (1.0 - smoothstep(0.55, 0.92, ph)), 0.0, 1.0);
   for (int i = 0; i < 44; i++) {
-    float alive = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count)) * step(hash11(float(i) * 1.31 + 0.7), env * 0.9 + 0.1);
     float fi = float(i);
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
@@ -29,7 +32,9 @@ vec4 effect(vec2 uv) {
     float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
     float y = 0.52 - phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
+    // Per-star twinkle: brightness and scale pulse frame-to-frame.
+    float tw = 0.55 + 0.45 * (0.5 + 0.5 * sin(time * (7.0 + 9.0 * h3) + h4 * 30.0));
+    float sz = size * (0.55 + 0.9 * depth) * (0.65 + 0.55 * tw);
     float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
     vec2 q = rot2(p - vec2(x, y), spin);
     float r = length(q);
@@ -37,8 +42,8 @@ vec4 effect(vec2 uv) {
     float sr = sz * (0.5 + 0.5 * cos(a * 5.0));
     float mask = smoothstep(sr, sr * 0.55, r);
     vec3 col = vec3(0.85, 0.9, 1.0);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth) * tw * env;
+    c += col * clamp(alpha, 0.0, 1.0) * alive * 1.35;
   }
   return vec4(c, 1.0);
 }

@@ -17,26 +17,49 @@ uniform float size; // = 0.03 (0.008 .. 0.06)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // Soft diagonal light-leak glows drifting sideways and pulsing in brightness.
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 6.7 + 2.3);
+    float h2 = hash11(fi * 8.1 + 5.9);
+    float lx = (h1 * 2.0 - 1.0) * 0.55 * ratio + sin(time * 2.0944 + h2 * 20.0) * 0.12;
+    float ly = (h2 * 2.0 - 1.0) * 0.4;
+    float pulse = 0.55 + 0.45 * sin(time * 4.1888 + h1 * 20.0);
+    vec2 q = rot2(p - vec2(lx, ly), 0.7 + h1);
+    float d = length(q / vec2(0.34, 0.10));
+    float leak = exp(-d * d * 1.6) * pulse;
+    vec3 lcol = mix(vec3(1.0, 0.75, 0.5), vec3(0.9, 0.7, 1.0), h2);
+    c += lcol * leak * 0.30;
+  }
+  // Fine dust specks: a different random set each tick, dense at peaks, absent at troughs.
+  float tick = floor(mod(time, 3.0) * 10.0);
+  float dens = 0.4 + 0.6 * (0.5 + 0.5 * sin(time * 4.1888 + 0.8));
   for (int i = 0; i < 64; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float mask = exp(-r * r / (sz * sz * 0.45));
-    vec3 col = vec3(0.85, 0.9, 1.0);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+    float h1 = hash11(fi * 5.7 + tick * 1.3);
+    float h2 = hash11(fi * 9.1 + tick * 2.7);
+    float h3 = hash11(fi * 3.3 + tick * 4.1);
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio;
+    float y = (h2 * 2.0 - 1.0) * 0.5;
+    float sz = size * (0.25 + 0.4 * h3);
+    float gate = step(1.0 - dens, h3);
+    float r = length(p - vec2(x, y));
+    float mask = smoothstep(sz, sz * 0.3, r);
+    float tw = 0.6 + 0.4 * sin(time * 18.8496 + h1 * 40.0);
+    c = mix(c, vec3(0.95, 0.96, 1.0), clamp(mask * gate * tw, 0.0, 1.0) * alive * 0.9);
+  }
+  // A few slow motes drifting sideways instead of falling.
+  for (int i = 0; i < 12; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 4.3 + 8.8);
+    float h2 = hash11(fi * 7.1 + 3.3);
+    float x = (h1 * 2.0 - 1.0) * 0.5 * ratio + sin(time * 2.0944 + h2 * 20.0) * (0.15 + fall * 4.0) * sway;
+    float y = (h2 * 2.0 - 1.0) * 0.45 + cos(time * 2.0944 + h1 * 20.0) * 0.05;
+    float sz = size * (0.5 + 0.5 * h1);
+    float r = length(p - vec2(x, y));
+    float mask = exp(-r * r / (sz * sz * 0.5));
+    c = mix(c, vec3(0.85, 0.9, 1.0), clamp(mask * 0.5, 0.0, 1.0));
   }
   return vec4(c, 1.0);
 }

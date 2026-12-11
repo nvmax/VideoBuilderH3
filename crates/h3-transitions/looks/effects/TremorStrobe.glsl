@@ -9,19 +9,26 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Tremor: small per-step jitter offsets
-  float ft = floor(time * 8.0);
+  float A = amount;
+  // Tremor: small irregular positional jitter between frames (24 steps per loop)
+  float ft = mod(floor(time * 8.0), 24.0);
   vec2 jit = vec2(hash21(vec2(ft, 3.7)), hash21(vec2(ft, 9.1))) - 0.5;
-  vec2 juv = fold(uv + jit * 0.014 * amount);
-  // Dreamy soft defocus blur over the whole frame
-  vec4 b = blurDisc(juv, 0.006 + 0.012 * amount);
+  vec2 juv = fold(uv + jit * 0.016 * A);
+  // Soft defocus blur over the whole frame
+  vec4 b = blurDisc(juv, 0.006 + 0.012 * A);
   vec3 c = b.rgb;
-  // Strobe pulse: wide sine so it is clearly visible at t~0.45
-  float pulse = 0.5 + 0.5 * sin(time * 2.6);
-  // Warm pink -> cool lavender tint grade
+  // Constant pink-to-lavender tint grade
   vec3 tint = mix(vec3(1.0, 0.80, 0.87), vec3(0.80, 0.79, 0.99), uv.x);
-  c = mix(c, c * tint, 0.55 * amount);
-  // Gentle glow rather than a hard white flash
-  c += vec3(0.10, 0.05, 0.08) * pulse * amount;
+  c = mix(c, c * tint, 0.55 * A);
+  // ~2 Hz trembling strobe: a bright washed flash, peak placed near t=0.45
+  float flash = (0.12 + 0.88 * pow(0.5 + 0.5 * sin(time * 12.5664 + 2.199), 3.0))
+              * (0.85 + 0.15 * sin(time * 2.0944));
+  // Glow that swells on the flash frames
+  vec3 gb = blurDisc(juv, 0.030).rgb;
+  float gbl = max(0.0, luma(gb) - 0.35);
+  c += gb * gbl * (0.4 + 1.2 * flash) * A;
+  // Bright washed flash rather than a gentle glow
+  c = mix(c, vec3(1.0, 0.93, 0.97), flash * 0.72 * A);
+  c += vec3(0.10, 0.05, 0.08) * flash * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

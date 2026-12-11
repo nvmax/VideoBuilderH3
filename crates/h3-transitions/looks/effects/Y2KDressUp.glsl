@@ -15,35 +15,119 @@ uniform float sway; // = 0.7 (0.0 .. 1.0)
 uniform float size; // = 0.04 (0.015 .. 0.08)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float bw  = 0.014;
+  float bb  = 0.082;
+  float tbh = 0.070;
+  float e   = 0.0035;
+  float pw  = 0.46;
 
-  // ---- layout (uv space; uv.y = 1 is TOP) ----
-  float bw  = 0.014;   // persistent outer frame width
-  float bb  = 0.082;   // bottom toolbar height
-  float tbh = 0.070;   // card header height
-  float e   = 0.0035;  // edge softness
-  float pw  = 0.46;    // pink UI card width
+  vec3 wht   = vec3(0.96);
+  vec3 grey  = vec3(0.55);
+  vec3 greyD = vec3(0.22);
 
-  vec3 pink  = vec3(0.94, 0.30, 0.58);
-  vec3 pinkL = vec3(1.00, 0.62, 0.80);
-  vec3 pinkD = vec3(0.68, 0.10, 0.40);
-  vec3 wht   = vec3(1.00, 0.97, 0.99);
+  // 2 s loop: zoom-settle 600->100 at the start, glitch-cut jumps, drain to black.
+  float cyc = fract(time * 0.5);
+  float settle = 1.0 - smoothstep(0.0, 0.14, cyc);
+  float zoom = 1.0 + 5.0 * settle;
+  float drain = clamp(smoothstep(0.84, 0.98, cyc) + (1.0 - smoothstep(0.02, 0.10, cyc)), 0.0, 1.0);
+  float blink = step(0.30, hash11(floor(time * 9.0) * 3.7));
+  float opacity = clamp(0.55 + 0.45 * blink, 0.0, 1.0) * (1.0 - drain);
 
-  // Cool Y2K wash inside the video viewport.
-  c = mix(c, c * vec3(0.95, 1.03, 1.06) + vec3(0.008, 0.016, 0.024), 0.40);
+  // DisplacementMap flicker +/-0.03 and rotation jitter per beat.
+  float bt = floor(time * 9.0);
+  vec2 disp = (vec2(hash21(vec2(bt, 5.0)), hash21(vec2(bt, 9.0))) - 0.5) * 0.06;
+  float rotJ = (hash21(vec2(bt, 13.0)) - 0.5) * 0.05;
 
-  // ---- pink UI card: slide in from the right edge, hold, slide out ----
-  float cyc   = fract(time * 0.50);
-  float enter = smoothstep(0.02, 0.20, cyc);
-  float leave = 1.0 - smoothstep(0.72, 0.90, cyc);
-  float slide = min(enter, leave);
-  float gridMix   = smoothstep(0.46, 0.58, cyc) * (1.0 - smoothstep(0.70, 0.82, cyc));
-  float washPulse = clamp((slide - 0.78) * 4.5, 0.0, 1.0);
+  // RadialBlur pulses 0->30->0 over the loop.
+  float rbAmt = 0.030 * sin(cyc * PI) * smoothstep(0.14, 0.30, cyc);
 
-  // Pink wash flash near the slide peak (baseline floor keeps it always on).
-  c = mix(c, c * vec3(1.12, 0.80, 0.98) + pink * 0.12, 0.08 + 0.22 * washPulse);
+  vec2 zuv = (uv - 0.5) / zoom + 0.5;
+  zuv = rot2(zuv - 0.5, rotJ) + 0.5;
+  vec3 c;
+  if (rbAmt > 0.001) {
+    c = radialBlur(zuv, vec2(0.5), rbAmt).rgb;
+  } else {
+    c = getColor(fold(zuv + disp)).rgb;
+  }
+  // Grayscale monochrome base.
+  float L = luma(c);
+  c = vec3(L);
 
-  // ---- falling Y2K sparkles (count / fall / sway / size) ----
+  // Right side flickers between grayscale glitch texture and black scanlines.
+  float rightSide = smoothstep(0.55, 0.60, uv.x);
+  float glitchTex = step(0.5, hash21(floor(uv * vec2(90.0, 60.0)) + bt));
+  float scanM = step(0.5, fract(uv.y * 120.0 + bt * 0.31));
+  vec3 rightCol = mix(vec3(glitchTex), vec3(scanM * 0.85), step(0.5, hash11(bt * 2.3)));
+  c = mix(c, rightCol, rightSide * 0.75);
+  // Pulsing white sparkles on the right side.
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    vec2 sp = vec2(0.60 + 0.38 * hash11(fi * 4.1 + bt), hash11(fi * 6.7 + bt * 1.3));
+    float tw = 0.5 + 0.5 * sin(time * (4.0 + fi) + fi * 2.0);
+    c = mix(c, wht, (1.0 - smoothstep(0.004, 0.010, length(uv - sp))) * tw * rightSide);
+  }
+
+  // White UI panel with grey bars, jumping positions per beat (glitch-cut).
+  float jumpX = (hash21(vec2(bt, 17.0)) - 0.5) * 0.10;
+  float jumpY = (hash21(vec2(bt, 23.0)) - 0.5) * 0.06;
+  float x0 = (1.0 - bw - pw) + jumpX;
+  float cx = uv.x - x0;
+  float inX = smoothstep(-e, e, cx) * (1.0 - smoothstep(pw - e, pw + e, cx));
+  float inY = smoothstep(bb - e + jumpY, bb + e + jumpY, uv.y)
+            * (1.0 - smoothstep(1.0 - bw - e, 1.0 - bw + e, uv.y));
+  float mCard = inX * inY;
+
+  vec3 cardCol = mix(greyD, grey, smoothstep(0.0, 0.8, uv.y));
+  float hdrM = smoothstep(1.0 - bw - tbh - e, 1.0 - bw - tbh + e, uv.y) * mCard;
+  cardCol = mix(cardCol, wht, hdrM * 0.35);
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 dt = abs(vec2(cx - (0.12 + fi * 0.13), uv.y - (1.0 - bw - tbh * 0.5))) - vec2(0.052, tbh * 0.26);
+    float tabM = 1.0 - smoothstep(-e, e, max(dt.x, dt.y));
+    cardCol = mix(cardCol, mix(grey, wht, step(0.5, hash11(fi * 3.1 + bt))), tabM * hdrM * 0.9);
+  }
+  // Menu/clothing card rows: grey bars with white labels.
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float ry = 1.0 - bw - tbh - 0.045 - fi * 0.075 + jumpY;
+    vec2 dl = abs(vec2(cx - 0.115, uv.y - ry)) - vec2(0.062, 0.016);
+    float barM = 1.0 - smoothstep(-e, e, max(dl.x, dl.y));
+    vec2 dp = abs(vec2(cx - 0.340, uv.y - ry)) - vec2(0.070, 0.020);
+    float pillM = 1.0 - smoothstep(-e, e, max(dp.x, dp.y));
+    cardCol = mix(cardCol, grey, barM * mCard * 0.95);
+    cardCol = mix(cardCol, wht, pillM * mCard * step(0.4, hash11(fi * 5.3 + bt * 0.7)) * 0.9);
+  }
+  // Swatch grid of grey cards.
+  for (int r = 0; r < 3; r++) {
+    for (int k = 0; k < 4; k++) {
+      vec2 bc = vec2(0.065 + float(k) * 0.112, 0.135 + float(r) * 0.098);
+      vec2 ds = abs(vec2(cx - bc.x, uv.y - bc.y)) - vec2(0.038, 0.038);
+      float swM = 1.0 - smoothstep(-e, e, max(ds.x, ds.y));
+      cardCol = mix(cardCol, mix(greyD, grey, hash11(float(r) * 4.0 + float(k) + bt)), swM * mCard * 0.9);
+    }
+  }
+  c = mix(c, cardCol, mCard * opacity);
+
+  // Bottom toolbar of grey icons + action pill.
+  float mBot = 1.0 - smoothstep(bb - e, bb + e, uv.y);
+  vec3 botCol = mix(greyD, grey, smoothstep(0.0, bb, uv.y));
+  float iconM = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    iconM = max(iconM, 1.0 - smoothstep(0.013, 0.017, length(uv - vec2(0.055 + fi * 0.052, bb * 0.5))));
+  }
+  vec2 dA = abs(uv - vec2(0.845, bb * 0.5)) - vec2(0.105, bb * 0.30);
+  float actM = 1.0 - smoothstep(-e, e, max(dA.x, dA.y));
+  botCol = mix(botCol, wht, iconM * 0.85);
+  botCol = mix(botCol, grey, actM * 0.8);
+  c = mix(c, botCol, mBot * opacity);
+
+  // Persistent white frame.
+  float dEdge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  float borderM = 1.0 - smoothstep(bw - e, bw + e, dEdge);
+  c = mix(c, wht, borderM * opacity);
+
+  // Falling grey/white sparkles (kept vocabulary, monochrome).
   vec2 p = centred(uv);
   for (int i = 0; i < 34; i++) {
     float fi = float(i);
@@ -64,104 +148,10 @@ vec4 effect(vec2 uv) {
     float aa = atan(q.y, q.x);
     float sr = sz * max(0.10, 0.5 + 0.5 * cos(aa * 5.0));
     float tw = 0.55 + 0.45 * sin(time * 7.0 + h1 * 40.0);
-    float hue = (h3 < 0.34) ? 0.92 : ((h3 < 0.67) ? 0.52 : 0.14);
-    vec3 scol = hsv2rgb(vec3(hue, 0.55, 1.0));
     float alpha = (1.0 - smoothstep(sr * 0.50, sr, rr)) * (0.55 + 0.45 * depth) * alive * tw;
-    c += scol * clamp(alpha, 0.0, 1.0) * 0.85;
+    c = mix(c, wht, clamp(alpha, 0.0, 1.0) * 0.8 * opacity);
   }
 
-  // ---- the card geometry rides in from off the right edge ----
-  float x0 = (1.0 - bw - pw) + (1.0 - slide) * (pw + bw);
-  float cx = uv.x - x0;
-  float inX = smoothstep(-e, e, cx) * (1.0 - smoothstep(pw - e, pw + e, cx));
-  float inY = smoothstep(bb - e, bb + e, uv.y)
-            * (1.0 - smoothstep(1.0 - bw - e, 1.0 - bw + e, uv.y));
-  float mCard = inX * inY;
-
-  vec3 cardCol = mix(pinkD, pink, smoothstep(0.0, 0.7, uv.y));
-  cardCol += pinkL * 0.16 * smoothstep(0.55, 1.0, uv.y);
-  cardCol += pinkL * 0.9 * (1.0 - smoothstep(0.0, 0.006, cx));  // glowing leading edge
-
-  // header: glyph dots + active tab pill
-  float hdrM = smoothstep(1.0 - bw - tbh - e, 1.0 - bw - tbh + e, uv.y) * mCard;
-  cardCol = mix(cardCol, pinkD, hdrM * 0.55);
-  float tabAct = 0.0;
-  for (int i = 0; i < 3; i++) {
-    float fi = float(i);
-    float dotM = 1.0 - smoothstep(0.007, 0.011,
-        length(vec2(cx - (0.028 + fi * 0.024), uv.y - (1.0 - bw - tbh * 0.5))));
-    cardCol = mix(cardCol, wht, dotM * mCard * 0.9);
-    vec2 dt = abs(vec2(cx - 0.300, uv.y - (1.0 - bw - tbh * 0.5))) - vec2(0.085, tbh * 0.28);
-    float tabM = 1.0 - smoothstep(-e, e, max(dt.x, dt.y));
-    tabAct = max(tabAct, tabM * (0.5 + 0.5 * sin(time * 2.4 + fi * 1.7)));
-    cardCol = mix(cardCol, pinkL, tabM * hdrM * 0.8);
-  }
-  cardCol = mix(cardCol, wht, tabAct * hdrM * 0.5);
-
-  // list rows: white labels + pink pill buttons, one flashing hot
-  float pillHot = 0.0;
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    float ry = 1.0 - bw - tbh - 0.038 - fi * 0.062;
-    vec2 dl = abs(vec2(cx - 0.105, uv.y - ry)) - vec2(0.055, 0.0085);
-    float labM = 1.0 - smoothstep(-e, e, max(dl.x, dl.y));
-    vec2 dp = abs(vec2(cx - 0.345, uv.y - ry)) - vec2(0.078, 0.014);
-    float pillM = 1.0 - smoothstep(-e, e, max(dp.x, dp.y));
-    pillHot = max(pillHot, pillM * step(0.55, hash11(fi * 5.3 + floor(time * 2.0) * 0.37)));
-    cardCol = mix(cardCol, wht, labM * mCard * 0.88);
-    cardCol = mix(cardCol, pinkL, pillM * mCard * 0.95);
-  }
-  cardCol = mix(cardCol, wht, pillHot * mCard * 0.55);
-
-  // lower zone: pill buttons cross-fading to a swatch grid mid-hold
-  for (int i = 0; i < 4; i++) {
-    float fi = float(i);
-    vec2 pc = vec2(0.120 + mod(fi, 2.0) * 0.220, 0.165 + floor(fi * 0.5) * 0.135);
-    vec2 dp = abs(vec2(cx - pc.x, uv.y - pc.y)) - vec2(0.090, 0.028);
-    float pbM = 1.0 - smoothstep(-e, e, max(dp.x, dp.y));
-    vec2 dl = abs(vec2(cx - pc.x, uv.y - pc.y)) - vec2(0.052, 0.007);
-    float pbL = 1.0 - smoothstep(-e, e, max(dl.x, dl.y));
-    float keep = (1.0 - gridMix) * mCard;
-    cardCol = mix(cardCol, pinkL, pbM * keep * 0.9);
-    cardCol = mix(cardCol, wht, pbL * keep * 0.85);
-  }
-  for (int r = 0; r < 3; r++) {
-    for (int k = 0; k < 4; k++) {
-      float fi = float(r) * 4.0 + float(k);
-      vec2 bc = vec2(0.062 + float(k) * 0.115, 0.128 + float(r) * 0.100);
-      vec2 ds = abs(vec2(cx - bc.x, uv.y - bc.y)) - vec2(0.036, 0.036);
-      float swM = 1.0 - smoothstep(-e, e, max(ds.x, ds.y));
-      float hot = step(0.62, hash11(fi * 7.7 + floor(time * 2.0) * 0.61));
-      vec3 swCol = mix(pink, pinkL, hash11(fi * 13.1 + 0.9));
-      swCol = mix(swCol, wht, hot * (0.5 + 0.5 * sin(time * 4.0 + fi)));
-      cardCol = mix(cardCol, swCol, swM * gridMix * mCard);
-    }
-  }
-  c = mix(c, cardCol, mCard);
-
-  // ---- persistent bottom toolbar: transport icons + wide action pill ----
-  float mBot = 1.0 - smoothstep(bb - e, bb + e, uv.y);
-  vec3 botCol = mix(pinkD, pink, smoothstep(0.0, bb, uv.y));
-  float iconM = 0.0;
-  for (int i = 0; i < 4; i++) {
-    float fi = float(i);
-    iconM = max(iconM, 1.0 - smoothstep(0.013, 0.017,
-        length(uv - vec2(0.055 + fi * 0.052, bb * 0.5))));
-  }
-  vec2 dA = abs(uv - vec2(0.845, bb * 0.5)) - vec2(0.105, bb * 0.30);
-  float actM = 1.0 - smoothstep(-e, e, max(dA.x, dA.y));
-  vec2 dL2 = abs(uv - vec2(0.845, bb * 0.5)) - vec2(0.060, 0.009);
-  float labBarM = 1.0 - smoothstep(-e, e, max(dL2.x, dL2.y));
-  botCol = mix(botCol, wht, iconM * 0.85);
-  botCol = mix(botCol, pinkL, actM * 0.80);
-  botCol = mix(botCol, wht, labBarM * actM * 0.9);
-  botCol += wht * 0.15 * smoothstep(bb - 0.010, bb, uv.y);
-  c = mix(c, botCol, mBot);
-
-  // ---- persistent outer frame ----
-  float dEdge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-  float borderM = 1.0 - smoothstep(bw - e, bw + e, dEdge);
-  c = mix(c, mix(pinkD, pink, smoothstep(0.0, 0.6, uv.y)), borderM);
-
+  c *= 1.0 - drain;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

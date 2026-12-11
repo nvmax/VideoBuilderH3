@@ -10,16 +10,52 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  // One-shot clear over a 2.86 s loop: drapes part, hold clear, fade back.
   float t2 = fract(time * 0.35);
-  float open = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float gap = open * 0.5;
-  float drapeL = smoothstep(gap, gap - 0.03, uv.x);
-  float drapeR = smoothstep(1.0 - gap, 1.0 - gap + 0.03, uv.x);
-  float drape = 1.0 - drapeL * drapeR;
-  float folds = 0.8 + 0.2 * sin(uv.x * 50.0 + uv.y * 3.0);
-  vec3 dcol = vec3(0.6, 0.08, 0.12) * folds;
-  c = mix(c, dcol, drape * amount * 0.9);
-  float edge = smoothstep(0.02, 0.0, abs(uv.x - gap)) + smoothstep(0.02, 0.0, abs(uv.x - (1.0 - gap)));
-  c = mix(c, vec3(0.9, 0.7, 0.3), edge * amount * 0.5);
+  float open = ease(clamp(t2 / 0.55, 0.0, 1.0));
+  float holdOpen = open * (1.0 - smoothstep(0.85, 1.0, t2));
+  float gap = holdOpen * 0.55;
+
+  // Background transitions white -> black as the drapes part.
+  vec3 bg = mix(vec3(0.95), vec3(0.02), holdOpen);
+  c = mix(c, bg, clamp(open * 1.2, 0.0, 1.0) * amount * 0.85);
+
+  // Warm amber bokeh sparkle field over the revealed background.
+  for (int i = 0; i < 14; i++) {
+    float fi = float(i);
+    vec2 bp = (vec2(hash11(fi * 4.7 + 1.1), hash11(fi * 8.3 + 6.2)) * 2.0 - 1.0) * vec2(0.5 * ratio, 0.5);
+    bp += vec2(0.03 * sin(time * 0.9 + fi), 0.04 * cos(time * 0.7 + fi * 1.3));
+    float tw = 0.5 + 0.5 * sin(time * (1.5 + hash11(fi * 2.9) * 3.0) + fi * 2.0);
+    float br = length(centred(uv) - bp);
+    float rad = 0.020 + 0.028 * hash11(fi * 5.1);
+    float bok = smoothstep(rad, rad * 0.3, br) * tw;
+    c += vec3(1.0, 0.62, 0.22) * bok * 0.55 * amount * holdOpen;
+  }
+
+  // The drapes themselves: glossy pleats that stretch into sweeping arcs.
+  float foldFreq = mix(46.0, 13.0, open);
+  float sweep = open * 2.2;
+  float folds = 0.72 + 0.28 * sin(uv.x * foldFreq + uv.y * 3.0 * (1.0 - open) + sin(uv.y * 2.0 + time * 0.4) * sweep);
+  float gloss = pow(0.5 + 0.5 * sin(uv.x * foldFreq + 1.2), 6.0) * 0.5;
+  vec3 dcol = vec3(0.60, 0.08, 0.12) * folds + vec3(0.9, 0.5, 0.4) * gloss * folds;
+
+  // Gather at the sides: the drape body compresses toward the edges as it parts.
+  float sideL = smoothstep(gap, gap - 0.04, uv.x);
+  float sideR = smoothstep(1.0 - gap, 1.0 - gap + 0.04, uv.x);
+  float drape = 1.0 - sideL * sideR;
+  // Pale star sparkles on the drape surface.
+  float star = 0.0;
+  for (int k = 0; k < 10; k++) {
+    float fk = float(k);
+    vec2 sp = vec2(hash11(fk * 6.1 + 2.2), hash11(fk * 3.7 + 8.8));
+    float sd = length(uv - sp);
+    float stw = 0.5 + 0.5 * sin(time * (3.0 + fk) + fk * 5.0);
+    star = max(star, smoothstep(0.012, 0.0, sd) * stw);
+  }
+  dcol += vec3(0.9, 0.85, 0.75) * star * 0.8;
+
+  c = mix(c, dcol, drape * amount * 0.92);
+  float edge = smoothstep(0.025, 0.0, abs(uv.x - gap)) + smoothstep(0.025, 0.0, abs(uv.x - (1.0 - gap)));
+  c = mix(c, vec3(0.9, 0.7, 0.3), edge * amount * 0.55);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

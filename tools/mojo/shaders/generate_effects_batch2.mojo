@@ -183,11 +183,45 @@ def spec_tinyflowers() -> String:
     uniforms += param_line("fall", "float", "0.12", "0.04", "0.4", "How fast the flowers fall")
     uniforms += param_line("sway", "float", "0.7", "0.0", "1.0", "How much the flowers weave side to side")
     uniforms += param_line("size", "float", "0.032", "0.014", "0.055", "How big the flowers are")
-    var body = h_fall_particles("""40""", """count""", """fall""", """sway""", """size""", """2.0""", """float r = length(q);
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  for (int i = 0; i < 40; i++) {
+    float alive = step(float(i) + 0.5, float(count));
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    float depth = h4;
+    float phase = fract(h2 + time * fall * (0.5 + depth));
+    // Whole field translates downward with slight diagonal sway.
+    float swf = time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0;
+    float sway_x = sin(swf) * (0.04 + 0.1 * h2) * sway;
+    float sway_y = cos(swf) * 0.02 * sway;
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
+    float y = 0.52 - phase * 1.04 + sway_y;
+    float sz = size * (0.55 + 0.9 * depth);
+    // The shapes never rotate: a fixed per-speck tilt only.
+    float tilt = (h1 - 0.5) * 0.8;
+    vec2 q = rot2(p - vec2(x, y), tilt);
+    float r = length(q);
     float a = atan(q.y, q.x);
     float fr = sz * (0.55 + 0.45 * cos(a * 5.0));
     float mask = smoothstep(fr, fr * 0.5, r);
-    float centre = smoothstep(sz * 0.16, sz * 0.08, r);""", """vec3 col = mix(vec3(1.0, 0.98, 0.94), vec3(1.0, 0.82, 0.35), centre);""", """float alpha = mask * (0.6 + 0.4 * depth);""", """mix""", """0""")
+    float centre = smoothstep(sz * 0.16, sz * 0.08, r);
+    // Cool white/cream or warm pale pink/salmon specks, gold cores.
+    float warmPick = step(0.55, h2);
+    vec3 petalCol = mix(vec3(0.98, 0.97, 0.92), vec3(1.0, 0.78, 0.78), warmPick);
+    petalCol = mix(petalCol, vec3(1.0, 0.7, 0.62), warmPick * 0.4 * h3);
+    vec3 col = mix(petalCol, vec3(1.0, 0.82, 0.35), centre);
+    // Gentle per-speck twinkle.
+    float tw = 0.72 + 0.28 * sin(time * 12.5664 + h1 * 30.0);
+    float alpha = mask * (0.6 + 0.4 * depth) * tw;
+    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+  }
+  return vec4(c, 1.0);
+}"""
     return assemble_effect(
         "TinyFlowers",
         "Tiny white blossoms drift down the picture, turning as they fall",
@@ -225,9 +259,40 @@ def spec_emberashes() -> String:
     uniforms += param_line("fall", "float", "0.1", "0.03", "0.35", "How fast the embers rise")
     uniforms += param_line("sway", "float", "0.8", "0.0", "1.0", "How much the embers weave side to side")
     uniforms += param_line("size", "float", "0.024", "0.009", "0.04", "How big the embers are")
-    var body = h_fall_particles("""56""", """count""", """fall""", """sway""", """size""", """2.0""", """float r = length(q);
-    float mask = smoothstep(sz * 0.9, 0.0, r);""", """float flick = 0.55 + 0.45 * sin(time * (8.0 + h3 * 12.0) + h1 * 30.0);
-    vec3 col = mix(vec3(1.0, 0.32, 0.04), vec3(1.0, 0.6, 0.16), flick);""", """float alpha = mask * flick * (0.75 + 0.6 * depth);""", """add""", """1""")
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  // Whole-field density pulse: bright and dim peaks, whole cycles of the 3 s loop.
+  float pulse = 0.72 + 0.2 * sin(time * 4.1888 + 0.7) + 0.12 * sin(time * 10.472 + 2.1);
+  for (int i = 0; i < 56; i++) {
+    float alive = step(float(i) + 0.5, float(count));
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    float depth = h4;
+    float phase = fract(h2 + time * fall * (0.5 + depth));
+    float sway_x = sin(time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
+    float y = -0.52 + phase * 1.04;
+    // Fade in at the bottom, fade out at the top.
+    float edge = smoothstep(-0.52, -0.36, y) * (1.0 - smoothstep(0.36, 0.52, y));
+    float sz = size * (0.55 + 0.9 * depth);
+    // Short vertical motion-blur dash.
+    vec2 q = p - vec2(x, y);
+    float d = length(q / vec2(sz * 0.34, sz * 1.5));
+    float mask = smoothstep(1.0, 0.15, d);
+    float flick = 0.55 + 0.45 * sin(time * (8.3776 + floor(h3 * 6.0) * 2.0944) + h1 * 30.0);
+    // Cool white/pale blue on the left, warm orange/amber on the right.
+    float side = smoothstep(-0.3, 0.3, p.x);
+    vec3 col = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.52, 0.12), side);
+    col = mix(col, vec3(1.0, 0.85, 0.55), flick * 0.35);
+    float alpha = mask * flick * (0.75 + 0.6 * depth) * pulse * edge;
+    c += col * clamp(alpha, 0.0, 1.0) * alive;
+  }
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
+}"""
     return assemble_effect(
         "EmberAshes",
         "Glowing embers rise up the picture, flickering as they climb",
@@ -244,10 +309,47 @@ def spec_dandeliondance() -> String:
     uniforms += param_line("fall", "float", "0.05", "0.02", "0.2", "How fast the seeds drift")
     uniforms += param_line("sway", "float", "1.0", "0.0", "1.0", "How much the seeds weave side to side")
     uniforms += param_line("size", "float", "0.04", "0.016", "0.06", "How big the seeds are")
-    var body = h_fall_particles("""32""", """count""", """fall""", """sway""", """size""", """2.0""", """float r = length(q);
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  for (int i = 0; i < 32; i++) {
+    float alive = step(float(i) + 0.5, float(count));
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    float depth = h4;
+    float phase = fract(h2 + time * fall * (0.5 + depth));
+    // Emanate from the central band, outward both up and down.
+    float dir = h3 < 0.5 ? -1.0 : 1.0;
+    float y = dir * (phase * 1.12 - 0.06);
+    float sway_x = sin(time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0) * (0.05 + 0.1 * h2) * sway;
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
+    // Scale up bright near the centre, shrink and fade at the edges.
+    float env = smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.72, 1.0, phase));
+    float sz = size * (0.45 + 1.1 * phase) * (0.6 + 0.8 * depth);
+    // Stems swing from vertical toward diagonal as the seed travels outward.
+    float swing = dir * (0.3 + 1.1 * phase) * (0.6 + 0.4 * sin(time * 2.0944 + h1 * 20.0));
+    vec2 q = rot2(p - vec2(x, y), swing);
+    float r = length(q);
     float a = atan(q.y, q.x);
     float fluff = smoothstep(sz * 0.95, sz * 0.25, r) * (0.55 + 0.45 * cos(a * 8.0));
-    float seed = smoothstep(sz * 0.16, sz * 0.06, r);""", """vec3 col = mix(vec3(0.97, 0.97, 0.95), vec3(0.42, 0.32, 0.26), seed);""", """float alpha = (fluff * 0.8 + seed * 0.85) * (0.55 + 0.45 * depth);""", """mix""", """1""")
+    float seed = smoothstep(sz * 0.16, sz * 0.06, r);
+    // Stem line from the core back toward the central band.
+    vec2 A = vec2(x, y);
+    vec2 B = vec2(x * 0.25, 0.0);
+    vec2 e = B - A;
+    vec2 w = p - A;
+    float hh = clamp(dot(w, e) / max(dot(e, e), 0.0001), 0.0, 1.0);
+    float sdd = length(w - e * hh);
+    float stem = smoothstep(0.0045, 0.0, sdd) * smoothstep(0.02, 0.08, abs(y));
+    vec3 col = mix(vec3(0.97, 0.97, 0.95), vec3(0.7, 0.68, 0.66), seed);
+    float alpha = (fluff * 0.8 + seed * 0.6 + stem * 0.9) * env * (0.55 + 0.45 * depth);
+    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+  }
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
+}"""
     return assemble_effect(
         "DandelionDance",
         "Dandelion seeds float across the picture on the breeze",
@@ -322,22 +424,65 @@ def spec_butterflywings() -> String:
     uniforms += param_line("fall", "float", "0.07", "0.02", "0.25", "How fast the butterflies drift")
     uniforms += param_line("sway", "float", "0.9", "0.0", "1.0", "How much the butterflies weave side to side")
     uniforms += param_line("size", "float", "0.06", "0.03", "0.09", "How big the butterflies are")
-    var body = h_fall_particles("""14""", """count""", """fall""", """sway""", """size""", """2.0""", """float flap = abs(sin(time * (5.0 + h3 * 5.0) + h1 * 20.0));
-    // Forewing: an ellipse tilted up and out from the body; hindwing: tilted down.
-    vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.3, q.y - sz * 0.12), -0.6);
-    float fore_d = length(w1 / vec2(sz * (0.42 + 0.22 * flap), sz * 0.2));
-    float fore = smoothstep(1.0, 0.75, fore_d);
+    uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "Overall strength of the butterfly stage: black backdrop depth, wing colour, glow halos and sparkle trails all scale with it.")
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  float A = amount;
+  // Solid black stage: the package flaps its butterflies on black
+  c = mix(c, vec3(0.015, 0.012, 0.020), 0.92 * A);
+  vec2 p = centred(uv);
+  // One open-close flap cycle per second (three per loop)
+  float flap = abs(sin(PI * time));
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    // Two butterflies flapping in place: left white, right pink/magenta
+    vec2 ctr = vec2((fk * 2.0 - 1.0) * 0.24 * ratio + 0.012 * sin(time * 2.0944 + fk * 3.0) * sway,
+                    (fk * 2.0 - 1.0) * -0.030 + 0.015 * sin(time * 4.1888 + fk * 1.7));
+    float sz = size * 2.6 * (1.0 - 0.06 * fk);
+    vec2 q = p - ctr;
+    q.y += 0.020 * sin(time * 6.2832 + fk * 2.0);
+    // Forewing and hindwing ellipses that open and close with the flap
+    vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.30, q.y - sz * 0.12), -0.6);
+    float fore_d = length(w1 / vec2(sz * (0.42 + 0.30 * flap), sz * 0.20));
+    float fore = 1.0 - smoothstep(0.75, 1.0, fore_d);
     vec2 w2 = rot2(vec2(abs(q.x) - sz * 0.24, q.y + sz * 0.16), 0.45);
-    float hind_d = length(w2 / vec2(sz * (0.3 + 0.18 * flap), sz * 0.16));
-    float hind = smoothstep(1.0, 0.75, hind_d);
+    float hind_d = length(w2 / vec2(sz * (0.30 + 0.22 * flap), sz * 0.16));
+    float hind = 1.0 - smoothstep(0.75, 1.0, hind_d);
     float wing = max(fore, hind);
-    float body = smoothstep(sz * 0.1, sz * 0.03, length(q / vec2(sz * 0.09, sz * 0.38)));
-    float head = smoothstep(sz * 0.07, sz * 0.02, length(q - vec2(0.0, sz * 0.4)));
-    float mask = max(max(wing, body), head);""", """vec3 col = mix(vec3(1.0, 0.6, 0.1), vec3(0.55, 0.2, 0.75), hind * (1.0 - fore));
-    // Wings darken toward their edges.
-    col = mix(col, col * 0.35, smoothstep(0.75, 1.0, min(fore_d, hind_d)) * wing);
-    col = mix(vec3(0.12, 0.08, 0.06), col, wing);
-    col = mix(col, vec3(0.08, 0.05, 0.04), max(body, head));""", """float alpha = mask * (0.65 + 0.35 * depth);""", """mix""", """1""")
+    float body = 1.0 - smoothstep(sz * 0.03, sz * 0.10, length(q / vec2(sz * 0.09, sz * 0.38)));
+    float head = 1.0 - smoothstep(sz * 0.02, sz * 0.07, length(q - vec2(0.0, sz * 0.40)));
+    float mask = clamp(max(max(wing, body), head), 0.0, 1.0);
+    // Colours: white left; pink/magenta right with cyan inner markings
+    vec3 wingCol = fk < 0.5 ? vec3(0.96, 0.96, 0.99) : vec3(0.95, 0.30, 0.68);
+    float inner = 1.0 - smoothstep(0.25, 0.75, min(fore_d, hind_d));
+    vec3 col = mix(wingCol, vec3(0.30, 0.90, 1.00), fk * inner * 0.85);
+    col = mix(col, col * 0.30, smoothstep(0.75, 1.0, min(fore_d, hind_d)) * wing);
+    col = mix(vec3(0.10, 0.07, 0.09), col, wing);
+    col = mix(col, vec3(0.07, 0.05, 0.06), max(body, head));
+    // Pulsing glow halo around each butterfly
+    float rr = length(q);
+    float halo = exp(-rr * 5.5) * (0.5 + 0.5 * sin(time * 6.2832 + fk * 3.1416));
+    vec3 haloCol = fk < 0.5 ? vec3(0.80, 0.80, 0.95) : vec3(1.00, 0.40, 0.75);
+    c += haloCol * halo * 0.30 * A;
+    c = mix(c, col, mask * A);
+    // Small sparkle particles trailing beneath the wings
+    float spn = clamp(float(count) - 4.0, 1.0, 6.0);
+    for (int i = 0; i < 6; i++) {
+      float fi = float(i);
+      float alive = step(fi + 0.5, spn);
+      float h1 = hash11(fi * 5.7 + fk * 13.0 + 1.3);
+      float h2 = hash11(fi * 9.1 + fk * 7.0 + 4.7);
+      float ph = fract(h1 + time * 0.3333333);
+      vec2 sp = p - (ctr + vec2((h2 * 2.0 - 1.0) * 0.12 * ratio + 0.02 * sin(time * 4.1888 + h1 * 20.0) * sway,
+                                -0.08 - ph * (0.10 + 2.0 * fall)));
+      float sd = length(sp);
+      float tw = 0.5 + 0.5 * sin(time * 12.5664 + h1 * 20.0);
+      float spk = (1.0 - smoothstep(0.003, 0.012, sd)) * tw;
+      c += mix(vec3(1.0), haloCol, 0.5) * spk * alive * 0.8 * A;
+    }
+  }
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
+}"""
     return assemble_effect(
         "ButterflyWings",
         "Butterflies flutter up the picture, wings opening and closing",
@@ -358,10 +503,23 @@ def spec_sakurahorizon() -> String:
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float ph = fract(time / 3.0);
+  // Sequence windows over the loop: horizon build, canopy ramp, burst, blossom collapse, fade-out.
+  float buildR = smoothstep(0.0, 0.22, ph) * 0.5 * ratio;
+  float dens = 0.35 + 0.65 * smoothstep(0.2, 0.55, ph);
+  float burst = smoothstep(0.55, 0.68, ph) * (1.0 - smoothstep(0.78, 0.9, ph));
+  float blossW = smoothstep(0.72, 0.82, ph) * (1.0 - smoothstep(0.9, 0.98, ph));
+  float fade = smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.9, 1.0, ph));
   // A sunset horizon glows behind the petals.
   float horizon = smoothstep(0.65, 0.25, uv.y);
   vec3 sky = mix(vec3(0.35, 0.2, 0.45), vec3(1.0, 0.6, 0.35), horizon);
   c = mix(c, sky, 0.45 * amount);
+  // The thin horizontal glowing horizon line builds across the middle.
+  float lineM = (1.0 - smoothstep(buildR - 0.02, buildR, abs(p.x))) * exp(-abs(p.y) * 90.0);
+  float lineGlow = exp(-abs(p.y) * 22.0) * (1.0 - smoothstep(buildR - 0.05, buildR, abs(p.x)));
+  c += vec3(1.0, 0.85, 0.75) * lineM * 0.9 * amount;
+  c += vec3(1.0, 0.6, 0.5) * lineGlow * 0.3 * amount;
+  // Petals: canopy density ramps, the radial burst pushes them outward.
   for (int i = 0; i < 30; i++) {
     float alive = step(float(i) + 0.5, float(petals));
     float fi = float(i);
@@ -371,11 +529,16 @@ def spec_sakurahorizon() -> String:
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float sway_x = sin(time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
     float y = 0.52 - phase * 1.04;
+    // Radial burst explodes outward from the centre.
+    vec2 outv = vec2(x, y);
+    float ol = max(length(outv), 0.001);
+    x += outv.x / ol * burst * 0.28;
+    y += outv.y / ol * burst * 0.28;
     float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
+    float spin = time * (2.0944 * (2.0 + floor(h3 * 3.0))) + h4 * 6.28;
     vec2 q = rot2(p - vec2(x, y), spin);
     float r = length(q);
     float a = atan(q.y, q.x);
@@ -384,10 +547,33 @@ def spec_sakurahorizon() -> String:
     float crease = smoothstep(0.2, 0.0, abs(q.x)) * mask;
     vec3 col = mix(vec3(1.0, 0.72, 0.8), vec3(1.0, 0.9, 0.94), 0.5 + 0.5 * h3);
     col = mix(col, col * vec3(0.8, 0.55, 0.65), crease * 0.6);
-    float alpha = mask * (0.55 + 0.45 * depth);
+    float alpha = mask * (0.55 + 0.45 * depth) * dens;
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
-  return vec4(c, 1.0);
+  // Radial burst streaks from the centre.
+  float bang = smoothstep(0.55, 0.65, ph) * (1.0 - smoothstep(0.72, 0.85, ph));
+  float rr2 = length(p);
+  float aa2 = atan(p.y, p.x);
+  float rays = pow(max(sin(aa2 * 9.0), 0.0), 4.0) * exp(-rr2 * 3.0);
+  c += vec3(1.0, 0.8, 0.85) * rays * bang * 0.6 * amount;
+  // The burst collapses into discrete five-petal blossoms.
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 7.7 + 3.1);
+    float h2 = hash11(fi * 5.3 + 8.9);
+    float bx = (h1 * 2.0 - 1.0) * 0.3 * ratio;
+    float by = (h2 * 2.0 - 1.0) * 0.25;
+    float bs = size * (2.0 + 2.0 * h1) * (1.0 - 0.45 * blossW);
+    vec2 q = p - vec2(bx, by);
+    float rr = length(q);
+    float aa = atan(q.y, q.x);
+    float rm = bs * (0.6 + 0.4 * cos(5.0 * aa));
+    float bl = smoothstep(rm, rm * 0.5, rr);
+    c = mix(c, vec3(1.0, 0.75, 0.85), bl * blossW * amount);
+  }
+  // Everything fades to black at the end of the loop.
+  c *= fade;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "SakuraHorizon",
@@ -1072,19 +1258,41 @@ def spec_datamosh() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How moshed the picture is")
     var body = """vec4 effect(vec2 uv) {
-  float tick = floor(time * 7.0);
-  // Macroblocks shear sideways and their channels smear, like a broken codec.
+  float A = amount;
+  // The mask re-randomises every frame (16-frame sequence feel).
+  float tick = floor(time * 16.0);
+  float tickF = fract(time * 16.0);
+  // A coherent drift direction that slowly rotates; blocks slide along it.
+  float ang = time * 0.55;
+  vec2 dir = vec2(cos(ang), sin(ang));
+  // Slide ramps within each tick so blocks glide instead of jumping.
+  float slide = smoothstep(0.0, 0.60, tickF);
+
   vec2 block = floor(uv * vec2(ratio * 14.0, 14.0));
   float pick = hash21(block + tick * 5.0);
-  float hit = step(0.78, pick) * amount;
-  vec2 off = vec2((hash21(block + tick) - 0.5) * 0.09, (hash21(block + tick + 7.0) - 0.5) * 0.05) * hit;
+  float hit = step(0.62, pick) * A;
+  float speed = 0.4 + 1.6 * hash21(block + tick + 11.0);
+  vec2 off = dir * (hash21(block + tick + 3.0) - 0.35) * 0.10 * speed * slide * hit;
+  // Plus a sideways/down shear component that fades as the slide takes over.
+  off += vec2((hash21(block + tick) - 0.5) * 0.05, (hash21(block + tick + 7.0) - 0.5) * 0.03) * hit * (1.0 - slide);
+
   vec3 c;
-  c.r = getColor(fold(uv + off + vec2(hit * 0.014, 0.0))).r;
+  c.r = getColor(fold(uv + off + dir * hit * 0.010)).r;
   c.g = getColor(fold(uv + off)).g;
-  c.b = getColor(fold(uv + off - vec2(hit * 0.014, 0.0))).b;
-  // Moshed blocks crush their colour.
-  float crush = step(0.9, hash21(block + tick + 3.0)) * hit;
-  c = mix(c, floor(c * 4.0) / 4.0, crush * 0.7);
+  c.b = getColor(fold(uv + off - dir * hit * 0.010)).b;
+
+  // Directional smear streaks along the motion vector.
+  vec3 smear = c;
+  for (int k = 1; k <= 4; k++) {
+    float fk = float(k) * 0.25;
+    smear += getColor(fold(uv + off - dir * fk * 0.035 * hit)).rgb;
+  }
+  smear *= 0.2;
+  c = mix(c, smear, 0.55 * hit);
+
+  // Colour crush into flat patches.
+  float crush = step(0.72, hash21(block + tick + 3.0)) * hit;
+  c = mix(c, floor(c * 4.0) / 4.0, crush * 0.75);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1129,16 +1337,32 @@ def spec_chromaticquake() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the quake is")
     var body = """vec4 effect(vec2 uv) {
-  // The picture quakes: a strong colour split pulsing with a camera shake.
-  float quake = pow(max(sin(time * 3.0), 0.0), 3.0);
-  vec2 shake = (vec2(hash21(vec2(floor(time * 18.0), 1.0)), hash21(vec2(floor(time * 18.0), 2.0))) - 0.5) * 0.018 * quake * amount;
-  vec2 p = uv + shake;
-  float ca = (0.006 + 0.022 * quake) * amount;
+  float A = amount;
+  // Three discrete burst windows with holds over a 3 s loop.
+  float ph = fract(time / 3.0);
+  float env = 0.0;
+  env = max(env, smoothstep(0.04, 0.10, ph) * (1.0 - smoothstep(0.24, 0.32, ph)));
+  env = max(env, smoothstep(0.38, 0.44, ph) * (1.0 - smoothstep(0.58, 0.66, ph)));
+  env = max(env, smoothstep(0.72, 0.78, ph) * (1.0 - smoothstep(0.92, 1.00, ph)));
+  env = clamp(env, 0.0, 1.0);
+
+  // Hash shake, re-seeded 18 times a second, scaled by the burst envelope.
+  float tk = floor(time * 18.0);
+  vec2 shake = (vec2(hash21(vec2(tk, 1.0)), hash21(vec2(tk, 2.0))) - 0.5) * 0.030 * env * A;
+
+  // Per-channel amplitudes: red shakes 3x harder than green/blue (rAmpRatio=3),
+  // and the split direction spins at twice the shake rate (rgbFrq=2).
+  float frq = time * 36.0;
+  vec2 dir = vec2(sin(frq), cos(frq * 0.83));
+  float caBase = (0.004 + 0.018 * env) * A;
+  vec2 pR = uv + shake + dir * caBase * 3.0;
+  vec2 pG = uv + shake;
+  vec2 pB = uv + shake - dir * caBase * 1.0;
   vec3 c;
-  c.r = getColor(fold(p + vec2(ca, ca * 0.3))).r;
-  c.g = getColor(fold(p)).g;
-  c.b = getColor(fold(p - vec2(ca, ca * 0.3))).b;
-  c *= 1.0 - 0.12 * quake * amount;
+  c.r = getColor(fold(pR)).r;
+  c.g = getColor(fold(pG)).g;
+  c.b = getColor(fold(pB)).b;
+  c *= 1.0 - 0.14 * env * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1305,22 +1529,46 @@ def spec_galaxyzoom() -> String:
     uniforms += param_line("spin", "float", "0.4", "0.0", "1.5", "How fast the swirl turns")
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the galaxy is")
     var body = """vec4 effect(vec2 uv) {
-  // The picture swirls into a galaxy and punches in, with stars over it.
-  float zoom = 1.0 + 0.18 * pow(max(sin(time * 0.8), 0.0), 2.0);
+  float A = amount;
+  // 4 s loop: streaks accelerate outward -> spiral swirl pushes inward ->
+  // iris opens to reveal the photo -> hard cut to black at the loop point.
+  float ph = fract(time * 0.25);
+  float outward = smoothstep(0.02, 0.14, ph) * (1.0 - smoothstep(0.30, 0.42, ph));
+  float inward = smoothstep(0.36, 0.48, ph) * (1.0 - smoothstep(0.58, 0.68, ph));
+  float iris = smoothstep(0.62, 0.90, ph);
+  float black = clamp(smoothstep(0.90, 0.97, ph) + (1.0 - smoothstep(0.0, 0.05, ph)), 0.0, 1.0);
+
+  float zoom = 1.0 + 0.30 * outward - 0.22 * inward;
   vec2 p = centred(uv);
   float r = length(p);
-  float ang = r * swirl + time * spin;
+  // Clockwise spiral that tightens while pushing inward.
+  float ang = r * (swirl + 1.6 * inward) + time * spin + inward * 1.2;
   vec2 sp = rot2(p * zoom, -ang);
   vec3 c = getColor(fold(uncentred(sp))).rgb;
-  c = mix(c, c * vec3(0.85, 0.78, 1.25), 0.35 * amount);
-  // Stars scattered over the swirl.
-  for (int i = 0; i < 24; i++) {
+
+  // Radial streak warp throughout, strongest while accelerating.
+  float rb = (0.04 + 0.22 * outward + 0.10 * inward) * A;
+  vec4 blurred = radialBlur(fold(uncentred(sp)), vec2(0.5), rb);
+  c = mix(c, blurred.rgb, clamp(rb * 3.0, 0.0, 0.85));
+
+  c = mix(c, c * vec3(0.85, 0.78, 1.25), 0.35 * A);
+
+  // Dense starfield over the swirl.
+  for (int i = 0; i < 40; i++) {
     float fi = float(i);
     vec2 pos = (vec2(hash11(fi * 5.7 + 1.3), hash11(fi * 9.1 + 4.7)) * 2.0 - 1.0) * vec2(0.5 * ratio, 0.5);
     float d = length(p - pos);
     float tw = 0.5 + 0.5 * sin(time * (2.0 + hash11(fi * 3.3) * 5.0) + fi);
-    c += vec3(1.0, 0.95, 0.85) * smoothstep(0.008, 0.0, d) * tw * 0.8 * amount;
+    c += vec3(1.0, 0.95, 0.85) * smoothstep(0.008, 0.0, d) * tw * 0.8 * A;
   }
+
+  // Circular iris window opens to reveal the plain photo, expanding to full frame.
+  float ir = iris * 1.25;
+  float photoM = 1.0 - smoothstep(ir - 0.05, ir + 0.02, r);
+  vec3 photo = getColor(fold(uv)).rgb;
+  c = mix(c, photo, photoM * A * step(0.001, iris));
+
+  c *= 1.0 - black;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1455,15 +1703,35 @@ def spec_aquaflow() -> String:
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the caustics are")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // Water caustics ripple over the picture in two interfering layers.
   vec2 p = centred(uv);
-  float n1 = vnoise(p * 3.6 + vec2(time * 0.3, time * 0.22));
-  float n2 = vnoise(p * 6.8 - vec2(time * 0.26, time * 0.34));
-  float w1 = smoothstep(0.68, 0.95, n1);
-  float w2 = smoothstep(0.7, 0.95, n2);
-  c += vec3(0.18, 0.65, 0.9) * w1 * 0.4 * amount;
-  c += vec3(0.35, 0.85, 0.95) * w2 * 0.28 * amount;
-  c = mix(c, c * vec3(0.9, 1.0, 1.1), (w1 + w2) * 0.2 * amount);
+  // 3 s loop phase; every oscillation and drift completes whole cycles of it.
+  float ph = fract(time / 3.0);
+  // Opacity envelope: fade in, peak, fade out - floored so it never snaps off.
+  float env = 0.42 + 0.58 * smoothstep(0.0, 0.16, ph) * (1.0 - smoothstep(0.84, 1.0, ph));
+  // Caustic lattice: thin bright ridges where two drifting noise fields cross mid-level.
+  vec2 d1 = mod(time * vec2(1.3333, 0.6667), 1.0);
+  vec2 d2 = mod(time * vec2(-0.6667, 1.0), 1.0);
+  float n1 = vnoise(p * 4.4 + d1 + 7.3);
+  float n2 = vnoise(p * 6.6 + d2 + 11.9);
+  float r1 = 1.0 - abs(n1 - 0.5) * 2.0;
+  float r2 = 1.0 - abs(n2 - 0.5) * 2.0;
+  float web = pow(r1, 7.0) * 0.75 + pow(r2, 7.0) * 0.55 + pow(r1 * r2, 3.0) * 0.8;
+  // Deep glow: wide slow blue-teal underlight.
+  float n3 = vnoise(p * 1.7 + mod(time * vec2(0.3333, -0.3333), 1.0) + 4.1);
+  float glow = smoothstep(0.45, 0.9, n3);
+  // Twinkling specular sparkles riding the lattice peaks.
+  vec2 sg = p * 9.0 + 11.0;
+  vec2 sc = floor(sg);
+  float sh = hash21(sc);
+  float spark = step(0.78, sh);
+  float tw = pow(0.5 + 0.5 * sin(time * 18.8496 + sh * 40.0), 6.0);
+  float sd = length(fract(sg) - 0.5);
+  float spk = spark * tw * smoothstep(0.16, 0.0, sd) * smoothstep(0.3, 0.7, max(r1, r2));
+  vec3 col = mix(vec3(0.16, 0.62, 0.9), vec3(0.85, 0.98, 1.0), clamp(web, 0.0, 1.0));
+  c += col * clamp(web, 0.0, 1.4) * 0.5 * amount * env;
+  c += vec3(0.05, 0.22, 0.34) * glow * 0.55 * amount * env;
+  c = mix(c, c * vec3(0.88, 1.0, 1.12), clamp(web, 0.0, 1.0) * 0.25 * amount * env);
+  c += vec3(1.0, 0.98, 0.92) * spk * 0.85 * amount * env;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1701,15 +1969,25 @@ def spec_radiantzoom() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the punch is")
     var body = """vec4 effect(vec2 uv) {
-  // The picture punches in while light streaks radiate from the centre.
-  float pulse = pow(max(sin(time * 1.6), 0.0), 2.0);
+  // Rhythmic zoom pulse locked to exposure bloom, zoom blur and saturation pump.
+  float pulse = pow(max(sin(time * 4.1888), 0.0), 2.0);
   float zoom = 1.0 + pulse * 0.22 * amount;
   vec2 p = centred(uv) / zoom;
   vec3 c = getColor(fold(uncentred(p))).rgb;
+  // Soft radial zoom-blur radiates outward on the beat.
+  vec4 rb = radialBlur(uv, vec2(0.5, 0.5), 0.035 * pulse * amount);
+  c = mix(c, rb.rgb, pulse * amount * 0.55);
+  // Exposure bloom: highlights clip to warm-white.
+  c *= 1.0 + pulse * 0.55 * amount;
+  float l = luma(c);
+  c = mix(c, vec3(1.0, 0.93, 0.82), smoothstep(0.55, 1.0, l) * pulse * amount * 0.8);
+  // Saturation pump locked to the zoom.
+  float l2 = luma(c);
+  c = mix(vec3(l2), c, 1.0 + pulse * 0.5 * amount);
+  // Soft bloom glow radiating from the centre - no hard spokes.
   float r = length(p);
-  float a = atan(p.y, p.x);
-  float streaks = pow(max(sin(a * 14.0 + time * 2.5), 0.0), 10.0);
-  c += vec3(1.0, 0.95, 0.85) * streaks * smoothstep(0.15, 0.75, r) * pulse * 0.9 * amount;
+  float glow = exp(-r * r * 2.2);
+  c += vec3(1.0, 0.9, 0.75) * glow * pulse * 0.35 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

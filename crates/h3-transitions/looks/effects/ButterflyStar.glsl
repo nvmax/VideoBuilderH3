@@ -17,6 +17,34 @@ uniform float size; // = 0.055 (0.03 .. 0.085)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // Faint vertical streaks streaming behind the field.
+  float st = vnoise(vec2(p.x * 22.0 + 25.0, mod(p.y * 1.4 + time * 0.6667, 1.0) + 5.0));
+  float streak = smoothstep(0.74, 0.96, st) * 0.09;
+  c += vec3(0.72, 0.75, 0.84) * streak;
+  // Four-pointed stars twinkle and occasionally flare into lens bursts.
+  for (int i = 0; i < 12; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 6.1 + 2.7);
+    float h2 = hash11(fi * 8.3 + 9.1);
+    float h3 = hash11(fi * 4.9 + 5.3);
+    float sx = (h1 * 2.0 - 1.0) * 0.5 * ratio;
+    float sy = (h2 * 2.0 - 1.0) * 0.42;
+    float freq = 6.2832 * (1.0 + floor(h3 * 3.0));
+    float tw = 0.5 + 0.5 * sin(time * freq + h1 * 30.0);
+    float sz = 0.018 + 0.028 * h3;
+    vec2 q = p - vec2(sx, sy);
+    float rr = length(q);
+    float aa = atan(q.y, q.x);
+    float rm = sz * (0.22 + 0.78 * pow(abs(cos(2.0 * aa)), 3.0));
+    float star = smoothstep(rm, rm * 0.55, rr);
+    float burst = step(0.7, hash11(fi * 3.7 + floor(mod(time, 3.0)))) * pow(tw, 2.0);
+    float hspk = smoothstep(sz * 0.07, 0.0, abs(q.y)) * smoothstep(sz * 3.2, sz * 0.4, abs(q.x));
+    float vspk = smoothstep(sz * 0.07, 0.0, abs(q.x)) * smoothstep(sz * 3.2, sz * 0.4, abs(q.y));
+    float bright = 0.35 + 0.65 * tw;
+    c += vec3(0.92, 0.94, 1.0) * star * bright * 0.8;
+    c += vec3(0.85, 0.9, 1.0) * (hspk + vspk) * burst * 0.45;
+  }
+  // Gray-white butterflies drift up, fluttering, swaying, spinning, depth-scaled.
   for (int i = 0; i < 14; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -26,13 +54,13 @@ vec4 effect(vec2 uv) {
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float sway_x = sin(time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
     float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
+    float sz = size * (0.55 + 0.9 * depth) * (0.85 + 0.15 * sin(time * 4.1888 + h1 * 20.0));
+    float spin = time * (2.0944 * (2.0 + floor(h3 * 4.0))) + h4 * 6.28;
     vec2 q = rot2(p - vec2(x, y), spin);
-    float flap = abs(sin(time * (5.0 + h3 * 5.0) + h1 * 20.0));
+    float flap = abs(sin(time * (4.1888 * (2.0 + floor(h3 * 3.0))) + h1 * 20.0));
     vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.3, q.y - sz * 0.12), -0.6);
     float fd = length(w1 / vec2(sz * (0.42 + 0.22 * flap), sz * 0.2));
     float fore = smoothstep(1.0, 0.75, fd);
@@ -43,9 +71,9 @@ vec4 effect(vec2 uv) {
     float bod = smoothstep(sz * 0.1, sz * 0.03, length(q / vec2(sz * 0.09, sz * 0.38)));
     float head = smoothstep(sz * 0.07, sz * 0.02, length(q - vec2(0.0, sz * 0.4)));
     float mask = max(max(wing, bod), head);
-    vec3 col = vec3(1.0, 0.9, 0.62);
+    vec3 col = mix(vec3(0.93, 0.91, 0.88), vec3(1.0, 0.9, 0.62), 0.35);
     float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
     c += col * clamp(alpha, 0.0, 1.0) * alive;
   }
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

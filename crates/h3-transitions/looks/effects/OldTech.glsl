@@ -9,21 +9,26 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // camcorder tint: desaturate, teal wash, lifted blacks
-  vec3 c = getColor(uv).rgb;
+  float A = amount;
+  // Pipeline jitter: the whole picture shakes slightly, per step (36 steps per loop)
+  float ft = mod(floor(time * 12.0), 36.0);
+  vec2 jit = vec2(hash21(vec2(ft, 3.7)), hash21(vec2(ft, 9.1))) - 0.5;
+  vec2 juv = fold(uv + jit * 0.006 * A);
+  vec3 c = getColor(juv).rgb;
+  // Camcorder tint: desaturate, teal wash, lifted blacks
   float l = luma(c);
   vec3 tinted = mix(vec3(l), c, 0.5) * vec3(0.86, 1.0, 1.05) + vec3(0.035, 0.055, 0.06);
-  c = mix(c, tinted, amount);
-  // faint CRT scanlines
-  float sl = 0.5 + 0.5 * sin(uv.y * 750.0 + time * 2.0);
-  c *= 1.0 - 0.07 * amount * sl;
-  // animated grain
-  float g = hash21(uv * vec2(ratio, 1.0) * 640.0 + floor(time * 20.0) * 11.3);
-  c += (g - 0.5) * 0.09 * amount;
-  // vignette
+  c = mix(c, tinted, A);
+  // Faint CRT scanlines
+  float sl = 0.5 + 0.5 * sin(uv.y * 750.0 + time * 4.1888);
+  c *= 1.0 - 0.07 * A * sl;
+  // Animated grain
+  float g = hash21(uv * vec2(ratio, 1.0) * 640.0 + mod(floor(time * 20.0), 60.0) * 11.3);
+  c += (g - 0.5) * 0.09 * A;
+  // Vignette
   float d = length(centred(uv));
-  c *= 1.0 - smoothstep(0.32, 0.92, d) * 0.5 * amount;
-  // rounded-rect screen border with dark outer margin
+  c *= 1.0 - smoothstep(0.32, 0.92, d) * 0.5 * A;
+  // Rounded-rect screen border with dark outer margin
   vec2 p = centred(uv);
   vec2 hb = vec2(ratio, 1.0) * 0.5;
   float rad = 0.09;
@@ -31,24 +36,72 @@ vec4 effect(vec2 uv) {
   float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - rad;
   float insideMask = 1.0 - smoothstep(0.0, 0.012, sd);
   float border = 1.0 - smoothstep(0.004, 0.013, abs(sd + 0.010));
-  c = mix(c, vec3(0.92, 0.97, 0.95), border * 0.75 * amount);
-  c = mix(c, vec3(0.03), (1.0 - insideMask) * amount);
-  // HUD: pulsing green CAM indicator, top-left
-  float camDot = 1.0 - smoothstep(0.010, 0.017, length((uv - vec2(0.055, 0.93)) * vec2(ratio, 1.0)));
-  float pulse = 0.65 + 0.35 * sin(time * 3.0);
-  c = mix(c, vec3(0.35, 0.95, 0.55), camDot * pulse * amount);
-  // HUD: pale timestamp/date bars in the corners
-  float bars = 0.0;
-  vec2 d1 = (uv - vec2(0.17, 0.935)) * vec2(ratio, 1.0);
-  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d1) - vec2(0.050, 0.012), vec2(0.0))));
-  vec2 d2 = (uv - vec2(0.86, 0.945)) * vec2(ratio, 1.0);
-  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d2) - vec2(0.060, 0.010), vec2(0.0))));
-  vec2 d3 = (uv - vec2(0.86, 0.902)) * vec2(ratio, 1.0);
-  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d3) - vec2(0.045, 0.010), vec2(0.0))));
-  vec2 d4 = (uv - vec2(0.13, 0.075)) * vec2(ratio, 1.0);
-  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d4) - vec2(0.060, 0.012), vec2(0.0))));
-  vec2 d5 = (uv - vec2(0.87, 0.075)) * vec2(ratio, 1.0);
-  bars += 1.0 - smoothstep(0.004, 0.010, length(max(abs(d5) - vec2(0.050, 0.012), vec2(0.0))));
-  c = mix(c, vec3(0.93, 0.95, 0.93), clamp(bars, 0.0, 1.0) * 0.8 * amount);
+  c = mix(c, vec3(0.92, 0.97, 0.95), border * 0.75 * A);
+  c = mix(c, vec3(0.03), (1.0 - insideMask) * A);
+  // HUD jittered and ghost-blurred by the pipeline
+  vec2 hj = jit * 0.010 * A;
+  // Green/white record indicator blinking, top-left
+  float rec = smoothstep(0.40, 0.60, 0.5 + 0.5 * sin(time * 6.2832));
+  vec2 rd = (uv - vec2(0.045, 0.930) + hj) * vec2(ratio, 1.0);
+  float recDot = 1.0 - smoothstep(0.010, 0.017, length(rd));
+  c = mix(c, mix(vec3(0.35, 0.95, 0.55), vec3(0.95), rec), recDot * A);
+  // 'CAM' top-left as blocky dot-matrix letters
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    vec2 lp = (uv - vec2(0.075 + fi * 0.024, 0.930) + hj) * vec2(ratio, 1.0);
+    float cells = 0.0;
+    for (int dy = 0; dy < 3; dy++) {
+      for (int dx = 0; dx < 2; dx++) {
+        vec2 cp = lp - vec2(float(dx) * 0.010 - 0.005, float(dy) * 0.010 - 0.010);
+        float on = step(0.40, hash21(vec2(fi * 5.0 + float(dx), float(dy) * 3.0 + 1.0)));
+        cells += on * (1.0 - smoothstep(0.003, 0.005, length(cp)));
+      }
+    }
+    c = mix(c, vec3(0.93, 0.95, 0.93), clamp(cells, 0.0, 1.0) * 0.85 * A);
+  }
+  // 'SW >' timecode ticking second-by-second (digits change each second, wrap per loop)
+  float tc = mod(floor(time), 3.0);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float dv = floor(tc * 10.0) + fi * 3.0;
+    vec2 lp = (uv - vec2(0.800 + fi * 0.026, 0.935) + hj) * vec2(ratio, 1.0);
+    float cells = 0.0;
+    for (int dy = 0; dy < 3; dy++) {
+      for (int dx = 0; dx < 2; dx++) {
+        vec2 cp = lp - vec2(float(dx) * 0.011 - 0.005, float(dy) * 0.011 - 0.011);
+        float on = step(0.38, hash21(vec2(dv + float(dx) * 7.0, float(dy) * 5.0 + 2.0)));
+        cells += on * (1.0 - smoothstep(0.003, 0.005, length(cp)));
+      }
+    }
+    c = mix(c, vec3(0.93, 0.95, 0.93), clamp(cells, 0.0, 1.0) * 0.85 * A);
+  }
+  // Fixed 'DEC 31 : 1987' stamp as a static dot-matrix row
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    vec2 lp = (uv - vec2(0.700 + fi * 0.024, 0.070) + hj * 0.5) * vec2(ratio, 1.0);
+    float cells = 0.0;
+    for (int dy = 0; dy < 3; dy++) {
+      for (int dx = 0; dx < 2; dx++) {
+        vec2 cp = lp - vec2(float(dx) * 0.010 - 0.005, float(dy) * 0.010 - 0.010);
+        float on = step(0.42, hash21(vec2(fi * 9.0 + float(dx) * 3.0, float(dy) * 7.0 + 4.0)));
+        cells += on * (1.0 - smoothstep(0.003, 0.005, length(cp)));
+      }
+    }
+    c = mix(c, vec3(0.90, 0.93, 0.90), clamp(cells, 0.0, 1.0) * 0.7 * A);
+  }
+  // Fixed 'AM 04:20' stamp as a static dot-matrix row
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    vec2 lp = (uv - vec2(0.060 + fi * 0.024, 0.070) + hj * 0.5) * vec2(ratio, 1.0);
+    float cells = 0.0;
+    for (int dy = 0; dy < 3; dy++) {
+      for (int dx = 0; dx < 2; dx++) {
+        vec2 cp = lp - vec2(float(dx) * 0.010 - 0.005, float(dy) * 0.010 - 0.010);
+        float on = step(0.42, hash21(vec2(fi * 11.0 + float(dx) * 5.0, float(dy) * 13.0 + 6.0)));
+        cells += on * (1.0 - smoothstep(0.003, 0.005, length(cp)));
+      }
+    }
+    c = mix(c, vec3(0.90, 0.93, 0.90), clamp(cells, 0.0, 1.0) * 0.7 * A);
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

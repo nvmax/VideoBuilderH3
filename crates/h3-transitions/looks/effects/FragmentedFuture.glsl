@@ -12,32 +12,43 @@ vec4 effect(vec2 uv) {
   vec3 base = getColor(uv).rgb;
   // Pale, high-key washed-out base like the hazy CapCut backdrop.
   vec3 c = mix(base, vec3(luma(base)) * 0.55 + 0.45, 0.45 * amount);
-
-  // Stepped shard grid: some rectangular cells hold displaced photo fragments.
-  float tick = floor(time * 8.0);
+  float ph = fract(time / 3.0);
   vec2 g = uv * vec2(5.0, 4.0);
   vec2 cell = floor(g);
   vec2 f = fract(g);
-  float h1 = hash11(cell.x * 7.3 + cell.y * 13.7 + tick * 3.1);
-  float h2 = hash11(cell.x * 5.1 + cell.y * 9.9 + tick * 5.7);
-  float sel = step(0.55, h1);
-  vec2 off = (vec2(h2, fract(h1 * 31.0)) - 0.5) * 0.55 * amount * sel;
-
-  // Gaps: shrink each shard toward its cell centre before displacing it.
-  float gw = 0.07 * amount;
-  vec2 suv = (f - 0.5) * (1.0 - gw) + 0.5 + off;
-  vec2 duv = (cell + suv) / vec2(5.0, 4.0);
-  vec3 shard = getColor(fold(duv)).rgb;
-
+  float h1 = hash11(cell.x * 7.3 + cell.y * 13.7);
+  float h2 = hash11(cell.x * 5.1 + cell.y * 9.9 + 3.3);
+  float h3 = hash11(cell.x * 3.9 + cell.y * 11.1 + 7.7);
+  // Smooth explode/recombine: two whole cycles per loop, staggered per cell.
+  float cp = fract(ph * 2.0 - h1 * 0.9);
+  float ex = 0.5 - 0.5 * cos(6.2832 * cp);
+  // Outward direction from the frame centre plus jitter.
+  vec2 cc = (cell + 0.5) / vec2(5.0, 4.0) - 0.5;
+  vec2 dirv = cc + vec2(0.001, 0.0013) + (vec2(h2, h3) - 0.5) * 0.6;
+  vec2 dir = dirv / max(length(dirv), 0.001);
+  float mag = ex * (0.12 + 0.2 * h3) * amount;
+  vec2 off = dir * mag;
+  float rot = ex * (h2 - 0.5) * 2.2 * amount;
+  // Rounded shard: shrink the cell toward its centre and round the corners.
+  vec2 fc = (f - 0.5) * (1.0 - 0.12 * ex * amount) + 0.5;
+  vec2 rq = rot2(fc - 0.5, rot) + 0.5;
+  vec2 rd = abs(rq - 0.5) - vec2(0.34, 0.34);
+  float sdd = length(max(rd, 0.0)) + min(max(rd.x, rd.y), 0.0) - 0.07;
+  float shardMask = 1.0 - smoothstep(-0.02, 0.02, sdd);
+  vec2 duv = (cell + fc) / vec2(5.0, 4.0) + off;
+  // Motion blur along the travel direction while the shard moves.
+  float speed = abs(sin(6.2832 * cp)) * (0.12 + 0.2 * h3) * amount;
+  vec3 shard = motionBlur(duv, dir * (speed + 0.001), 0.02 + 0.06 * speed).rgb;
   // Chromatic fringe along shard edges.
   vec2 ef = min(f, 1.0 - f);
   float edge = 1.0 - smoothstep(0.0, 0.12, min(ef.x, ef.y));
-  float fr = 0.014 * amount * sel;
+  float fr = 0.014 * amount;
   vec3 fringed = vec3(
     getColor(fold(duv + vec2(fr, 0.0))).r,
     shard.g,
     getColor(fold(duv - vec2(fr, 0.0))).b
   );
-  c = mix(c, mix(shard, fringed, edge), sel);
+  vec3 shardCol = mix(shard, fringed, edge * ex);
+  c = mix(c, shardCol, shardMask * smoothstep(0.02, 0.2, ex));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

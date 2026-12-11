@@ -9,14 +9,49 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // A hard vertical seam: left of it a flash keeps washing the picture out to a pale
-  // ghost; right of it the picture shows re-cut, rotated and pushed in.
-  float split = 0.40 + 0.04 * sin(time * 0.6);
-  float flash = clamp(amount * (0.62 + 0.30 * sin(time * 1.6 + 0.8)), 0.0, 0.95);
-  vec3 leftC = mix(getColor(fold(uv)).rgb, vec3(1.0), flash);
-  vec2 rp = rot2((uv - 0.5) * vec2(ratio, 1.0), 0.30 * amount) / 0.80;
-  vec3 rightC = getColor(fold(uncentred(rp))).rgb;
-  float side = smoothstep(split - 0.003, split + 0.003, uv.x);
-  vec3 c = mix(leftC, rightC, side);
+  float A = amount;
+  // 2.4 s loop: the crop pulses between clean full-frame and cropped/rotated,
+  // the seam side and the rotation direction alternate each half.
+  float ph = fract(time / 2.4);
+  float side = step(0.5, fract(ph * 2.0)) * 2.0 - 1.0;
+  float crop = 0.55 + 0.45 * sin(ph * 12.566376);
+  crop = clamp(crop, 0.0, 1.0);
+  // Brief clean window right at the loop point, smoothstep-faded.
+  float clean = smoothstep(0.0, 0.05, ph) * (1.0 - smoothstep(0.94, 1.0, ph));
+  crop *= clean;
+
+  // Strobing flash spikes at the alternation beats.
+  float beat = fract(ph * 4.0);
+  float strobe = smoothstep(0.0, 0.10, beat) * (1.0 - smoothstep(0.18, 0.34, beat));
+  float flash = clamp(A * (0.35 + 0.55 * strobe + 0.25 * crop), 0.0, 0.95);
+
+  // Jump-cut reframings: the cropped side re-cuts position and scale per beat.
+  float bt = floor(time * 4.0);
+  vec2 jump = (vec2(hash21(vec2(bt, 3.0)), hash21(vec2(bt, 8.0))) - 0.5) * 0.14;
+  float zoomJ = 0.82 + 0.30 * hash21(vec2(bt, 13.0));
+
+  // Rotation tilts in the alternating direction.
+  float rotA = side * (0.20 + 0.12 * sin(time * 3.0)) * A;
+  vec2 rp = rot2((uv - 0.5) * vec2(ratio, 1.0), rotA) / (0.80 * zoomJ) + jump * vec2(1.0 / ratio, 1.0);
+  vec3 cutC = getColor(fold(uncentred(rp))).rgb;
+  // Ghosting: a faint duplicate offset from the jump.
+  vec2 rp2 = rp + vec2(0.012 * side / ratio, 0.008);
+  vec3 ghost = getColor(fold(uncentred(rp2))).rgb;
+  cutC = mix(cutC, ghost, 0.35);
+
+  // The seam side: left of it the flash washes a pale ghost, right the re-cut.
+  float split = mix(0.62, 0.38, side * 0.5 + 0.5) + 0.05 * sin(time * 0.9);
+  float seamM = smoothstep(split - 0.004, split + 0.004, uv.x);
+  vec3 leftC = mix(getColor(fold(uv)).rgb, vec3(1.0), flash * 0.85);
+  vec3 rightC = mix(cutC, vec3(1.0), flash * 0.45);
+  vec3 c = mix(leftC, rightC, seamM);
+
+  // Opaque white triangular wedge panels slicing in from the active edge.
+  float wedge = (0.30 + 0.70 * strobe) * crop;
+  float triL = step(uv.x, 0.16 * wedge) * step(abs(uv.y - 0.5), 0.5 - uv.x * 2.2);
+  float triR = step(1.0 - 0.16 * wedge, uv.x) * step(abs(uv.y - 0.5), 0.5 - (1.0 - uv.x) * 2.2);
+  float tri = mix(triL, triR, side * 0.5 + 0.5);
+  c = mix(c, vec3(1.0), tri * 0.9 * A);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

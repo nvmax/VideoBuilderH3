@@ -9,21 +9,45 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Cool blue-white mist: milky lifted blacks, a glowing haze band across the
-  // middle, drifting fog noise, and a darker blue-grey sky toward the top.
-  vec3 c = getColor(uv).rgb;
   float A = amount;
+  vec3 c = getColor(uv).rgb;
+  // Lifted blacks, cool cast (kept from the current look).
   float L = luma(c);
   c = mix(c, vec3(L), 0.24 * A);
-  c = c * (1.0 - 0.26 * A) + vec3(0.15 * A);
-  vec2 p = (uv + vec2(time * 0.045, -time * 0.02)) * 3.0;
-  float n = vnoise((p + 3.5)) * 0.62 + vnoise((p * 2.3 + 7.1)) * 0.38;
-  float band = exp(-pow((uv.y - 0.52) * 2.4, 2.0));
-  float breathe = 0.85 + 0.15 * sin(time * 0.8);
-  float fog = clamp(band * (0.30 + 0.70 * n) * breathe, 0.0, 1.0) * A;
+  c = c * (1.0 - 0.26 * A) + vec3(0.13 * A);
+
+  // Fixed plume silhouette: a left/central column plus an upper-right vortex.
+  float colW = 0.15 + 0.05 * sin(uv.y * 5.0 + time * 0.5);
+  float colX = 0.34 + 0.03 * sin(uv.y * 3.0 - time * 0.4);
+  float colM = smoothstep(colW, colW * 0.25, abs(uv.x - colX))
+             * smoothstep(0.0, 0.18, uv.y) * (1.0 - smoothstep(0.86, 1.0, uv.y));
+  vec2 vc = vec2(0.74, 0.80);
+  float vd = length((uv - vc) * vec2(ratio, 1.0));
+  float vortM = smoothstep(0.26, 0.06, vd);
+  float plume = clamp(colM + vortM, 0.0, 1.0);
+
+  // Internal texture churns, curls and rotates in place - no translation.
+  vec2 lp = (uv - vec2(colX, 0.5)) * vec2(ratio, 1.0);
+  float la = time * 1.4 + lp.y * 2.2;
+  vec2 lrp = rot2(lp, la);
+  vec2 warp = vec2(vnoise(lrp * 2.2 + time * 0.90), vnoise(lrp * 2.2 + 5.0 - time * 0.70)) - 0.5;
+  vec2 wp = lrp + warp * 0.55;
+  float n = vnoise((wp + 3.5) * 2.6) * 0.60 + vnoise((wp * 2.1 + 7.1) + time * 0.50) * 0.40;
+  // Vortex texture spins faster around its centre.
+  vec2 vp = (uv - vc) * vec2(ratio, 1.0);
+  float va = time * 2.2 + vd * 5.0;
+  vec2 vrp = rot2(vp, va);
+  float vn = vnoise((vrp + 2.5) * 3.4);
+  float tex = clamp(n * colM + vn * vortM * 0.9, 0.0, 1.0);
+
+  // Breathing opacity.
+  float breathe = 0.70 + 0.30 * sin(time * 1.9);
+  float fog = clamp(plume * (0.20 + 0.80 * tex) * breathe, 0.0, 1.0) * A;
   vec3 fogCol = vec3(0.80, 0.845, 0.905);
-  c = mix(c, fogCol, fog * 0.72);
-  c += vec3(0.05, 0.07, 0.09) * band * A;
+  c = mix(c, fogCol, fog * 0.75);
+  c += vec3(0.05, 0.07, 0.09) * plume * A * 0.6;
+
+  // Darker blue-grey sky toward the top (kept).
   c = mix(c, vec3(0.52, 0.57, 0.66), smoothstep(0.72, 1.0, uv.y) * 0.30 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

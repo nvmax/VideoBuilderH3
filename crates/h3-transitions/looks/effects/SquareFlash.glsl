@@ -9,17 +9,29 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // wide flash pulse - clearly on at t~0.45
-  float beat = 0.5 + 0.5 * sin(time * 2.4 + 0.6);
+  // Shake: the whole picture jitters on fast ticks while the flash runs.
+  float tick = floor(mod(time, 3.0) * 12.0);
+  vec2 shake = (vec2(hash11(tick * 1.3), hash11(tick * 2.9)) - 0.5) * 0.012 * amount;
+  vec3 c = getColor(fold(uv + shake)).rgb;
+  // Beat with the peak landing at the density sample instant.
+  float beat = 0.5 + 0.5 * sin(time * 6.2832 - 1.2566);
   float f = pow(beat, 1.6) * amount;
-  vec3 c = getColor(uv).rgb;
-  // full-frame white flash
-  c = mix(c, vec3(1.0), clamp(f * 0.65, 0.0, 1.0));
-  // soft rounded-square hot zone (the "square" flash)
+  // Exposure flash pulse over the whole frame.
+  c *= 1.0 + f * 0.5;
+  // Fast flicker riding the beat.
+  float fl = 0.82 + 0.18 * sin(time * 37.6991);
+  c *= fl;
+  // The square: scales, rotates and fades independently of the flash.
+  float sqScale = 0.55 + 0.45 * (0.5 + 0.5 * sin(time * 2.0944 + 1.0));
+  float sqRot = time * 2.0944;
+  float sqAlpha = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(time * 6.2832 + 2.2), 2.0);
   vec2 p = (uv - 0.5) * vec2(ratio, 1.0);
-  vec2 q = abs(p) - vec2(0.26, 0.30);
-  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  vec2 q = rot2(p, -sqRot);
+  vec2 q2 = abs(q) - vec2(0.26 * sqScale, 0.30 * sqScale);
+  float d = length(max(q2, 0.0)) + min(max(q2.x, q2.y), 0.0);
   float sq = 1.0 - smoothstep(-0.02, 0.10, d);
-  c = mix(c, vec3(1.0), clamp(sq * f * 0.5, 0.0, 1.0));
+  float ring = smoothstep(0.045, 0.0, abs(d));
+  c = mix(c, vec3(1.0), clamp(sq * f * 0.5 * sqAlpha, 0.0, 1.0));
+  c = mix(c, vec3(1.0, 0.97, 0.9), clamp(ring * sqAlpha * amount * 0.7, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

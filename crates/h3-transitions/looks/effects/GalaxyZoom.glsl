@@ -13,21 +13,45 @@ uniform float spin; // = 0.4 (0.0 .. 1.5)
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // The picture swirls into a galaxy and punches in, with stars over it.
-  float zoom = 1.0 + 0.18 * pow(max(sin(time * 0.8), 0.0), 2.0);
+  float A = amount;
+  // 4 s loop: streaks accelerate outward -> spiral swirl pushes inward ->
+  // iris opens to reveal the photo -> hard cut to black at the loop point.
+  float ph = fract(time * 0.25);
+  float outward = smoothstep(0.02, 0.14, ph) * (1.0 - smoothstep(0.30, 0.42, ph));
+  float inward = smoothstep(0.36, 0.48, ph) * (1.0 - smoothstep(0.58, 0.68, ph));
+  float iris = smoothstep(0.62, 0.90, ph);
+  float black = clamp(smoothstep(0.90, 0.97, ph) + (1.0 - smoothstep(0.0, 0.05, ph)), 0.0, 1.0);
+
+  float zoom = 1.0 + 0.30 * outward - 0.22 * inward;
   vec2 p = centred(uv);
   float r = length(p);
-  float ang = r * swirl + time * spin;
+  // Clockwise spiral that tightens while pushing inward.
+  float ang = r * (swirl + 1.6 * inward) + time * spin + inward * 1.2;
   vec2 sp = rot2(p * zoom, -ang);
   vec3 c = getColor(fold(uncentred(sp))).rgb;
-  c = mix(c, c * vec3(0.85, 0.78, 1.25), 0.35 * amount);
-  // Stars scattered over the swirl.
-  for (int i = 0; i < 24; i++) {
+
+  // Radial streak warp throughout, strongest while accelerating.
+  float rb = (0.04 + 0.22 * outward + 0.10 * inward) * A;
+  vec4 blurred = radialBlur(fold(uncentred(sp)), vec2(0.5), rb);
+  c = mix(c, blurred.rgb, clamp(rb * 3.0, 0.0, 0.85));
+
+  c = mix(c, c * vec3(0.85, 0.78, 1.25), 0.35 * A);
+
+  // Dense starfield over the swirl.
+  for (int i = 0; i < 40; i++) {
     float fi = float(i);
     vec2 pos = (vec2(hash11(fi * 5.7 + 1.3), hash11(fi * 9.1 + 4.7)) * 2.0 - 1.0) * vec2(0.5 * ratio, 0.5);
     float d = length(p - pos);
     float tw = 0.5 + 0.5 * sin(time * (2.0 + hash11(fi * 3.3) * 5.0) + fi);
-    c += vec3(1.0, 0.95, 0.85) * smoothstep(0.008, 0.0, d) * tw * 0.8 * amount;
+    c += vec3(1.0, 0.95, 0.85) * smoothstep(0.008, 0.0, d) * tw * 0.8 * A;
   }
+
+  // Circular iris window opens to reveal the plain photo, expanding to full frame.
+  float ir = iris * 1.25;
+  float photoM = 1.0 - smoothstep(ir - 0.05, ir + 0.02, r);
+  vec3 photo = getColor(fold(uv)).rgb;
+  c = mix(c, photo, photoM * A * step(0.001, iris));
+
+  c *= 1.0 - black;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,15 +9,38 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
+  float seq = fract(time / 3.0);
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 6.0);
-    for (int s = 0; s < 6; s++) {
-      float fs = float(s);
-      float y0 = fs / float(6.0);
-      float band = step(y0, uv.y) * step(uv.y, y0 + 1.0 / float(6.0));
-      float on = step(0.6, hash11(fs + tick));
-      float shift = (hash11(fs * 3.1 + tick) - 0.5) * 0.3 * on * amount;
-      c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * on);
-    }
+  // Early: black into a 2x2 quad-tile collage with bright/dark overexposed split
+  float tileA = smoothstep(0.0, 0.06, seq) * (1.0 - smoothstep(0.26, 0.36, seq));
+  float scatter = smoothstep(0.0, 0.14, seq) * (1.0 - smoothstep(0.18, 0.30, seq));
+  float ti = floor(uv.x * 2.0) + floor(uv.y * 2.0) * 2.0;
+  float dx = mod(ti, 2.0) * 2.0 - 1.0;
+  float dy = floor(ti / 2.0) * 2.0 - 1.0;
+  vec2 toff = vec2(dx, dy) * 0.07 * scatter * A;
+  vec3 tileCol = getColor(fold(uv + toff)).rgb;
+  float over = (ti < 0.5 || ti > 2.5) ? 1.35 : 0.55;
+  tileCol = clamp(tileCol * over, 0.0, 1.0);
+  c = mix(c, tileCol, tileA * 0.9);
+  // Resolve to a clean full frame with slow pan/zoom
+  float resolve = smoothstep(0.28, 0.50, seq);
+  float zoom = 1.0 + 0.06 * (1.0 - resolve);
+  vec2 puv = 0.5 + (uv - 0.5) / zoom + vec2(0.02 * resolve, 0.0);
+  vec3 clean = getColor(fold(puv)).rgb;
+  c = mix(c, clean, smoothstep(0.24, 0.34, seq));
+  // Vertical slice wipes sweeping left->centre->right, wrapping, with motion blur
+  float sliceA = smoothstep(0.50, 0.58, seq) * (1.0 - smoothstep(0.88, 0.97, seq));
+  float fx = fract((seq - 0.50) * 1.6);
+  float col = floor(uv.x * 8.0);
+  float tick = floor(seq * 8.0);
+  float shift = (hash11(col * 3.1 + tick) - 0.5) * 0.16 * A;
+  vec3 sliced = getColor(fold(vec2(uv.x + shift, uv.y))).rgb;
+  float near = 1.0 - smoothstep(0.0, 0.16, abs(uv.x - fx));
+  vec3 smear = motionBlur(uv, vec2(1.0, 0.0), 0.05 * near).rgb;
+  sliced = mix(sliced, smear, 0.6 * near);
+  c = mix(c, sliced, sliceA * step(uv.x, fx));
+  // White exposure-flash band riding the wipe front
+  c += vec3(1.0) * (1.0 - smoothstep(0.0, 0.05, abs(uv.x - fx))) * sliceA * 0.8 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

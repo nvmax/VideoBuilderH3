@@ -9,11 +9,19 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 12.0);
-  vec2 weave = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.005;
-  vec3 c = getColor(fold(uv + weave)).rgb;
+  float tick = floor(mod(time, 3.0) * 12.0);
+  // Gate weave: jitter up/down and side to side.
+  vec2 weave = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.006;
+  // Prism/chromatic aberration: R and B sample slightly offset, radially.
+  vec2 pr = (uv - 0.5) * 0.004 * amount;
+  vec3 c;
+  c.r = getColor(fold(uv + weave + pr)).r;
+  c.g = getColor(fold(uv + weave)).g;
+  c.b = getColor(fold(uv + weave - pr)).b;
+  // Animated grain.
   float g = vnoise(uv * vec2(ratio, 1.0) * 260.0 + tick * 7.0) * 0.6 + vnoise(uv * vec2(ratio, 1.0) * 620.0 + tick * 13.0) * 0.4;
   c += (g - 0.5) * 0.35 * amount;
+  // Intermittent vertical white scratches and dust appearing/disappearing.
   for (int s = 0; s < 5; s++) {
     float fs = float(s);
     float sx = hash11(fs * 7.0 + tick * 3.0);
@@ -22,9 +30,39 @@ vec4 effect(vec2 uv) {
     c += vec3(0.92) * smoothstep(0.0022, 0.0, d) * appear * amount * (0.4 + 0.6 * hash11(fs + tick));
     c -= vec3(0.25) * smoothstep(0.006, 0.0, abs(d - 0.004)) * appear * amount * 0.5;
   }
-  c *= 1.0 - 0.1 * amount * hash21(vec2(tick, 9.0));
+  for (int s = 0; s < 8; s++) {
+    float fs = float(s);
+    float dx = hash11(fs * 4.1 + tick * 2.0);
+    float dy = hash11(fs * 6.3 + tick * 3.0);
+    float on = step(0.8, hash11(fs * 9.7 + tick));
+    float dd = length((uv - vec2(dx, dy)) * vec2(ratio, 1.0));
+    c += vec3(0.9) * smoothstep(0.004, 0.0, dd) * on * amount * 0.7;
+  }
+  // Sputtering projector lamp: bright vs near-black every 0.75 s.
+  float lamp = 1.0 - 0.55 * pow(0.5 + 0.5 * sin(time * 8.3776), 10.0);
+  c *= lamp;
+  // Pulsing magenta light leaks.
+  float ph = fract(time / 3.0);
+  float lp = 0.5 + 0.5 * sin(time * 4.1888 + 1.3);
+  vec2 lq = centred(uv) - vec2(-0.35 * ratio, 0.1);
+  float leak = exp(-dot(lq, lq) * 6.0) * lp;
+  c += vec3(0.9, 0.2, 0.6) * leak * 0.4 * amount;
+  // Colour-cast drift: red -> magenta -> purple -> blue and back, seamless.
+  float castHue = 0.97 - 0.31 * (0.5 - 0.5 * cos(6.2832 * ph));
+  vec3 castCol = hsv2rgb(vec3(castHue, 0.45, 1.0));
   float l = luma(c);
-  c = mix(c, vec3(l), 0.3 * amount);
-  c = c * (1.0 - 0.28 * amount) + vec3(0.12, 0.1, 0.05) * amount;
+  c = mix(c, vec3(l), 0.25 * amount);
+  c = mix(c, c * castCol, 0.4 * amount);
+  c = c * (1.0 - 0.2 * amount) + vec3(0.06, 0.04, 0.08) * amount;
+  // Fixed halftone dot grid, dots sized by local darkness.
+  vec2 hg = uv * vec2(ratio, 1.0) * 90.0;
+  vec2 hf = fract(hg) - 0.5;
+  float hd = length(hf);
+  float dr = 0.18 + 0.3 * (1.0 - l);
+  float dots = smoothstep(dr, dr - 0.12, hd);
+  c = mix(c, c * 0.55, dots * amount * 0.5);
+  // Vignette.
+  vec2 pc = centred(uv);
+  c *= 1.0 - 0.35 * amount * smoothstep(0.35, 0.95, length(pc));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

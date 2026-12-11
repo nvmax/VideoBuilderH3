@@ -9,12 +9,92 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
   vec3 c = getColor(uv).rgb;
+  float ph = fract(time * 0.25);
+
+  // Phase windows, smoothstep-faded so nothing snaps.
+  float pComb = smoothstep(0.00, 0.04, ph) * (1.0 - smoothstep(0.22, 0.28, ph));
+  float pScroll = smoothstep(0.24, 0.30, ph) * (1.0 - smoothstep(0.46, 0.52, ph));
+  float pStreak = smoothstep(0.48, 0.54, ph) * (1.0 - smoothstep(0.66, 0.72, ph));
+  float pNeg = smoothstep(0.70, 0.76, ph) * (1.0 - smoothstep(0.86, 0.92, ph));
+  float pArc = smoothstep(0.90, 0.95, ph);
+  // White-out flashes mask the phase changes and the loop point.
+  float flash = smoothstep(0.20, 0.25, ph) * (1.0 - smoothstep(0.27, 0.32, ph))
+              + smoothstep(0.64, 0.69, ph) * (1.0 - smoothstep(0.72, 0.77, ph))
+              + smoothstep(0.88, 0.93, ph) * (1.0 - smoothstep(0.97, 1.00, ph))
+              + (1.0 - smoothstep(0.00, 0.05, ph));
+  flash = clamp(flash, 0.0, 1.0);
+
+  // The sweeping warm-white flare bar (kept), strongest during the scroll phase.
   float pos = fract(time * 0.5);
   float d = abs(uv.x - pos);
   float bar = smoothstep(0.06, 0.0, d);
   float wipe = smoothstep(pos, pos - 0.02, uv.x);
-  c = mix(c, vec3(1.0, 0.9, 0.7), bar * amount);
-  c = mix(c, c * 0.3, wipe * amount * 0.4);
+  c = mix(c, vec3(1.0, 0.9, 0.7), bar * A * (0.4 + 0.6 * pScroll));
+  c = mix(c, c * 0.3, wipe * A * 0.4 * (0.3 + 0.7 * pScroll));
+
+  // Phase 1: white comb/bracket structure extending right-to-left, dust + scratches.
+  float combExt = smoothstep(0.02, 0.20, ph);
+  float combX = mix(1.0, 0.18, combExt);
+  float inComb = step(combX, uv.x) * step(uv.x, 0.98);
+  float spine = step(abs(uv.y - 0.62), 0.010) * inComb;
+  float toothX = fract(uv.x * 30.0);
+  float teeth = step(abs(toothX - 0.5), 0.10) * step(abs(uv.y - 0.585), 0.045) * inComb;
+  float comb = max(spine, teeth);
+  float dust = step(0.985, hash21(floor(uv * vec2(200.0, 140.0)) + floor(time * 12.0)));
+  float scratch = step(0.992, hash11(floor(uv.x * 160.0) + floor(time * 8.0) * 3.0)) * step(0.3, fract(uv.y * 3.0));
+  c = mix(c, vec3(0.95), comb * pComb * A * 0.9);
+  c = mix(c, vec3(1.0), clamp(dust + scratch, 0.0, 1.0) * pComb * A * 0.7);
+
+  // Phase 2: warm amber flare wipes in from the left, resolving into an
+  // ornamental scroll being drawn on.
+  float drawT = smoothstep(0.26, 0.48, ph);
+  vec2 sq = (uv - vec2(0.42, 0.45)) * vec2(ratio, 1.0);
+  float sa = atan(sq.y, sq.x);
+  float sr = length(sq);
+  float spiralD = 10.0;
+  for (int t = 0; t < 4; t++) {
+    float ft = float(t);
+    float target = 0.05 + 0.045 * (sa + 6.2831833 * ft + drawT * 2.0);
+    spiralD = min(spiralD, abs(sr - target));
+  }
+  float scrollM = (1.0 - smoothstep(0.012, 0.030, spiralD)) * step(sr, drawT * 0.34) * step(0.02, sr);
+  float reveal = clamp((smoothstep(0.24, 0.44, ph) - uv.x * 0.55) * 2.2, 0.0, 1.0);
+  vec3 amber = vec3(1.0, 0.72, 0.30);
+  c = mix(c, amber, scrollM * reveal * pScroll * A);
+  float wipeFront = exp(-pow((uv.x - smoothstep(0.24, 0.46, ph) * 1.3) * 6.0, 2.0));
+  c += amber * wipeFront * pScroll * A * 0.35;
+
+  // Phase 3: vertical tan streaks drift.
+  float streaks = 0.0;
+  for (int i = 0; i < 9; i++) {
+    float fi = float(i);
+    float sx = fract(hash11(fi * 7.1 + 2.0) + time * 0.03 * (0.5 + hash11(fi * 3.3)));
+    float sw = 0.006 + 0.010 * hash11(fi * 5.7);
+    streaks = max(streaks, (1.0 - smoothstep(sw, sw * 2.5, abs(uv.x - sx))) * (0.4 + 0.6 * hash11(fi * 9.3)));
+  }
+  c = mix(c, vec3(0.72, 0.58, 0.38), streaks * pStreak * A * 0.5);
+
+  // Phase 4: negative phase - dark maroon glyphs on white.
+  vec3 neg = 1.0 - c;
+  vec2 gcell = floor(uv * vec2(12.0, 8.0));
+  float gh = hash21(gcell + floor(time * 6.0));
+  vec2 gf = fract(uv * vec2(12.0, 8.0));
+  float glyphM = step(0.55, gh) * step(max(abs(gf.x - 0.5), abs(gf.y - 0.5)), 0.30);
+  vec3 negCol = mix(neg, vec3(0.30, 0.05, 0.08), glyphM);
+  c = mix(c, negCol, pNeg * A);
+
+  // Phase 5: dark flare on black, then a closing dark-red circular arc.
+  float darkFlare = exp(-length(centred(uv) - vec2(0.2 * ratio, 0.1)) * 3.0);
+  c = mix(c, vec3(0.25, 0.05, 0.05) * darkFlare, pArc * (1.0 - smoothstep(0.97, 1.0, ph)) * A * 0.8);
+  float arcA = atan(centred(uv).y, centred(uv).x);
+  float arcR = length(centred(uv));
+  float arcProg = smoothstep(0.90, 1.0, ph);
+  float arcM = (1.0 - smoothstep(0.020, 0.045, abs(arcR - 0.34))) * step(fract((arcA + PI) / (2.0 * PI)), arcProg);
+  c = mix(c, vec3(0.45, 0.05, 0.08), arcM * A);
+
+  // White-out flashes on top, masking the phase changes and the loop point.
+  c = mix(c, vec3(1.0), flash * A * 0.95);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

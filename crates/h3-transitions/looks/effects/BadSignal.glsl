@@ -9,22 +9,75 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
+  // Burst envelope over a 4 s loop: black -> clean card -> onset -> heavy -> blackout.
+  float ph = fract(time * 0.25 + 0.30);
+  float heavy = smoothstep(0.38, 0.56, ph) * (1.0 - smoothstep(0.86, 0.97, ph));
+  float glitch = 0.18 + 0.82 * heavy;
+  float black = clamp((1.0 - smoothstep(0.06, 0.17, ph)) + smoothstep(0.85, 0.97, ph), 0.0, 1.0);
+  float card = smoothstep(0.10, 0.20, ph) * (1.0 - smoothstep(0.83, 0.95, ph));
+
+  // Whole-frame shake, strongest in the heavy window.
   float tick = floor(time * 14.0);
-  vec2 p = uv;
-  vec3 c = getColor(uv).rgb;
-  // Displaced blocks: horizontal bands shoved sideways on the beat.
+  vec2 shake = (vec2(hash11(tick * 1.7), hash11(tick * 3.1)) - 0.5) * 0.02 * glitch * A;
+  vec2 suv = uv + shake;
+  vec3 c = getColor(suv).rgb;
+
+  // Displaced horizontal bands shoved sideways on the beat.
   for (int b = 0; b < 24; b++) {
     float fb = float(b);
     float y0 = hash11(fb * 3.1 + tick);
     float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
-    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.05;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
+    float band = step(y0, suv.y) * step(suv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
+    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.09 * glitch;
+    c = mix(c, getColor(fold(vec2(suv.x + shift, suv.y))).rgb, band * glitch);
   }
-  // RGB split on the whole frame.
-  float sp = 0.02 * (0.5 + 0.5 * sin(time * 9.0));
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
-  c *= 1.0 - 0.3 * step(0.5, fract(uv.y * 240.0));
+
+  // Mirrored tear bands and vertical bars during the heavy window.
+  float tearY = floor(suv.y * 9.0);
+  float tear = step(0.72, hash11(tearY * 4.7 + tick * 1.3)) * heavy;
+  c = mix(c, getColor(fold(vec2(1.0 - suv.x, suv.y))).rgb, tear * 0.65);
+  float vb = floor(suv.x * 26.0);
+  float vbar = step(0.86, hash11(vb * 2.3 + tick)) * heavy;
+  float vshift = (hash11(vb * 5.1 + tick) - 0.5) * 0.05;
+  c = mix(c, getColor(fold(vec2(suv.x + vshift, suv.y))).rgb, vbar * 0.8);
+
+  // Red/cyan edge noise strips along band borders.
+  float strip = step(0.90, fract(suv.y * 24.0 + tick * 0.37)) * glitch;
+  c.r += strip * 0.35;
+  c.b += strip * 0.22;
+
+  // RGB split fringing across the whole frame.
+  float sp = (0.008 + 0.022 * glitch) * A;
+  c.r = getColor(fold(suv + vec2(sp, 0.0))).r;
+  c.b = getColor(fold(suv - vec2(sp, 0.0))).b;
+
+  // Scanline static.
+  float stat = hash21(floor(suv * vec2(320.0, 240.0)) + tick);
+  c += (stat - 0.5) * 0.16 * glitch;
+  c *= 1.0 - 0.30 * step(0.5, fract(suv.y * 240.0));
+
+  // SMPTE-style test card: seven colour bars, timecode blocks, PLAY OSD.
+  float bi = floor(suv.x * 7.0);
+  vec3 barCol = vec3(1.0);
+  if (bi < 1.0) barCol = vec3(1.0, 1.0, 1.0);
+  else if (bi < 2.0) barCol = vec3(1.0, 1.0, 0.0);
+  else if (bi < 3.0) barCol = vec3(0.0, 1.0, 1.0);
+  else if (bi < 4.0) barCol = vec3(0.0, 1.0, 0.0);
+  else if (bi < 5.0) barCol = vec3(1.0, 0.0, 1.0);
+  else if (bi < 6.0) barCol = vec3(1.0, 0.0, 0.0);
+  else barCol = vec3(0.0, 0.0, 1.0);
+  float barsM = card * (0.72 - 0.25 * heavy);
+  c = mix(c, barCol, barsM);
+  // Timecode strip: alternating black/white blocks near the bottom.
+  float tcRow = step(0.10, suv.y) * step(suv.y, 0.16);
+  float tcBlk = step(0.5, fract(suv.x * 28.0));
+  c = mix(c, mix(vec3(0.0), vec3(1.0), tcBlk), tcRow * card * 0.9);
+  // PLAY OSD triangle, top-left.
+  vec2 os = suv - vec2(0.055, 0.905);
+  float tri = step(0.0, os.x) * step(os.x, 0.030) * step(abs(os.y), 0.030 * (1.0 - os.x / 0.030));
+  c = mix(c, vec3(1.0), tri * card * 0.95);
+
+  c *= 1.0 - black;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

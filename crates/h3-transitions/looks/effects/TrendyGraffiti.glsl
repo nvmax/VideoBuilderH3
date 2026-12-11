@@ -11,57 +11,85 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 pp = centred(uv);
-  // CapCut strobes a whole blue speckle field behind the tags: a background
-  // block that toggles on hashed ticks, so the frame itself swaps like the cover.
-  float bgTick = floor(time * 2.6);
-  float bgSel = step(0.45, hash11(bgTick * 6.77 + 0.13));
-  vec3 bgA = vec3(0.16, 0.36, 0.72);
-  float field = vnoise(uv * vec2(14.0, 9.0) + vec2(hash11(bgTick * 1.31) * 7.0, 0.0));
-  c = mix(c, bgA + vec3(0.12) * field, bgSel * (0.30 + 0.35 * field) * amount);
-  float halfW = ratio * 0.5;
+  // Stop-motion clock: everything swaps frame-to-frame, never slides.
+  float mt = floor(time * 8.0);
+  float mtF = fract(time * 8.0);
 
-  for (int s = 0; s < 12; s++) {
+  // Background speckle field strobing white<->blue per frame.
+  float bgSel = step(0.5, hash11(mt * 6.77 + 0.13));
+  vec3 bgA = mix(vec3(0.10, 0.16, 0.42), vec3(0.85, 0.88, 0.95), bgSel * 0.5);
+  float field = vnoise(uv * vec2(14.0, 9.0) + vec2(hash11(mt * 1.31) * 7.0, 0.0));
+  c = mix(c, bgA + vec3(0.12) * field, (0.30 + 0.35 * field) * amount);
+
+  // Motif 1: tag strokes that redrawn-jitter every frame, white<->blue alternating.
+  for (int s = 0; s < 6; s++) {
     float fs = float(s);
-    // Fixed endpoints (time-free hashes: no more per-tick jitter).
-    vec2 a = vec2(hash11(fs * 3.1 + 11.0), hash11(fs * 7.7 + 23.0)) * 0.8 + 0.1;
-    vec2 b = vec2(hash11(fs * 5.3 + 41.0), hash11(fs * 9.1 + 67.0)) * 0.8 + 0.1;
+    float present = step(hash11(fs * 2.3 + mt * 7.1), 0.75);
+    vec2 a = vec2(hash11(fs * 3.1 + mt * 5.7), hash11(fs * 7.7 + mt * 9.1)) * 0.8 + 0.1;
+    vec2 b = a + (vec2(hash11(fs * 5.3 + mt * 3.3), hash11(fs * 9.1 + mt * 4.4)) - 0.5) * 0.35;
     vec2 pa = (a - 0.5) * vec2(ratio, 1.0);
     vec2 pb = (b - 0.5) * vec2(ratio, 1.0);
-
-    // Hash-staggered cycle: SLIDE ON from an edge -> DRAW ON (reveal ramps
-    // the visible length) -> hold -> SLIDE OUT.
-    float stag = hash11(fs * 1.7 + 5.0);
-    float alwaysOn = step(fs, 2.0);   // 3 background strokes stay: baseline floor
-    float cyc = fract(time * 0.45 + stag);
-    float enter = smoothstep(0.00, 0.18, cyc);
-    float exitm = smoothstep(0.76, 0.94, cyc);
-    float reveal = clamp(smoothstep(0.06, 0.50, cyc), 0.0, 1.0);
-    float offAmt = max(1.0 - enter, exitm);
-    float side = step(0.5, hash11(fs * 2.9 + 9.0)) * 2.0 - 1.0;
-    float vSide = step(0.5, hash11(fs * 6.3 + 3.0)) * 2.0 - 1.0;
-    vec2 off = offAmt * vec2(side * (halfW + 0.35), vSide * 0.85);
-    off = mix(off, vec2(0.0), alwaysOn);
-    reveal = mix(reveal, 1.2, alwaysOn);
-
-    pa += off;
-    pb += off;
     vec2 ab = pb - pa;
     float h = clamp(dot(pp - pa, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
     float d = length(pp - pa - ab * h);
-
-    float w = 0.010 + 0.016 * hash11(fs * 4.4 + 3.0);
-    float drawM = 1.0 - smoothstep(reveal - 0.05, reveal + 0.02, h);
-    float stroke = (1.0 - smoothstep(w * 0.55, w, d)) * drawM;
-    float outer = 1.0 - smoothstep(w * 0.55, w + 0.006, d);
-    float rim = clamp(outer * drawM - stroke, 0.0, 1.0);
-
-    float cs = hash11(fs * 6.1 + 2.2);
-    vec3 scol = (cs < 0.30) ? vec3(0.25, 0.55, 1.0)
-              : ((cs < 0.55) ? vec3(1.00, 0.35, 0.75)
-              : ((cs < 0.80) ? vec3(1.00, 0.98, 0.94) : vec3(0.70, 0.50, 0.30)));
-
-    c = mix(c, scol, clamp(stroke * amount * (0.70 + 0.30 * hash11(fs * 8.8 + 1.0)), 0.0, 1.0));
-    c = mix(c, scol * 0.45, clamp(rim * amount * 0.6, 0.0, 1.0));
+    float w = 0.012 + 0.014 * hash11(fs * 4.4 + mt);
+    float stroke = 1.0 - smoothstep(w * 0.55, w, d);
+    stroke *= present * step(0.15, h) * step(h, 0.85);
+    vec3 scol = mix(vec3(0.20, 0.45, 1.0), vec3(0.97, 0.97, 0.94), step(0.5, hash11(mt * 1.9 + fs)));
+    c = mix(c, scol, clamp(stroke * amount, 0.0, 1.0));
   }
+
+  // Motif 2: brush arrow pulsing in scale, small->large->small pop rhythm.
+  float arrowScale = 0.55 + 0.75 * abs(sin(mt * 0.85));
+  vec2 ac = vec2(0.10 * ratio, -0.05);
+  vec2 aq = (pp - ac) / arrowScale;
+  float shaft = 1.0 - smoothstep(0.030, 0.045, abs(aq.y + aq.x * 0.15)) * step(-0.30, aq.x) * step(aq.x, 0.18);
+  vec2 hq = aq - vec2(0.18, 0.0);
+  float head1 = 1.0 - smoothstep(0.028, 0.042, abs(hq.y - hq.x * 0.9)) * step(-0.02, hq.x) * step(hq.x, 0.16);
+  float head2 = 1.0 - smoothstep(0.028, 0.042, abs(hq.y + hq.x * 0.9)) * step(-0.02, hq.x) * step(hq.x, 0.16);
+  float arrow = clamp(shaft + head1 + head2, 0.0, 1.0);
+  arrow *= step(0.30, hash11(mt * 3.7 + 0.5));
+  c = mix(c, vec3(0.97, 0.97, 0.94), arrow * amount * 0.9);
+
+  // Motif 3: splatter / scratch-line montage with black gaps.
+  float spl = step(0.40, hash11(mt * 5.1 + 2.2));
+  for (int s = 0; s < 10; s++) {
+    float fs = float(s);
+    vec2 sp = (vec2(hash11(fs * 6.1 + mt * 2.7), hash11(fs * 8.3 + mt * 4.9)) - 0.5) * vec2(ratio, 1.0);
+    float sd = length(pp - sp);
+    float sr = 0.010 + 0.030 * hash11(fs * 3.7 + mt);
+    float dotM = 1.0 - smoothstep(sr * 0.5, sr, sd);
+    vec2 lq = pp - sp;
+    float la = hash11(fs * 9.7 + mt) * 6.2831833;
+    vec2 lrp = rot2(lq, la);
+    float lineM = (1.0 - smoothstep(0.006, 0.012, abs(lrp.y))) * step(abs(lrp.x), 0.05 + 0.08 * hash11(fs * 2.2 + mt));
+    c = mix(c, vec3(0.05), (dotM + lineM * 0.8) * spl * amount * 0.85);
+  }
+
+  // Motif 4: zoom-in 'NOT' word burst, then a strobing spiral scribble.
+  float wordPhase = step(0.5, hash11(mt * 7.9 + 1.1));
+  float wordT = smoothstep(0.0, 0.30, mtF);
+  float wordScale = 0.6 + 1.8 * wordT;
+  vec2 wq = pp / wordScale;
+  float letters = 0.0;
+  letters = max(letters, (1.0 - smoothstep(0.020, 0.030, abs(wq.x + 0.34))) * step(abs(wq.y), 0.10));
+  letters = max(letters, (1.0 - smoothstep(0.020, 0.030, abs(wq.x + 0.27 + wq.y * 0.5))) * step(abs(wq.y), 0.10));
+  letters = max(letters, (1.0 - smoothstep(0.020, 0.030, abs(wq.x + 0.20))) * step(abs(wq.y), 0.10));
+  letters = max(letters, (1.0 - smoothstep(0.022, 0.032, abs(length(wq - vec2(0.02, 0.0)) - 0.10))) * step(length(wq - vec2(0.02, 0.0)), 0.14));
+  letters = max(letters, (1.0 - smoothstep(0.020, 0.030, abs(wq.x - 0.24))) * step(abs(wq.y + 0.08), 0.03));
+  letters = max(letters, (1.0 - smoothstep(0.020, 0.030, abs(wq.y - 0.08))) * step(abs(wq.x - 0.24), 0.09));
+  float wordM = letters * wordPhase * step(0.25, hash11(mt * 2.9 + 7.7));
+  c = mix(c, vec3(0.97, 0.97, 0.94), clamp(wordM, 0.0, 1.0) * amount);
+
+  // Spiral scribble fading black->grey->white->grey->black across frames.
+  float spirPhase = 1.0 - wordPhase;
+  vec2 sq = pp * 3.0;
+  float sa = atan(sq.y, sq.x);
+  float sr2 = length(sq);
+  float spir = 1.0 - smoothstep(0.10, 0.22, abs(sr2 - (0.6 + 0.5 * sin(sa * 3.0 + mt * 1.3))));
+  float fadeSeq = 0.5 + 0.5 * sin(mt * 1.7);
+  vec3 spirCol = mix(vec3(0.05), vec3(0.97), fadeSeq);
+  c = mix(c, spirCol, spir * spirPhase * amount * 0.9);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

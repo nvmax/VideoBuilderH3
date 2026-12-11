@@ -9,30 +9,69 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 1.8);
-  float flash = pow(max(0.0, sin(time * 1.8 * 3.0)), 8.0);
-  for (int b = 0; b < 5; b++) {
-    float fb = float(b);
-    float x = (hash11(fb * 3.7 + tick) - 0.5) * ratio;
-    float y = 0.5;
-    float glow = 0.0;
-    vec2 pp = centred(uv);
-    for (int s = 0; s < 16; s++) {
+  float seq = fract(time / 3.0);
+  // Dark night sky the strikes play over
+  c = mix(c, vec3(0.012, 0.016, 0.022), 0.85 * A);
+  vec2 p = centred(uv);
+  // One strike event per loop: smoke, build, flash, teal-smoke decay
+  float smoke = smoothstep(0.0, 0.22, seq) * (1.0 - smoothstep(0.88, 1.0, seq));
+  float build = smoothstep(0.02, 0.52, seq);
+  float flash = smoothstep(0.58, 0.66, seq) * (1.0 - smoothstep(0.66, 0.80, seq));
+  float decay = smoothstep(0.66, 0.92, seq);
+  float glow = 0.0;
+  float core = 0.0;
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    vec2 a0 = vec2(0.0);
+    vec2 a1 = vec2(0.0);
+    if (k == 0) { a0 = vec2(0.02 * ratio, 0.46); a1 = vec2(-0.10 * ratio, -0.06); }
+    else if (k == 1) { a0 = vec2(0.30 * ratio, 0.10); a1 = vec2(0.44 * ratio, -0.34); }
+    else { a0 = vec2(-0.34 * ratio, -0.20); a1 = vec2(-0.12 * ratio, -0.46); }
+    // Bolts spread outward toward the corners as the build advances
+    a1 = mix(a0, a1, 0.55 + 0.45 * build);
+    for (int s = 0; s < 10; s++) {
       float fs = float(s);
-      float y0 = 0.5 - fs * 0.06;
-      float y1 = 0.5 - (fs + 1.0) * 0.06;
-      float j0 = (hash11(fb * 7.1 + fs + tick) - 0.5) * 0.07;
-      float j1 = (hash11(fb * 7.1 + fs + 1.0 + tick) - 0.5) * 0.07;
-      vec2 a = vec2(x + j0, y0);
-      vec2 e = vec2(x + j1, y1) - a;
-      vec2 w = pp - a;
-      float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+      float t0 = fs / 10.0;
+      float t1 = (fs + 1.0) / 10.0;
+      float j0 = (hash11(fk * 7.1 + fs * 1.3) - 0.5) * 0.09 * (0.4 + 0.6 * build);
+      float j1 = (hash11(fk * 7.1 + (fs + 1.0) * 1.3) - 0.5) * 0.09 * (0.4 + 0.6 * build);
+      vec2 a = mix(a0, a1, t0) + vec2(j0, j0 * 0.5);
+      vec2 b = mix(a0, a1, t1) + vec2(j1, j1 * 0.5);
+      vec2 w = p - a;
+      vec2 e = b - a;
+      float h = clamp(dot(w, e) / max(dot(e, e), 0.00001), 0.0, 1.0);
       float d = length(w - e * h);
-      glow += exp(-d * d / 0.0015) * (1.0 - 0.5 * fs / 16.0);
+      glow += exp(-d * d / 0.0012) * (1.0 - 0.4 * fs / 10.0);
+      core += (1.0 - smoothstep(0.002, 0.010, d)) * (1.0 - 0.5 * fs / 10.0);
+      // Branches forking off mid-bolt
+      if (s == 3 || s == 6) {
+        float bh = hash11(fk * 3.3 + fs);
+        vec2 bd = rot2(normalize(e + vec2(0.0001, 0.0002)), (bh - 0.5) * 1.6) * (0.10 + 0.08 * bh) * build;
+        vec2 b2 = b + bd;
+        vec2 w2 = p - b;
+        vec2 e2 = b2 - b;
+        float h2 = clamp(dot(w2, e2) / max(dot(e2, e2), 0.00001), 0.0, 1.0);
+        float d2 = length(w2 - e2 * h2);
+        glow += exp(-d2 * d2 / 0.0008) * 0.6 * build;
+        core += (1.0 - smoothstep(0.001, 0.007, d2)) * 0.5 * build;
+      }
     }
-    c += vec3(0.6, 0.8, 1.0) * glow * (flash + 0.45) * amount;
   }
-  c += vec3(0.8, 1.0, 1.0) * flash * amount * 0.15;
+  // Bolt shimmer (three cycles per loop)
+  float flick = 0.75 + 0.25 * sin(time * 18.8496 + 1.0);
+  float boltA = build * flick;
+  // Blue glow with a white core
+  c += vec3(0.45, 0.65, 1.00) * glow * boltA * 0.9 * A;
+  c += vec3(0.95, 0.98, 1.00) * core * boltA * 1.1 * A;
+  // Bright white/blue-white full-frame flash
+  c += vec3(0.85, 0.92, 1.00) * flash * 0.9 * A;
+  // Fading teal smoke
+  float sn = vnoise((p + vec2(0.6, 0.6)) * 3.0 + 5.0);
+  float sn2 = vnoise((p + vec2(0.6, 0.6)) * 6.0 + 9.0);
+  float smokeM = smoothstep(0.45, 0.85, sn * 0.6 + sn2 * 0.4);
+  smokeM *= 0.8 + 0.2 * sin(time * 2.0944 + sn * 6.0);
+  c += vec3(0.20, 0.42, 0.45) * smokeM * smoke * (0.10 + 0.25 * decay) * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

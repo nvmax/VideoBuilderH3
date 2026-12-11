@@ -10,14 +10,34 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // Water caustics ripple over the picture in two interfering layers.
   vec2 p = centred(uv);
-  float n1 = vnoise(p * 3.6 + vec2(time * 0.3, time * 0.22));
-  float n2 = vnoise(p * 6.8 - vec2(time * 0.26, time * 0.34));
-  float w1 = smoothstep(0.68, 0.95, n1);
-  float w2 = smoothstep(0.7, 0.95, n2);
-  c += vec3(0.18, 0.65, 0.9) * w1 * 0.4 * amount;
-  c += vec3(0.35, 0.85, 0.95) * w2 * 0.28 * amount;
-  c = mix(c, c * vec3(0.9, 1.0, 1.1), (w1 + w2) * 0.2 * amount);
+  // 3 s loop phase; every oscillation and drift completes whole cycles of it.
+  float ph = fract(time / 3.0);
+  // Opacity envelope: fade in, peak, fade out - floored so it never snaps off.
+  float env = 0.42 + 0.58 * smoothstep(0.0, 0.16, ph) * (1.0 - smoothstep(0.84, 1.0, ph));
+  // Caustic lattice: thin bright ridges where two drifting noise fields cross mid-level.
+  vec2 d1 = mod(time * vec2(1.3333, 0.6667), 1.0);
+  vec2 d2 = mod(time * vec2(-0.6667, 1.0), 1.0);
+  float n1 = vnoise(p * 4.4 + d1 + 7.3);
+  float n2 = vnoise(p * 6.6 + d2 + 11.9);
+  float r1 = 1.0 - abs(n1 - 0.5) * 2.0;
+  float r2 = 1.0 - abs(n2 - 0.5) * 2.0;
+  float web = pow(r1, 7.0) * 0.75 + pow(r2, 7.0) * 0.55 + pow(r1 * r2, 3.0) * 0.8;
+  // Deep glow: wide slow blue-teal underlight.
+  float n3 = vnoise(p * 1.7 + mod(time * vec2(0.3333, -0.3333), 1.0) + 4.1);
+  float glow = smoothstep(0.45, 0.9, n3);
+  // Twinkling specular sparkles riding the lattice peaks.
+  vec2 sg = p * 9.0 + 11.0;
+  vec2 sc = floor(sg);
+  float sh = hash21(sc);
+  float spark = step(0.78, sh);
+  float tw = pow(0.5 + 0.5 * sin(time * 18.8496 + sh * 40.0), 6.0);
+  float sd = length(fract(sg) - 0.5);
+  float spk = spark * tw * smoothstep(0.16, 0.0, sd) * smoothstep(0.3, 0.7, max(r1, r2));
+  vec3 col = mix(vec3(0.16, 0.62, 0.9), vec3(0.85, 0.98, 1.0), clamp(web, 0.0, 1.0));
+  c += col * clamp(web, 0.0, 1.4) * 0.5 * amount * env;
+  c += vec3(0.05, 0.22, 0.34) * glow * 0.55 * amount * env;
+  c = mix(c, c * vec3(0.88, 1.0, 1.12), clamp(web, 0.0, 1.0) * 0.25 * amount * env);
+  c += vec3(1.0, 0.98, 0.92) * spk * 0.85 * amount * env;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

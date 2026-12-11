@@ -9,15 +9,52 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float t2 = fract(time * 0.5);
-  float grow = ease(t2);
+  float A = amount;
+  float seq = fract(time / 3.0);
+  // splitScale 0.16->1 (open) then the window expands past the frame
+  float open = smoothstep(0.02, 0.38, seq);
+  float expand = smoothstep(0.40, 0.78, seq);
+  float lock = smoothstep(0.78, 0.84, seq) * (1.0 - smoothstep(0.86, 0.94, seq));
+  float splitScale = mix(0.16, 1.0, open);
+  float winScale = mix(1.0, 3.6, expand);
+  float winScaleY = mix(1.0, 4.0, expand);
   vec2 p = centred(uv);
   vec2 ap = abs(p) / vec2(ratio, 1.0);
-  float inside = step(max(ap.x, ap.y), grow * 0.45);
-  float widen = 1.0 + 0.4 * inside * amount;
-  vec2 duv = vec2(0.5 + (p.x / widen) / ratio, uv.y);
-  vec3 c = getColor(fold(duv)).rgb;
-  float border = smoothstep(0.02, 0.0, abs(max(ap.x, ap.y) - grow * 0.45));
-  c = mix(c, vec3(1.0), border * amount * 0.8);
+  // Background layer un-blurs and zooms 1.25 -> 1 as the split opens
+  float bgBlur = 0.038 * (1.0 - open) * A;
+  float bgZoom = mix(1.25, 1.0, open);
+  vec2 buv = 0.5 + (p / bgZoom) * vec2(1.0 / ratio, 1.0);
+  vec3 bg = blurDisc(buv, bgBlur).rgb;
+  // Quadrant strips scale with splitScale and slide outward as it opens
+  vec2 qs = sign(p + vec2(0.0001, 0.0001));
+  vec2 qctr = qs * vec2(0.25 * ratio, 0.25);
+  vec2 sq = (p - qctr) / splitScale + qctr + qs * (1.0 - splitScale) * 0.05 * vec2(ratio, 1.0);
+  vec2 suv = 0.5 + sq * vec2(1.0 / ratio, 1.0);
+  vec3 stripCol = getColor(fold(suv)).rgb;
+  vec3 c = bg;
+  // Central panel: opens then widens horizontally
+  float wx = 0.20 * winScale;
+  float wy = 0.20 * winScaleY;
+  float inWin = step(max(ap.x / wx, ap.y / wy), 1.0);
+  float widen = 1.0 + 1.2 * expand * A;
+  vec2 duv = vec2(0.5 + (p.x / widen) / ratio, 0.5 + p.y);
+  vec3 panelCol = getColor(fold(duv)).rgb;
+  c = mix(c, panelCol, inWin);
+  // Quadrant strips over the background outside the window
+  c = mix(c, stripCol, (1.0 - inWin) * 0.9);
+  // Window edge flash and a drop shadow that settles as it expands
+  float ed = abs(max(ap.x - wx, ap.y - wy));
+  float border = 1.0 - smoothstep(0.0, 0.025, ed);
+  float shadowM = (1.0 - smoothstep(0.0, 0.05, ed)) * smoothstep(0.9, 1.0, max(ap.x / wx, ap.y / wy));
+  float shadowA = 1.0 - expand;
+  c = mix(c, c * 0.4, shadowM * shadowA * A * 0.8);
+  // Corner blades slide in with directional-blur pulses during expand
+  float bl = smoothstep(0.42, 0.62, seq);
+  float blade = (1.0 - smoothstep(0.0, 0.14, length(abs(p) - vec2(0.46 * ratio, 0.46) + vec2(1.0 - bl) * 0.10))) * bl;
+  float bladePulse = 0.6 + 0.4 * sin(time * 6.2832);
+  c += vec3(0.90, 0.95, 1.00) * blade * bladePulse * 0.5 * A * bl;
+  // Brightness flash locks the frame, edge flash rides the window border
+  c = mix(c, vec3(1.0), border * A * (0.4 + 0.6 * lock) * 0.8);
+  c = mix(c, vec3(1.0), lock * A * 0.85);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

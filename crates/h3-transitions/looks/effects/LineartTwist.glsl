@@ -10,26 +10,47 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
-  vec2 p = centred(uv);
+  float ph = fract(time / 3.0);
+  // Shake: small position jumps on fast ticks, whole cycles of the loop.
+  float tick = floor(mod(time, 3.0) * 8.0);
+  vec2 shake = (vec2(hash11(tick * 1.7), hash11(tick * 3.1)) - 0.5) * 0.012 * amt;
+  // Jump cuts: the picture position leaps in trains of ticks.
+  float jT = fract(ph * 3.0);
+  float jumpTrain = smoothstep(0.35, 0.45, jT) * (1.0 - smoothstep(0.75, 0.85, jT));
+  vec2 jump = (vec2(hash11(tick * 5.3 + 2.0), hash11(tick * 7.9 + 4.0)) - 0.5) * 0.06 * jumpTrain * amt;
+  vec2 suv = uv + shake + jump;
+  vec2 p = centred(suv);
+  // Wave warp: horizontal waves travel down the picture.
+  p.x += sin(p.y * 9.0 - time * 4.1888) * 0.014 * amt;
   float r = length(p);
-  // Twist warp: strongest near the centre, breathing with time
-  float tw = amt * (0.6 + 0.4 * sin(time * 1.4)) * (1.0 - smoothstep(0.1, 0.85, r));
+  // Twist warp, strongest near the centre.
+  float tw = amt * (0.6 + 0.4 * sin(time * 2.0944)) * (1.0 - smoothstep(0.1, 0.85, r));
   vec2 tp = rot2(p, tw);
   vec2 tuv = tp / vec2(ratio, 1.0) + 0.5;
   vec3 c = getColor(fold(tuv)).rgb;
-  // Flatten tones into posterised blocks
+  // Flatten tones into posterised blocks.
   float l = luma(c);
-  float q = floor(l * 5.0 + 0.5) / 5.0;
-  c = mix(c, vec3(q), 0.6 * amt);
-  // Cool, desaturated sketch palette
+  float qz = floor(l * 5.0 + 0.5) / 5.0;
+  c = mix(c, vec3(qz), 0.6 * amt);
+  // Cool, desaturated sketch palette.
   float l2 = luma(c);
   c = mix(c, vec3(l2), 0.6 * amt);
   c = mix(c, vec3(l2) * vec3(0.9, 0.96, 1.07), 0.5 * amt);
-  // Ink outlines
-  float e = edgeAt(tuv, 0.006);
-  float line = smoothstep(0.2, 0.55, e);
-  c = mix(c, vec3(0.06, 0.07, 0.1), line * 0.85 * amt);
-  // Cool studio-sweep wash toward the top
+  // Two edge layers blink opacity in trains, offset from each other.
+  float e1 = edgeAt(tuv, 0.005);
+  float e2 = edgeAt(tuv, 0.014);
+  float bA = fract(ph * 4.0);
+  float bB = fract(ph * 4.0 + 0.5);
+  float blinkA = 0.45 + 0.55 * smoothstep(0.1, 0.2, bA) * (1.0 - smoothstep(0.6, 0.7, bA));
+  float blinkB = 0.45 + 0.55 * smoothstep(0.1, 0.2, bB) * (1.0 - smoothstep(0.6, 0.7, bB));
+  float line1 = smoothstep(0.2, 0.55, e1) * blinkA;
+  float line2 = smoothstep(0.15, 0.5, e2) * blinkB;
+  c = mix(c, vec3(0.06, 0.07, 0.1), clamp(line1, 0.0, 1.0) * 0.7 * amt);
+  c = mix(c, vec3(0.1, 0.11, 0.16), clamp(line2, 0.0, 1.0) * 0.5 * amt);
+  // Flicker: brightness trains like a failing lamp, floored so it never goes dark.
+  float fl = 0.7 + 0.3 * sin(time * 12.5664) * sin(time * 2.0944 + 1.0);
+  c *= fl;
+  // Cool studio-sweep wash toward the top.
   c = mix(c, vec3(0.85, 0.88, 0.94), 0.12 * amt * uv.y);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

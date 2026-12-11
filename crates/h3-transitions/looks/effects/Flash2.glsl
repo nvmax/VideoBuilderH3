@@ -9,15 +9,31 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  // luminous halo: blur a copy, add back only the bright bleed (glow around subject)
+  float A = amount;
+  float seq = fract(time / 3.0);
+  // Offset distortion wobble across the sequence
+  float dist = 0.012 * sin(uv.y * 14.0 + seq * 6.2832 * 2.0) * A;
+  vec3 c = getColor(fold(vec2(uv.x + dist, uv.y))).rgb;
+  // Horizontal bands sweeping downward, alternating black/gray/white
+  float bands = uv.y * 6.0 - seq * 6.0;
+  float bandId = floor(bands);
+  float bandF = fract(bands);
+  float parity = mod(bandId, 2.0);
+  float beat = smoothstep(0.0, 0.12, bandF) * (1.0 - smoothstep(0.45, 0.62, bandF));
+  // Build through dark off-beats to the peak
+  float build = 0.25 + 0.75 * smoothstep(0.05, 0.85, seq);
+  float offbeat = 0.45 + 0.55 * (0.5 + 0.5 * sin(seq * 6.2832 * 3.0 - 1.2));
+  float lvl = beat * build * offbeat;
+  vec3 bandCol = mix(vec3(0.02), vec3(0.55), parity);
+  bandCol = mix(bandCol, vec3(1.0), smoothstep(0.55, 0.95, lvl));
+  c = mix(c, bandCol, clamp(lvl * 1.2, 0.0, 1.0) * 0.85 * A);
+  // Single full-white flash peak near the end of the sequence
+  float peak = smoothstep(0.78, 0.88, seq) * (1.0 - smoothstep(0.90, 0.98, seq));
+  c = mix(c, vec3(1.0), peak * A);
+  // Luminous blur-bleed halo and cool tint kept from the current look
   vec3 b = blurDisc(uv, 0.035).rgb;
   float bl = max(0.0, luma(b) - 0.45);
-  c += b * bl * 1.6;
-  // cool tint plus a gentle brightness lift
-  c = c * vec3(0.98, 1.0, 1.06) + vec3(0.015, 0.02, 0.035);
-  // widened flash pulse - near its peak at time ~0.45
-  float pulse = pow(0.5 + 0.5 * sin(time * 2.2 + 0.6), 3.0);
-  c = mix(c, vec3(1.0), clamp(pulse * amount * 0.55, 0.0, 1.0));
+  c += b * bl * 1.2 * (0.4 + 0.6 * build);
+  c = c * vec3(0.98, 1.0, 1.06) + vec3(0.012, 0.016, 0.030);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

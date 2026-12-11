@@ -10,14 +10,28 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 g = floor(uv * vec2(8.0, 6.0));
-  float tick = floor(time * 3.0);
-  float on = step(0.5, hash21(g + tick));
-  float fy = fract(uv.y * 6.0);
-  float flip = smoothstep(0.0, 0.5, fy);
-  float checker = mod(g.x + g.y, 2.0);
-  c = mix(c, vec3(0.05), (1.0 - flip) * on * amount * 0.5 * checker);
-  float border = smoothstep(0.04, 0.0, min(abs(fract(uv.x * 8.0) - 0.5), abs(fract(uv.y * 6.0) - 0.5)) - 0.46);
-  c = mix(c, vec3(0.9), border * amount * 0.4);
+  float ph = fract(time / 3.0);
+  vec2 gu = uv * vec2(8.0, 6.0);
+  vec2 g = floor(gu);
+  vec2 f = fract(gu);
+  // Diagonal wave: each tile runs two flip cycles per loop, staggered along the diagonal.
+  float wave = fract(ph * 2.0 - (g.x + g.y) * 0.06 + 0.55);
+  float flipT = clamp(wave / 0.45, 0.0, 1.0);
+  float resolved = smoothstep(0.45, 0.55, wave);
+  float face = hash21(g * 1.31 + 17.0);
+  vec3 back = face < 0.34 ? vec3(0.03) : (face < 0.67 ? vec3(0.95) : vec3(luma(c)));
+  // Card flip: the tile's visible band squeezes to a line and shows the other face.
+  float sy = abs(cos(PI * flipT));
+  float showBack = step(flipT, 0.5);
+  float bandM = 1.0 - smoothstep(sy, sy + 0.18, abs(f.y - 0.5) * 2.0);
+  vec2 fc = vec2(f.x, (f.y - 0.5) / max(sy, 0.03) + 0.5);
+  vec2 suv = vec2((g.x + fc.x) / 8.0, (g.y + clamp(fc.y, -0.5, 1.5)) / 6.0);
+  vec3 photo = getColor(fold(suv)).rgb;
+  vec3 tileCol = mix(photo, back, showBack);
+  c = mix(c, tileCol, bandM * amount);
+  // White borders on the unresolved (checkered) tiles.
+  float edgeD = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+  float border = smoothstep(0.07, 0.0, edgeD);
+  c = mix(c, vec3(0.92), border * (1.0 - resolved) * amount * 0.8);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

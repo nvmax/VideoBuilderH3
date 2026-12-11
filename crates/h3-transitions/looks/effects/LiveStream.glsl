@@ -10,43 +10,87 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float am = amount;
-
-  // faint scanlines (live-video texture)
-  float scan = 0.5 + 0.5 * sin(uv.y * 220.0 + time * 5.0);
-  c *= 1.0 - scan * 0.05 * am;
-
-  // rising hearts cluster on the right (like/hearts animation)
-  vec2 hp = centred(uv);
+  float A = amount;
+  float seq = fract(time / 3.0);
+  // Slight darken so the UI reads over the picture
+  c = mix(c, vec3(0.030), 0.35 * A);
+  // Viewer count rises 15.2k -> 15.8k then falls to 15.1k
+  float cnt = 15.2 + 0.6 * smoothstep(0.08, 0.55, seq) - 0.7 * smoothstep(0.55, 0.95, seq);
+  // Top-left viewer pill with eye icon and count
+  vec2 vp = (uv - vec2(0.115, 0.930)) * vec2(ratio, 1.0);
+  float pill = 1.0 - smoothstep(0.048, 0.065, length(vec2(vp.x * 0.52, vp.y * 1.5)));
+  c = mix(c, vec3(0.10, 0.10, 0.12), pill * 0.85 * A);
+  vec2 ep = (uv - vec2(0.058, 0.930)) * vec2(ratio, 1.0);
+  float eye = 1.0 - smoothstep(0.010, 0.016, abs(length(ep / vec2(0.020, 0.011)) - 1.0) * 0.011);
+  float pupil = 1.0 - smoothstep(0.004, 0.007, length(ep));
+  c = mix(c, vec3(1.0), clamp(eye + pupil, 0.0, 1.0) * A);
+  // Count digits as blocky bars keyed to the rising/falling count
+  float dv = floor(cnt * 10.0);
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 dp = (uv - vec2(0.090 + fi * 0.021, 0.930)) * vec2(ratio, 1.0);
+    float cell = 1.0 - smoothstep(0.011, 0.016, length(max(abs(dp) - vec2(0.006, 0.010), vec2(0.0))));
+    float on = step(0.35, hash21(vec2(fi * 7.0 + 1.0, dv + fi * 13.0)));
+    c = mix(c, vec3(0.95), cell * on * A);
+  }
+  // Top-right red LIVE badge with white dot
+  vec2 bp = (uv - vec2(0.920, 0.925)) * vec2(ratio, 1.0);
+  float badge = 1.0 - smoothstep(0.040, 0.060, length(vec2(bp.x * 0.58, bp.y * 1.55)));
+  float bd = 1.0 - smoothstep(0.011, 0.020, length(bp - vec2(0.026, 0.0)));
+  float blink = 0.5 + 0.5 * sin(time * 6.2832);
+  c = mix(c, vec3(0.95, 0.20, 0.24), badge * A);
+  c = mix(c, vec3(1.0), bd * (0.35 + 0.65 * blink) * A);
+  // Bottom comment bar with heart and share icons
+  float bar = 1.0 - smoothstep(0.055, 0.070, abs(uv.y - 0.055));
+  bar *= smoothstep(0.02, 0.05, uv.x) * (1.0 - smoothstep(0.95, 0.98, uv.x));
+  c = mix(c, vec3(0.08), bar * 0.75 * A);
+  vec2 hq = (uv - vec2(0.060, 0.055)) * vec2(ratio, 1.0);
+  float hl1 = length(hq - vec2(-0.010, 0.006)) - 0.011;
+  float hl2 = length(hq - vec2(0.010, 0.006)) - 0.011;
+  float hpt = length(hq - vec2(0.0, -0.012)) - 0.010;
+  float hicon = 1.0 - smoothstep(0.0, 0.006, min(min(hl1, hl2), hpt * 0.8 - 0.004));
+  c = mix(c, vec3(1.0, 0.35, 0.42), hicon * bar * A);
+  vec2 sq = (uv - vec2(0.940, 0.055)) * vec2(ratio, 1.0);
+  float share = 1.0 - smoothstep(0.0, 0.006, abs(sq.x * 0.7 + sq.y) - 0.012);
+  share = max(share, 1.0 - smoothstep(0.0, 0.006, abs(sq.x * 0.7 - sq.y) - 0.012));
+  c = mix(c, vec3(1.0), share * bar * A * 0.9);
+  // Chat message bars with multicoloured avatar dots, building up then fading
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float appear = smoothstep(fi * 0.14, fi * 0.14 + 0.10, seq);
+    float fade = 1.0 - smoothstep(0.70, 0.92, seq);
+    float m = appear * fade;
+    float my = 0.130 + fi * 0.075;
+    vec2 mq = (uv - vec2(0.230, my)) * vec2(ratio, 1.0);
+    float mb = 1.0 - smoothstep(0.016, 0.024, length(max(abs(mq) - vec2(0.150, 0.014), vec2(0.0))));
+    c = mix(c, vec3(0.16), mb * m * A);
+    vec2 aq = (uv - vec2(0.055, my)) * vec2(ratio, 1.0);
+    float av = 1.0 - smoothstep(0.012, 0.018, length(aq));
+    vec3 avCol = hsv2rgb(vec3(fract(fi * 0.21 + 0.05), 0.70, 1.0));
+    c = mix(c, avCol, av * m * A);
+  }
+  // Floating white bubbles drifting upward
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float ph = fract(hash11(fi * 3.3 + 1.0) + time * 0.3333333);
+    vec2 pos = vec2(0.62 * ratio + 0.05 * sin(ph * 6.2832 + fi * 2.0), -0.45 + ph * 0.95);
+    vec2 d = centred(uv) - pos;
+    float bub = 1.0 - smoothstep(0.010, 0.018, length(d));
+    float bfade = smoothstep(0.0, 0.15, ph) * (1.0 - smoothstep(0.75, 1.0, ph));
+    c = mix(c, vec3(1.0), bub * bfade * 0.55 * A);
+  }
+  // Red hearts drifting upward on the right
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float ph = fract(time * 0.45 + fi * 0.37);
-    vec2 pos = vec2(0.30 * ratio + 0.06 * sin(ph * 6.28 + fi * 2.0), -0.36 + ph * 0.72);
-    vec2 d = hp - pos;
+    float ph = fract(hash11(fi * 5.1 + 2.0) + time * 0.3333333);
+    vec2 pos = vec2(0.34 * ratio + 0.06 * sin(ph * 6.2832 + fi * 2.4), -0.40 + ph * 0.80);
+    vec2 d = centred(uv) - pos;
     d.y = abs(d.y);
-    // heart-ish blob: two lobes over a point
-    float lob = length(d - vec2(0.035, 0.03)) * 1.25;
-    float lob2 = length(d + vec2(0.035, -0.03)) * 1.25;
-    float heart = min(lob, lob2);
-    heart = 1.0 - smoothstep(0.02, 0.085, heart);
-    float fade = smoothstep(0.0, 0.15, ph) * (1.0 - smoothstep(0.75, 1.0, ph));
-    c = mix(c, vec3(1.0, 0.32, 0.42), heart * fade * am * 0.85);
+    float lob = length(d - vec2(0.030, 0.026)) * 1.25;
+    float lob2 = length(d + vec2(0.030, -0.026)) * 1.25;
+    float heart = 1.0 - smoothstep(0.02, 0.075, min(lob, lob2));
+    float hfade = smoothstep(0.0, 0.15, ph) * (1.0 - smoothstep(0.75, 1.0, ph));
+    c = mix(c, vec3(1.0, 0.32, 0.42), heart * hfade * 0.85 * A);
   }
-
-  // LIVE pill badge, top-left (red pill + white dot)
-  vec2 bp = (uv - vec2(0.055, 0.925)) * vec2(ratio, 1.0);
-  float pill = 1.0 - smoothstep(0.035, 0.055, length(vec2(bp.x * 0.62, bp.y * 1.6)));
-  float dotm = 1.0 - smoothstep(0.012, 0.022, length(bp - vec2(-0.028, 0.0)));
-  float blink = 0.5 + 0.5 * sin(time * 5.0);
-  c = mix(c, vec3(0.95, 0.22, 0.25), pill * am);
-  c = mix(c, vec3(1.0), dotm * (0.4 + 0.6 * blink) * am);
-
-  // translucent bottom bar with a blinking dot at its right end
-  float bar = 1.0 - smoothstep(0.085, 0.10, abs(uv.y - 0.06));
-  bar *= smoothstep(0.02, 0.05, uv.x) * (1.0 - smoothstep(0.95, 0.98, uv.x));
-  c = mix(c, vec3(1.0), bar * 0.22 * am);
-  float bd = 1.0 - smoothstep(0.01, 0.02, length((uv - vec2(0.93, 0.06)) * vec2(ratio, 1.0)));
-  c = mix(c, vec3(1.0, 0.35, 0.4), bd * (0.5 + 0.5 * sin(time * 4.0)) * am);
-
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

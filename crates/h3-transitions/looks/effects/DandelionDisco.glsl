@@ -13,33 +13,54 @@ uniform float fall; // = 0.06 (0.02 .. 0.2)
 uniform float sway; // = 1.0 (0.0 .. 1.0)
 // @param How big the seeds are
 uniform float size; // = 0.04 (0.016 .. 0.06)
+// @param Overall strength of the disco dandelion: cluster haze, seed spokes, stems and rainbow cycling all scale with it.
+uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  for (int i = 0; i < 32; i++) {
-    float alive = step(float(i) + 0.5, float(count));
-    float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float a = atan(q.y, q.x);
-    float fl = smoothstep(sz * 0.95, sz * 0.25, r) * (0.55 + 0.45 * cos(a * 8.0));
-    float sd = smoothstep(sz * 0.16, sz * 0.06, r);
-    float mask = clamp(fl + sd, 0.0, 1.0);
-    vec3 col = hsv2rgb(vec3(fract(h1 * 5.0 + time * 0.4), 0.7, 1.0));
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+  float seeds = clamp(float(count) * 0.5, 3.0, 14.0);
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    // Two fixed clusters: left white, right cycling the full rainbow
+    vec2 ctr = vec2((fk * 2.0 - 1.0) * 0.26 * ratio + 0.020 * sin(time * 2.0944 + fk * 2.4),
+                    0.020 * cos(time * 2.0944 + fk * 1.1) - 0.020);
+    vec3 clusterCol = fk < 0.5 ? vec3(0.95, 0.95, 0.97) : hsv2rgb(vec3(fract(time / 3.0), 0.75, 1.0));
+    // Soft puff haze around the cluster
+    c += clusterCol * exp(-length(p - ctr) * 3.0) * 0.12 * A;
+    for (int i = 0; i < 14; i++) {
+      float fi = float(i);
+      float alive = step(fi + 0.5, seeds);
+      float h1 = hash11(fi * 5.7 + fk * 17.0 + 1.3);
+      float h2 = hash11(fi * 9.1 + fk * 11.0 + 4.7);
+      float h3 = hash11(fi * 3.3 + fk * 7.0 + 8.2);
+      float h4 = hash11(fi * 7.7 + fk * 13.0 + 2.9);
+      // Seed anchored around the cluster core with gentle drift and weave
+      float ang = h1 * 6.2832;
+      float rad = (0.030 + 0.130 * h2) * (0.6 + 10.0 * size);
+      vec2 sp = ctr + vec2(cos(ang), sin(ang)) * rad;
+      sp.x += 0.015 * sin(time * 4.1888 + h3 * 20.0) * sway;
+      sp.y += 0.012 * sin(time * 2.0944 + h4 * 20.0) * fall * 10.0;
+      // Radial spoke burst that pulses
+      float pulse = 0.75 + 0.25 * sin(time * 6.2832 + h1 * 6.2832);
+      vec2 q = p - sp;
+      float rr = length(q);
+      float aa = atan(q.y, q.x);
+      float sz = size * (0.5 + 0.5 * h4) * pulse * 1.6;
+      float spokes = (1.0 - smoothstep(sz * 0.2, sz * 1.1, rr)) * (0.5 + 0.5 * cos(aa * 8.0 + h2 * 6.0));
+      float core = 1.0 - smoothstep(sz * 0.08, sz * 0.22, rr);
+      float mask = clamp(spokes + core, 0.0, 1.0);
+      // Trailing stem back toward the cluster core
+      vec2 ta = ctr - sp;
+      float th = clamp(dot(p - sp, ta) / max(dot(ta, ta), 0.0001), 0.0, 1.0);
+      float stem = (1.0 - smoothstep(0.001, 0.006, length(p - sp - ta * th))) * step(0.35, h3);
+      // Left cluster white, right cluster cycling rainbow red->...->red
+      vec3 col = fk < 0.5 ? vec3(0.95, 0.95, 0.97) : hsv2rgb(vec3(fract(time / 3.0 + h1), 0.75, 1.0));
+      float alpha = mask * (0.6 + 0.4 * h4) * alive * A;
+      c += col * alpha;
+      c = mix(c, col * 0.8, stem * alive * A * 0.7);
+    }
   }
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

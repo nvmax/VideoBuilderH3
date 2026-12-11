@@ -26,19 +26,32 @@ vec4 effect(vec2 uv) {
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    // Emanate from the central band, outward both up and down.
+    float dir = h3 < 0.5 ? -1.0 : 1.0;
+    float y = dir * (phase * 1.12 - 0.06);
+    float sway_x = sin(time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0) * (0.05 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    // Scale up bright near the centre, shrink and fade at the edges.
+    float env = smoothstep(0.0, 0.12, phase) * (1.0 - smoothstep(0.72, 1.0, phase));
+    float sz = size * (0.45 + 1.1 * phase) * (0.6 + 0.8 * depth);
+    // Stems swing from vertical toward diagonal as the seed travels outward.
+    float swing = dir * (0.3 + 1.1 * phase) * (0.6 + 0.4 * sin(time * 2.0944 + h1 * 20.0));
+    vec2 q = rot2(p - vec2(x, y), swing);
     float r = length(q);
     float a = atan(q.y, q.x);
     float fluff = smoothstep(sz * 0.95, sz * 0.25, r) * (0.55 + 0.45 * cos(a * 8.0));
     float seed = smoothstep(sz * 0.16, sz * 0.06, r);
-    vec3 col = mix(vec3(0.97, 0.97, 0.95), vec3(0.42, 0.32, 0.26), seed);
-    float alpha = (fluff * 0.8 + seed * 0.85) * (0.55 + 0.45 * depth);
+    // Stem line from the core back toward the central band.
+    vec2 A = vec2(x, y);
+    vec2 B = vec2(x * 0.25, 0.0);
+    vec2 e = B - A;
+    vec2 w = p - A;
+    float hh = clamp(dot(w, e) / max(dot(e, e), 0.0001), 0.0, 1.0);
+    float sdd = length(w - e * hh);
+    float stem = smoothstep(0.0045, 0.0, sdd) * smoothstep(0.02, 0.08, abs(y));
+    vec3 col = mix(vec3(0.97, 0.97, 0.95), vec3(0.7, 0.68, 0.66), seed);
+    float alpha = (fluff * 0.8 + seed * 0.6 + stem * 0.9) * env * (0.55 + 0.45 * depth);
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -10,17 +10,28 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.35);
+  float t2 = fract(time / 3.0);
+  float loopFade = smoothstep(0.0, 0.08, t2) * (1.0 - smoothstep(0.92, 1.0, t2));
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
     float settle = ease(clamp(t2 * 2.0 - fi * 0.3, 0.0, 1.0));
-    float rot = (1.0 - settle) * (fi - 1.0) * 0.5;
+    float move = 1.0 - settle;
+    float rot = move * (fi - 1.0) * 0.5;
     vec2 pos = vec2(0.3 + fi * 0.2, 0.5);
-    vec2 q = rot2((uv - pos) * vec2(ratio, 1.0), rot);
+    // The layer drops in from above while it settles.
+    vec2 drop = vec2(0.0, -move * 0.22 * (1.0 + fi * 0.3));
+    vec2 q = rot2((uv - pos - drop) * vec2(ratio, 1.0), rot);
     float frame = step(abs(q.x), 0.1) * step(abs(q.y), 0.14);
+    // Motion blur 2D while the layer moves.
+    vec3 blurred = motionBlur(uv - drop, vec2(0.0, -1.0), 0.035 * move * amount).rgb;
+    vec3 layer = mix(c, blurred, frame * move * amount * 0.8);
+    layer = mix(layer, layer * 1.1, frame * settle * amount * 0.4);
     float border = smoothstep(0.02, 0.0, abs(abs(q.x) - 0.1)) + smoothstep(0.02, 0.0, abs(abs(q.y) - 0.14));
-    c = mix(c, c * 1.1, frame * settle * amount * 0.4);
-    c = mix(c, vec3(0.96, 0.94, 0.88), border * settle * amount);
+    // Edge treatment: a dark rim just outside the cream border as it lands.
+    float rim = smoothstep(0.05, 0.0, abs(abs(q.x) - 0.112)) + smoothstep(0.05, 0.0, abs(abs(q.y) - 0.152));
+    layer = mix(layer, vec3(0.96, 0.94, 0.88), clamp(border, 0.0, 1.0) * settle * amount);
+    layer = mix(layer, vec3(0.25, 0.22, 0.2), clamp(rim, 0.0, 1.0) * settle * amount * 0.5);
+    c = mix(c, layer, loopFade);
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

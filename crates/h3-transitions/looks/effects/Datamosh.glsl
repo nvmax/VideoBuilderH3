@@ -9,18 +9,40 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 7.0);
-  // Macroblocks shear sideways and their channels smear, like a broken codec.
+  float A = amount;
+  // The mask re-randomises every frame (16-frame sequence feel).
+  float tick = floor(time * 16.0);
+  float tickF = fract(time * 16.0);
+  // A coherent drift direction that slowly rotates; blocks slide along it.
+  float ang = time * 0.55;
+  vec2 dir = vec2(cos(ang), sin(ang));
+  // Slide ramps within each tick so blocks glide instead of jumping.
+  float slide = smoothstep(0.0, 0.60, tickF);
+
   vec2 block = floor(uv * vec2(ratio * 14.0, 14.0));
   float pick = hash21(block + tick * 5.0);
-  float hit = step(0.78, pick) * amount;
-  vec2 off = vec2((hash21(block + tick) - 0.5) * 0.09, (hash21(block + tick + 7.0) - 0.5) * 0.05) * hit;
+  float hit = step(0.62, pick) * A;
+  float speed = 0.4 + 1.6 * hash21(block + tick + 11.0);
+  vec2 off = dir * (hash21(block + tick + 3.0) - 0.35) * 0.10 * speed * slide * hit;
+  // Plus a sideways/down shear component that fades as the slide takes over.
+  off += vec2((hash21(block + tick) - 0.5) * 0.05, (hash21(block + tick + 7.0) - 0.5) * 0.03) * hit * (1.0 - slide);
+
   vec3 c;
-  c.r = getColor(fold(uv + off + vec2(hit * 0.014, 0.0))).r;
+  c.r = getColor(fold(uv + off + dir * hit * 0.010)).r;
   c.g = getColor(fold(uv + off)).g;
-  c.b = getColor(fold(uv + off - vec2(hit * 0.014, 0.0))).b;
-  // Moshed blocks crush their colour.
-  float crush = step(0.9, hash21(block + tick + 3.0)) * hit;
-  c = mix(c, floor(c * 4.0) / 4.0, crush * 0.7);
+  c.b = getColor(fold(uv + off - dir * hit * 0.010)).b;
+
+  // Directional smear streaks along the motion vector.
+  vec3 smear = c;
+  for (int k = 1; k <= 4; k++) {
+    float fk = float(k) * 0.25;
+    smear += getColor(fold(uv + off - dir * fk * 0.035 * hit)).rgb;
+  }
+  smear *= 0.2;
+  c = mix(c, smear, 0.55 * hit);
+
+  // Colour crush into flat patches.
+  float crush = step(0.72, hash21(block + tick + 3.0)) * hit;
+  c = mix(c, floor(c * 4.0) / 4.0, crush * 0.75);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

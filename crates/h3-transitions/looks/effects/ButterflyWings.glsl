@@ -13,44 +13,64 @@ uniform float fall; // = 0.07 (0.02 .. 0.25)
 uniform float sway; // = 0.9 (0.0 .. 1.0)
 // @param How big the butterflies are
 uniform float size; // = 0.06 (0.03 .. 0.09)
+// @param Overall strength of the butterfly stage: black backdrop depth, wing colour, glow halos and sparkle trails all scale with it.
+uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  float A = amount;
+  // Solid black stage: the package flaps its butterflies on black
+  c = mix(c, vec3(0.015, 0.012, 0.020), 0.92 * A);
   vec2 p = centred(uv);
-  for (int i = 0; i < 14; i++) {
-    float alive = step(float(i) + 0.5, float(count));
-    float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float flap = abs(sin(time * (5.0 + h3 * 5.0) + h1 * 20.0));
-    // Forewing: an ellipse tilted up and out from the body; hindwing: tilted down.
-    vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.3, q.y - sz * 0.12), -0.6);
-    float fore_d = length(w1 / vec2(sz * (0.42 + 0.22 * flap), sz * 0.2));
-    float fore = smoothstep(1.0, 0.75, fore_d);
+  // One open-close flap cycle per second (three per loop)
+  float flap = abs(sin(PI * time));
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    // Two butterflies flapping in place: left white, right pink/magenta
+    vec2 ctr = vec2((fk * 2.0 - 1.0) * 0.24 * ratio + 0.012 * sin(time * 2.0944 + fk * 3.0) * sway,
+                    (fk * 2.0 - 1.0) * -0.030 + 0.015 * sin(time * 4.1888 + fk * 1.7));
+    float sz = size * 2.6 * (1.0 - 0.06 * fk);
+    vec2 q = p - ctr;
+    q.y += 0.020 * sin(time * 6.2832 + fk * 2.0);
+    // Forewing and hindwing ellipses that open and close with the flap
+    vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.30, q.y - sz * 0.12), -0.6);
+    float fore_d = length(w1 / vec2(sz * (0.42 + 0.30 * flap), sz * 0.20));
+    float fore = 1.0 - smoothstep(0.75, 1.0, fore_d);
     vec2 w2 = rot2(vec2(abs(q.x) - sz * 0.24, q.y + sz * 0.16), 0.45);
-    float hind_d = length(w2 / vec2(sz * (0.3 + 0.18 * flap), sz * 0.16));
-    float hind = smoothstep(1.0, 0.75, hind_d);
+    float hind_d = length(w2 / vec2(sz * (0.30 + 0.22 * flap), sz * 0.16));
+    float hind = 1.0 - smoothstep(0.75, 1.0, hind_d);
     float wing = max(fore, hind);
-    float body = smoothstep(sz * 0.1, sz * 0.03, length(q / vec2(sz * 0.09, sz * 0.38)));
-    float head = smoothstep(sz * 0.07, sz * 0.02, length(q - vec2(0.0, sz * 0.4)));
-    float mask = max(max(wing, body), head);
-    vec3 col = mix(vec3(1.0, 0.6, 0.1), vec3(0.55, 0.2, 0.75), hind * (1.0 - fore));
-    // Wings darken toward their edges.
-    col = mix(col, col * 0.35, smoothstep(0.75, 1.0, min(fore_d, hind_d)) * wing);
-    col = mix(vec3(0.12, 0.08, 0.06), col, wing);
-    col = mix(col, vec3(0.08, 0.05, 0.04), max(body, head));
-    float alpha = mask * (0.65 + 0.35 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+    float body = 1.0 - smoothstep(sz * 0.03, sz * 0.10, length(q / vec2(sz * 0.09, sz * 0.38)));
+    float head = 1.0 - smoothstep(sz * 0.02, sz * 0.07, length(q - vec2(0.0, sz * 0.40)));
+    float mask = clamp(max(max(wing, body), head), 0.0, 1.0);
+    // Colours: white left; pink/magenta right with cyan inner markings
+    vec3 wingCol = fk < 0.5 ? vec3(0.96, 0.96, 0.99) : vec3(0.95, 0.30, 0.68);
+    float inner = 1.0 - smoothstep(0.25, 0.75, min(fore_d, hind_d));
+    vec3 col = mix(wingCol, vec3(0.30, 0.90, 1.00), fk * inner * 0.85);
+    col = mix(col, col * 0.30, smoothstep(0.75, 1.0, min(fore_d, hind_d)) * wing);
+    col = mix(vec3(0.10, 0.07, 0.09), col, wing);
+    col = mix(col, vec3(0.07, 0.05, 0.06), max(body, head));
+    // Pulsing glow halo around each butterfly
+    float rr = length(q);
+    float halo = exp(-rr * 5.5) * (0.5 + 0.5 * sin(time * 6.2832 + fk * 3.1416));
+    vec3 haloCol = fk < 0.5 ? vec3(0.80, 0.80, 0.95) : vec3(1.00, 0.40, 0.75);
+    c += haloCol * halo * 0.30 * A;
+    c = mix(c, col, mask * A);
+    // Small sparkle particles trailing beneath the wings
+    float spn = clamp(float(count) - 4.0, 1.0, 6.0);
+    for (int i = 0; i < 6; i++) {
+      float fi = float(i);
+      float alive = step(fi + 0.5, spn);
+      float h1 = hash11(fi * 5.7 + fk * 13.0 + 1.3);
+      float h2 = hash11(fi * 9.1 + fk * 7.0 + 4.7);
+      float ph = fract(h1 + time * 0.3333333);
+      vec2 sp = p - (ctr + vec2((h2 * 2.0 - 1.0) * 0.12 * ratio + 0.02 * sin(time * 4.1888 + h1 * 20.0) * sway,
+                                -0.08 - ph * (0.10 + 2.0 * fall)));
+      float sd = length(sp);
+      float tw = 0.5 + 0.5 * sin(time * 12.5664 + h1 * 20.0);
+      float spk = (1.0 - smoothstep(0.003, 0.012, sd)) * tw;
+      c += mix(vec3(1.0), haloCol, 0.5) * spk * alive * 0.8 * A;
+    }
   }
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

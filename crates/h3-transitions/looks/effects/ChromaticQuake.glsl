@@ -9,15 +9,31 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // The picture quakes: a strong colour split pulsing with a camera shake.
-  float quake = pow(max(sin(time * 3.0), 0.0), 3.0);
-  vec2 shake = (vec2(hash21(vec2(floor(time * 18.0), 1.0)), hash21(vec2(floor(time * 18.0), 2.0))) - 0.5) * 0.018 * quake * amount;
-  vec2 p = uv + shake;
-  float ca = (0.006 + 0.022 * quake) * amount;
+  float A = amount;
+  // Three discrete burst windows with holds over a 3 s loop.
+  float ph = fract(time / 3.0);
+  float env = 0.0;
+  env = max(env, smoothstep(0.04, 0.10, ph) * (1.0 - smoothstep(0.24, 0.32, ph)));
+  env = max(env, smoothstep(0.38, 0.44, ph) * (1.0 - smoothstep(0.58, 0.66, ph)));
+  env = max(env, smoothstep(0.72, 0.78, ph) * (1.0 - smoothstep(0.92, 1.00, ph)));
+  env = clamp(env, 0.0, 1.0);
+
+  // Hash shake, re-seeded 18 times a second, scaled by the burst envelope.
+  float tk = floor(time * 18.0);
+  vec2 shake = (vec2(hash21(vec2(tk, 1.0)), hash21(vec2(tk, 2.0))) - 0.5) * 0.030 * env * A;
+
+  // Per-channel amplitudes: red shakes 3x harder than green/blue (rAmpRatio=3),
+  // and the split direction spins at twice the shake rate (rgbFrq=2).
+  float frq = time * 36.0;
+  vec2 dir = vec2(sin(frq), cos(frq * 0.83));
+  float caBase = (0.004 + 0.018 * env) * A;
+  vec2 pR = uv + shake + dir * caBase * 3.0;
+  vec2 pG = uv + shake;
+  vec2 pB = uv + shake - dir * caBase * 1.0;
   vec3 c;
-  c.r = getColor(fold(p + vec2(ca, ca * 0.3))).r;
-  c.g = getColor(fold(p)).g;
-  c.b = getColor(fold(p - vec2(ca, ca * 0.3))).b;
-  c *= 1.0 - 0.12 * quake * amount;
+  c.r = getColor(fold(pR)).r;
+  c.g = getColor(fold(pG)).g;
+  c.b = getColor(fold(pB)).b;
+  c *= 1.0 - 0.14 * env * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

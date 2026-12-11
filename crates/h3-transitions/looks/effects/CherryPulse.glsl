@@ -9,14 +9,30 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float r = length(centred(uv));
-  for (int i = 0; i < 1; i++) {
-    float fi = float(i);
-    float t2 = fract(time * 1.0 + fi * 0.33);
-    float rr = t2 * 0.6;
-    float ring = smoothstep(0.04, 0.0, abs(r - rr)) * (1.0 - t2);
-    c += vec3(1.0, 0.25, 0.4) * ring * amount;
-  }
+  float A = amount;
+  // Two brightness/blur/prism swells per 3s loop, peak placed near t=0.45
+  float ph = fract(time / 1.5);
+  float s = 0.5 + 0.5 * cos(4.0 * PI * ph - 1.885);
+  float swell = 0.20 + 0.80 * pow(s, 1.5);
+  // Directional motion-blur smear that swells with the breath
+  vec2 dir = vec2(1.0, 0.30 * sin(time * 2.0944));
+  vec3 smear = motionBlur(uv, dir, 0.040 * swell * A).rgb;
+  vec3 c = mix(getColor(uv).rgb, smear, 0.65 * swell * A);
+  // Prism chromatic split: red and blue channels pulled apart
+  vec2 o = vec2(0.006 * swell * A / ratio, 0.0025 * swell * A);
+  vec3 pr = c;
+  pr.r = getColor(fold(uv + o)).r;
+  pr.b = getColor(fold(uv - o)).b;
+  c = mix(c, pr, 0.75 * swell * A);
+  // Cherry hue shift at the peak
+  c = mix(c, c * vec3(1.18, 0.72, 0.92), 0.50 * swell * A);
+  // Luminance rises to a soft bloomed peak
+  vec3 b = blurDisc(uv, 0.015 + 0.030 * swell).rgb;
+  float bl = max(0.0, luma(b) - 0.30);
+  c += b * bl * 1.5 * swell * A;
+  c *= 1.0 + 0.45 * swell * A;
+  // Falls back to a cleaner, darker state between swells
+  c *= 1.0 - 0.18 * (1.0 - swell) * A;
+  c += vec3(0.90, 0.15, 0.30) * 0.10 * swell * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

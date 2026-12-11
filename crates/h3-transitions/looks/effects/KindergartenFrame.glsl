@@ -12,19 +12,22 @@ vec4 effect(vec2 uv) {
   float a = amount;
   vec3 c = getColor(uv).rgb;
   vec2 ar = vec2(ratio, 1.0);
-  // yellow star, top-left (gently bobbing + rotating)
+  // Fixed yellow star anchor top-left, twinkling in place
   {
-    vec2 q = (uv - vec2(0.13, 0.85) - vec2(0.0, 0.012 * sin(time * 2.1))) * ar;
-    q = rot2(q, 0.12 * sin(time * 1.7));
+    vec2 q = (uv - vec2(0.13, 0.85)) * ar;
+    float tw = 0.75 + 0.25 * sin(time * 6.2832);
+    q = rot2(q, 0.10 * sin(time * 2.0944));
+    q /= tw;
     float rr = length(q);
     float an = atan(q.y, q.x);
     float sd = rr - 0.085 * (0.6 + 0.4 * cos(5.0 * an));
     float m = 1.0 - smoothstep(0.0, 0.014, sd);
-    c = mix(c, vec3(1.0, 0.83, 0.18), m * a);
+    c = mix(c, vec3(1.0, 0.83, 0.18) * tw, m * a);
   }
-  // white cloud with a cute face, top-right
+  // Rainbow/cloud motif drifting left-to-right across the top (wraps once per loop)
   {
-    vec2 q = (uv - vec2(0.84, 0.83) - vec2(0.0, 0.014 * sin(time * 1.9 + 1.3))) * ar;
+    float dx = fract(0.84 + time * 0.3333333) * 1.5 - 0.25;
+    vec2 q = (uv - vec2(dx, 0.83) - vec2(0.0, 0.014 * sin(time * 4.1888 + 1.3))) * ar;
     float cs = 0.085;
     float d = length(q - vec2(-0.5 * cs, -0.1 * cs)) - 0.5 * cs;
     d = min(d, length(q - vec2(0.05 * cs, 0.3 * cs)) - 0.6 * cs);
@@ -40,9 +43,25 @@ vec4 effect(vec2 uv) {
     float face = clamp(eyes + mouth, 0.0, 1.0) * m;
     c = mix(c, vec3(0.3, 0.25, 0.3), face * a);
   }
-  // rainbow bands with a little cloud, bottom-left
+  // Second cloud drifting at mid-height
   {
-    vec2 q = (uv - vec2(0.17, 0.06) - vec2(0.0, 0.01 * sin(time * 2.3 + 2.0))) * ar;
+    float dx = fract(0.30 + time * 0.3333333) * 1.5 - 0.25;
+    vec2 q = (uv - vec2(dx, 0.60) - vec2(0.0, 0.012 * sin(time * 2.0944 + 4.2))) * ar;
+    float cs = 0.06;
+    float d = length(q - vec2(-0.5 * cs, -0.1 * cs)) - 0.5 * cs;
+    d = min(d, length(q - vec2(0.0, 0.3 * cs)) - 0.58 * cs);
+    d = min(d, length(q - vec2(0.5 * cs, -0.1 * cs)) - 0.46 * cs);
+    d = max(d, -(q.y + 0.4 * cs));
+    float m = 1.0 - smoothstep(0.0, 0.012, d);
+    c = mix(c, vec3(1.0), m * a);
+    float e1 = length(q - vec2(-0.16 * cs, 0.06 * cs)) - 0.06 * cs;
+    float e2 = length(q - vec2(0.16 * cs, 0.06 * cs)) - 0.06 * cs;
+    float eyes = 1.0 - smoothstep(0.0, 0.010, min(e1, e2));
+    c = mix(c, vec3(0.3, 0.25, 0.3), eyes * m * a);
+  }
+  // Bottom rainbow bobbing vertically
+  {
+    vec2 q = (uv - vec2(0.17, 0.06) - vec2(0.0, 0.030 * sin(time * 2.0944 + 2.0))) * ar;
     float rl = length(q);
     float up = smoothstep(-0.01, 0.02, q.y);
     float b1 = 1.0 - smoothstep(0.012, 0.02, abs(rl - 0.16));
@@ -57,10 +76,10 @@ vec4 effect(vec2 uv) {
     float cm = 1.0 - smoothstep(0.0, 0.012, cd);
     c = mix(c, vec3(1.0), cm * a);
   }
-  // pink flower with yellow centre, bottom-right
+  // Pink flower with yellow centre, bottom-right (sways in place)
   {
-    vec2 q = (uv - vec2(0.85, 0.16) - vec2(0.0, 0.012 * sin(time * 2.0 + 0.7))) * ar;
-    q = rot2(q, 0.15 * sin(time * 1.5 + 2.5));
+    vec2 q = (uv - vec2(0.85, 0.16) - vec2(0.0, 0.012 * sin(time * 4.1888 + 0.7))) * ar;
+    q = rot2(q, 0.15 * sin(time * 2.0944 + 2.5));
     float fr = length(q);
     float fa = atan(q.y, q.x);
     float petals = 0.5 + 0.5 * cos(6.0 * fa);
@@ -70,30 +89,41 @@ vec4 effect(vec2 uv) {
     c = mix(c, vec3(0.99, 0.55, 0.72), fm * a);
     c = mix(c, vec3(1.0, 0.85, 0.25), fc * a);
   }
-  // small yellow star near bottom-right
+  // Hearts bobbing vertically
   {
-    vec2 q = (uv - vec2(0.68, 0.11) - vec2(0.0, 0.01 * sin(time * 2.4 + 3.0))) * ar;
-    q = rot2(q, -0.1 * sin(time * 1.8 + 1.0));
+    vec2 q = (uv - vec2(0.55, 0.32) - vec2(0.0, 0.030 * sin(time * 4.1888))) * ar;
+    float h1 = length(q - vec2(-0.024, 0.020)) - 0.030;
+    float h2 = length(q - vec2(0.024, 0.020)) - 0.030;
+    float notch = length(q - vec2(0.0, 0.052)) - 0.024;
+    float lm = 1.0 - smoothstep(0.0, 0.012, min(h1, h2));
+    float nm = 1.0 - smoothstep(0.0, 0.012, notch);
+    float heart = clamp(lm - nm, 0.0, 1.0);
+    heart *= smoothstep(-0.075, -0.040, q.y + abs(q.x) * 0.8);
+    c = mix(c, vec3(0.95, 0.30, 0.45), heart * a);
+  }
+  // Loose stars twinkling with scale and brightness pulses
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    vec2 pos = vec2(0.20 + 0.60 * hash11(fi * 3.1 + 1.0), 0.40 + 0.50 * hash11(fi * 7.7 + 2.0));
+    float sc = 0.70 + 0.35 * sin(time * 4.1888 + fi * 1.7);
+    vec2 q = (uv - pos) * ar / sc;
+    q = rot2(q, 0.2 * sin(time * 2.0944 + fi));
+    float rr = length(q);
+    float an = atan(q.y, q.x);
+    float sd = rr - 0.035 * (0.6 + 0.4 * cos(5.0 * an));
+    float m = 1.0 - smoothstep(0.0, 0.010, sd);
+    c = mix(c, vec3(1.0, 0.85, 0.25) * sc, m * a);
+  }
+  // Small yellow star near bottom-right, twinkling with a scale pulse
+  {
+    float sc = 0.75 + 0.30 * sin(time * 6.2832 + 3.0);
+    vec2 q = (uv - vec2(0.68, 0.11)) * ar / sc;
+    q = rot2(q, -0.1 * sin(time * 4.1888 + 1.0));
     float rr = length(q);
     float an = atan(q.y, q.x);
     float sd = rr - 0.05 * (0.6 + 0.4 * cos(5.0 * an));
     float m = 1.0 - smoothstep(0.0, 0.012, sd);
-    c = mix(c, vec3(1.0, 0.83, 0.18), m * a);
-  }
-  // small smiling cloud, bottom-centre
-  {
-    vec2 q = (uv - vec2(0.42, 0.09) - vec2(0.0, 0.012 * sin(time * 2.2 + 4.2))) * ar;
-    float cs = 0.06;
-    float d = length(q - vec2(-0.5 * cs, -0.1 * cs)) - 0.5 * cs;
-    d = min(d, length(q - vec2(0.0, 0.3 * cs)) - 0.58 * cs);
-    d = min(d, length(q - vec2(0.5 * cs, -0.1 * cs)) - 0.46 * cs);
-    d = max(d, -(q.y + 0.4 * cs));
-    float m = 1.0 - smoothstep(0.0, 0.012, d);
-    c = mix(c, vec3(1.0), m * a);
-    float e1 = length(q - vec2(-0.16 * cs, 0.06 * cs)) - 0.06 * cs;
-    float e2 = length(q - vec2(0.16 * cs, 0.06 * cs)) - 0.06 * cs;
-    float eyes = 1.0 - smoothstep(0.0, 0.01, min(e1, e2));
-    c = mix(c, vec3(0.3, 0.25, 0.3), eyes * m * a);
+    c = mix(c, vec3(1.0, 0.83, 0.18) * sc, m * a);
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

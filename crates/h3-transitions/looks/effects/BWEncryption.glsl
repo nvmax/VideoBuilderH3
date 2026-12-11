@@ -9,26 +9,61 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float g = luma(c);
-  g = clamp((g - 0.5) * 1.08 + 0.5, 0.0, 1.0);
-  vec3 mono = vec3(g);
-  vec2 grid = vec2(10.0, 14.0);
-  vec2 cell = floor(uv * grid);
-  vec2 fc = fract(uv * grid);
-  float tick = floor(time * 5.0);
-  float base = hash21(cell * 1.13 + 3.7);
-  float alt = hash21(cell * 2.31 + vec2(tick * 7.7, tick * 3.1) + 11.0);
-  float h = mix(base, alt, step(0.70, hash21(cell + tick * 3.3 + 5.0)));
-  float band = 0.34 + 0.26 * (0.5 + 0.5 * sin(cell.y * 1.9 + 2.0));
-  float present = step(band, h);
-  float tone = 0.18 + 0.74 * floor(hash21(cell * 3.71 + 9.2) * 4.0) / 3.0;
-  float inner = hash21(cell * 9.13 + 2.4);
-  float sq = step(max(abs(fc.x - 0.5), abs(fc.y - 0.5)), 0.24) * step(0.80, inner);
-  tone = mix(tone, 0.10, sq);
-  float edge = min(min(fc.x, 1.0 - fc.x), min(fc.y, 1.0 - fc.y));
-  float inset = smoothstep(0.02, 0.09, edge);
-  float blockMask = present * inset;
-  c = mix(mono, vec3(tone), blockMask * amount);
+  float A = amount;
+  float tick = floor(time * 8.0);
+
+  // Black-and-white negative grade of the picture.
+  float g0 = luma(getColor(uv).rgb);
+  vec3 mono = vec3(clamp((0.5 - g0) * 1.15 + 0.5, 0.0, 1.0));
+
+  // Blocky digital tearing: whole rows shoved sideways on the tick.
+  float row = floor(uv.y * 40.0);
+  float tear = step(0.78, hash21(vec2(row, tick * 1.7))) * (hash21(vec2(row, tick)) - 0.5) * 0.35;
+
+  // The glyph field, evaluated at the clean and the torn position; mixing the
+  // two smears horizontally, which reads as the directional motion blur.
+  vec3 fA = vec3(0.0);
+  vec3 fB = vec3(0.0);
+  for (int s = 0; s < 2; s++) {
+    vec2 suv = uv + vec2(float(s) * tear / ratio, 0.0);
+    float gs = luma(getColor(suv).rgb);
+    vec3 ms = vec3(clamp((0.5 - gs) * 1.15 + 0.5, 0.0, 1.0));
+    // Huge blocky cells, the whole field rotated 90 degrees.
+    vec2 pr = rot2(centred(suv), 1.5707963);
+    vec2 cu = (pr + vec2(0.5 * ratio, 0.5)) * vec2(8.0, 12.0);
+    vec2 cell = floor(cu);
+    vec2 fu = fract(cu);
+    float base = hash21(cell * 1.13 + 3.7);
+    float alt = hash21(cell * 2.31 + vec2(tick * 7.7, tick * 3.1) + 11.0);
+    float h = mix(base, alt, step(0.62, hash21(cell + tick * 3.3 + 5.0)));
+    // Blocky glyph inside each cell: one of four stroke patterns.
+    float variant = floor(hash21(cell * 5.71 + 2.9) * 4.0);
+    float glyph = 0.0;
+    if (variant < 1.0) glyph = step(abs(fu.x - 0.5), 0.16) * step(0.12, fu.y) * step(fu.y, 0.88);
+    else if (variant < 2.0) glyph = step(abs(fu.y - 0.5), 0.16) * step(0.12, fu.x) * step(fu.x, 0.88);
+    else if (variant < 3.0) glyph = max(step(abs(fu.x - 0.5), 0.15) * step(fu.y, 0.55), step(abs(fu.y - 0.30), 0.15) * step(fu.x, 0.55));
+    else glyph = max(step(abs(fu.x - 0.32), 0.13) * step(fu.y, 0.8), step(abs(fu.y - 0.68), 0.13) * step(0.45, fu.x));
+    float tone = 0.10 + 0.55 * floor(hash21(cell * 3.71 + 9.2) * 3.0) / 2.0;
+    float cellM = step(0.30, base) * (1.0 - step(0.92, hash21(cell * 9.13 + 2.4)));
+    vec3 fc = mix(ms, vec3(tone), cellM * 0.8);
+    fc = mix(fc, vec3(0.95), glyph * step(0.34, h) * cellM);
+    if (s == 0) fA = fc; else fB = fc;
+  }
+  vec3 c = mix(fA, fB, 0.45);
+
+  // Red/orange chromatic fringing on the torn edges.
+  c.r = mix(c.r, fB.r, 0.35 * A);
+  c.b = mix(c.b, fA.b * 0.82, 0.30 * A);
+  c = mix(mono, c, 0.85 * A);
+
+  // Scanline banding.
+  c *= 0.88 + 0.12 * step(0.5, fract(uv.y * 180.0));
+
+  // Near-total blackout flash gaps, smoothstep-faded so nothing snaps.
+  float lp = fract(time / 3.0);
+  float gap = smoothstep(0.26, 0.30, lp) * (1.0 - smoothstep(0.34, 0.38, lp))
+            + smoothstep(0.74, 0.78, lp) * (1.0 - smoothstep(0.82, 0.86, lp));
+  c *= 1.0 - 0.95 * clamp(gap, 0.0, 1.0);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

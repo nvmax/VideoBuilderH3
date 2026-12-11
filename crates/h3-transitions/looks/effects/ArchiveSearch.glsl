@@ -10,11 +10,50 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.3);
-  float bar = smoothstep(0.05, 0.0, abs(uv.y - pos));
-  float glow = smoothstep(0.2, 0.0, abs(uv.y - pos));
-  c += vec3(0.5, 0.8, 1.0) * (bar * 0.7 + glow * 0.25) * amount;
-  float grid = step(0.98, fract(uv.x * 24.0)) + step(0.98, fract(uv.y * 16.0));
-  c += vec3(0.2, 0.4, 0.6) * grid * 0.2 * amount;
+  float A = amount;
+  // Warm archival grade: desaturate slightly, warm lift, lifted blacks
+  float l = luma(c);
+  c = mix(c, vec3(l), 0.25);
+  c = c * vec3(1.06, 0.98, 0.86) + vec3(0.030, 0.022, 0.012);
+  // Fine grain shimmer (whole steps over the loop)
+  float g = hash21(floor(uv * vec2(ratio, 1.0) * 480.0) + mod(floor(time * 24.0), 72.0) * 37.0);
+  c += (g - 0.5) * 0.10 * A;
+  // Hand-drawn white brush glyphs scrolling vertically through the frame.
+  // Cells wrap every 9 rows and the scroll covers exactly 9 rows per loop.
+  float gy = uv.y * 9.0 - time * 3.0;
+  float cx = floor(uv.x * 13.0);
+  float fx = fract(uv.x * 13.0);
+  float cy = mod(floor(gy), 9.0);
+  float fy = fract(gy);
+  float h1 = hash21(vec2(cx * 3.0 + 1.0, cy * 5.0 + 2.0));
+  float h2 = hash21(vec2(cx * 7.0 + 4.0, cy * 11.0 + 6.0));
+  float dashY = 0.30 + 0.40 * h2;
+  float dashX = 0.30 + 0.34 * h1;
+  float glyph = step(0.45, h1) * (1.0 - smoothstep(0.02, 0.10, abs(fy - dashY)))
+              * (1.0 - smoothstep(dashX * 0.35, dashX, abs(fx - 0.5)))
+              * (0.70 + 0.30 * sin(fx * 42.0 + h2 * 20.0));
+  c = mix(c, vec3(0.95, 0.93, 0.88), clamp(glyph, 0.0, 1.0) * 0.85 * A);
+  // Warm yellow/orange and red light leaks flaring and shifting position
+  vec2 p = centred(uv);
+  vec2 l1 = vec2(-0.30 * ratio + 0.10 * sin(time * 2.0944), 0.18 + 0.12 * cos(time * 2.0944));
+  vec2 l2 = vec2(0.26 * ratio + 0.14 * sin(time * 4.1888 + 2.0), -0.22 + 0.10 * sin(time * 2.0944 + 1.0));
+  float leak1 = exp(-length(p - l1) * 3.2) * (0.55 + 0.45 * sin(time * 2.0944 + 0.7));
+  float leak2 = exp(-length(p - l2) * 4.0) * (0.50 + 0.50 * sin(time * 4.1888 + 2.6));
+  c += vec3(1.00, 0.62, 0.18) * leak1 * 0.50 * A;
+  c += vec3(0.95, 0.25, 0.12) * leak2 * 0.40 * A;
+  // Horizontal scan-bar of static noise flickering on/off mid-frame
+  float barY = 0.50 + 0.05 * sin(time * 2.0944);
+  float bar = 1.0 - smoothstep(0.0, 0.055, abs(uv.y - barY));
+  float sn = hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + mod(floor(time * 18.0), 54.0) * 13.0);
+  float flick = 0.65 + 0.35 * sin(time * 16.7552);
+  c = mix(c, vec3(0.85, 0.88, 0.90), bar * sn * flick * 0.75 * A);
+  // Fixed sprocket perforation strip running down the right edge
+  float strip = smoothstep(0.905, 0.925, uv.x);
+  c = mix(c, vec3(0.05, 0.045, 0.04), strip * 0.90 * A);
+  float py = fract(uv.y * 7.0) - 0.5;
+  vec2 hq = vec2((uv.x - 0.955) * ratio, py * 0.143);
+  float hd = length(max(abs(hq) - vec2(0.012, 0.042), vec2(0.0))) - 0.008;
+  float hole = 1.0 - smoothstep(0.0, 0.006, hd);
+  c = mix(c, vec3(0.82, 0.80, 0.74), strip * hole * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,49 +9,66 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Three panels of the same picture: the centre one spotlit, the flanks at
-  // about half brightness, everything else black, with a soft warm glow
-  // hugging the selected panel and a pointing hand rising from the bottom.
   vec3 src = getColor(uv).rgb;
   float A = amount;
-  float t = time;
+  float seq = fract(time / 3.0);
+  // Looping pick gesture: rise, point, tilt diagonally up-right, retract
+  float rise = smoothstep(0.04, 0.30, seq) * (1.0 - smoothstep(0.72, 0.94, seq));
+  float point = smoothstep(0.26, 0.42, seq) * (1.0 - smoothstep(0.60, 0.78, seq));
+  float tilt = smoothstep(0.34, 0.54, seq) * (1.0 - smoothstep(0.58, 0.76, seq));
+  float slideIn = smoothstep(0.0, 0.24, seq);
+  float pulse = smoothstep(0.40, 0.55, seq) * (1.0 - smoothstep(0.60, 0.76, seq));
+  float bend = -0.14 * (1.0 - smoothstep(0.30, 0.72, seq));
+  // Layer tracks slide panels in from the left
+  float slideOff = (1.0 - slideIn) * 0.55;
   vec3 col = vec3(0.0);
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float x0 = fi / 3.0 + 0.02;
-    float x1 = (fi + 1.0) / 3.0 - 0.02;
+    float x0 = fi / 3.0 + 0.02 - slideOff;
+    float x1 = (fi + 1.0) / 3.0 - 0.02 - slideOff;
     float mx = smoothstep(x0 - 0.012, x0 + 0.008, uv.x) * (1.0 - smoothstep(x1 - 0.008, x1 + 0.012, uv.x));
     float my = smoothstep(0.325, 0.345, uv.y) * (1.0 - smoothstep(0.615, 0.635, uv.y));
     float pm = mx * my;
-    vec2 suv = clamp(vec2((uv.x - x0) / (x1 - x0), (uv.y - 0.335) / 0.30), 0.0, 1.0);
+    // Centre panel scale-pulses 100->265->100 while the hand points
+    float scale = 1.0 + 1.65 * pulse * (1.0 - step(0.5, abs(fi - 1.0)));
+    vec2 suv = vec2((uv.x - x0) / (x1 - x0), (uv.y - 0.335) / 0.30);
+    suv = 0.5 + (suv - 0.5) / scale;
+    // Warp bend settles from -20 to 0
+    suv.x += bend * (suv.y - 0.5) * 0.5;
+    suv = clamp(suv, 0.0, 1.0);
     float bright = 1.0 - 0.55 * step(0.5, abs(fi - 1.0));
     col = max(col, getColor(suv).rgb * (pm * bright));
   }
   vec3 c = mix(src, col, A);
+  // Warm glow pulsing around the selected panel
   vec2 gq = vec2((uv.x - 0.5) / 0.147, (uv.y - 0.485) / 0.15);
   float ed = max(abs(gq.x), abs(gq.y));
-  float pulse = 0.8 + 0.2 * sin(t * 2.2);
-  float glow = exp(-abs(ed - 1.0) * 8.0) * pulse;
-  c += vec3(1.0, 0.93, 0.8) * glow * 0.22 * A;
-  // pointing hand with a pale sleeve, drawn at full brightness on top
-  float hx = 0.575 + 0.018 * sin(t * 1.1);
-  float hy = 0.20 + 0.02 * sin(t * 1.6);
-  float sleeve = (1.0 - smoothstep(0.14, 0.165, uv.y))
-               * smoothstep(0.545, 0.565, uv.x) * (1.0 - smoothstep(0.645, 0.665, uv.x));
-  c = mix(c, vec3(0.63, 0.73, 0.87), sleeve * A);
-  vec2 asp = vec2(ratio, 1.0);
-  float palm = 1.0 - smoothstep(0.048, 0.062, length((uv - vec2(hx, hy + 0.05)) * asp));
-  vec2 fa = vec2(hx, hy + 0.09);
-  vec2 fb = vec2(hx + 0.04, 0.615);
-  vec2 pa = uv - fa;
+  float gpulse = 0.70 + 0.50 * point;
+  float glow = exp(-abs(ed - 1.0) * 8.0) * gpulse;
+  c += vec3(1.0, 0.93, 0.80) * glow * 0.25 * A;
+  // Pointing hand: rises, extends the index finger, tilts diagonally up-right
+  float ta = 0.50 * tilt;
+  vec2 W = vec2(0.575 + 0.012 * sin(time * 2.0944), -0.20 + rise * 0.46);
+  vec2 lp = rot2(uv - W, -ta);
+  float fl = 0.10 + 0.16 * point;
+  // Palm
+  float palm = 1.0 - smoothstep(0.048, 0.062, length((lp - vec2(0.0, -0.010)) * vec2(ratio, 1.0)));
+  // Index finger extending straight up (then tilted with the hand)
+  vec2 fa = vec2(0.0, 0.040);
+  vec2 fb = vec2(0.0, 0.040 + fl);
+  vec2 pa = lp - fa;
   vec2 ba = fb - fa;
   float hh = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-  float fing = 1.0 - smoothstep(0.017, 0.028, length((pa - ba * hh) * asp));
+  float fing = 1.0 - smoothstep(0.014, 0.026, length((pa - ba * hh) * vec2(ratio, 1.0)));
+  // Curled fingers
   float curl = 0.0;
-  curl = max(curl, 1.0 - smoothstep(0.020, 0.030, length((uv - vec2(hx - 0.05, hy + 0.06)) * asp)));
-  curl = max(curl, 1.0 - smoothstep(0.020, 0.030, length((uv - vec2(hx - 0.062, hy + 0.015)) * asp)));
-  curl = max(curl, 1.0 - smoothstep(0.018, 0.028, length((uv - vec2(hx - 0.055, hy - 0.03)) * asp)));
+  curl = max(curl, 1.0 - smoothstep(0.020, 0.030, length((lp - vec2(-0.050, 0.020)) * vec2(ratio, 1.0))));
+  curl = max(curl, 1.0 - smoothstep(0.020, 0.030, length((lp - vec2(-0.062, -0.025)) * vec2(ratio, 1.0))));
+  curl = max(curl, 1.0 - smoothstep(0.018, 0.028, length((lp - vec2(-0.055, -0.070)) * vec2(ratio, 1.0))));
   float hand = max(max(palm, fing), curl);
+  // Pale sleeve trailing below the wrist
+  float sleeve = (1.0 - smoothstep(-0.060, -0.020, lp.y)) * (1.0 - smoothstep(0.045, 0.060, abs(lp.x)));
+  c = mix(c, vec3(0.63, 0.73, 0.87), sleeve * A);
   c = mix(c, vec3(0.88, 0.67, 0.53), hand * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,14 +9,24 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // The picture punches in while light streaks radiate from the centre.
-  float pulse = pow(max(sin(time * 1.6), 0.0), 2.0);
+  // Rhythmic zoom pulse locked to exposure bloom, zoom blur and saturation pump.
+  float pulse = pow(max(sin(time * 4.1888), 0.0), 2.0);
   float zoom = 1.0 + pulse * 0.22 * amount;
   vec2 p = centred(uv) / zoom;
   vec3 c = getColor(fold(uncentred(p))).rgb;
+  // Soft radial zoom-blur radiates outward on the beat.
+  vec4 rb = radialBlur(uv, vec2(0.5, 0.5), 0.035 * pulse * amount);
+  c = mix(c, rb.rgb, pulse * amount * 0.55);
+  // Exposure bloom: highlights clip to warm-white.
+  c *= 1.0 + pulse * 0.55 * amount;
+  float l = luma(c);
+  c = mix(c, vec3(1.0, 0.93, 0.82), smoothstep(0.55, 1.0, l) * pulse * amount * 0.8);
+  // Saturation pump locked to the zoom.
+  float l2 = luma(c);
+  c = mix(vec3(l2), c, 1.0 + pulse * 0.5 * amount);
+  // Soft bloom glow radiating from the centre - no hard spokes.
   float r = length(p);
-  float a = atan(p.y, p.x);
-  float streaks = pow(max(sin(a * 14.0 + time * 2.5), 0.0), 10.0);
-  c += vec3(1.0, 0.95, 0.85) * streaks * smoothstep(0.15, 0.75, r) * pulse * 0.9 * amount;
+  float glow = exp(-r * r * 2.2);
+  c += vec3(1.0, 0.9, 0.75) * glow * pulse * 0.35 * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

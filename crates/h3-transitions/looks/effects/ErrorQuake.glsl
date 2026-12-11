@@ -9,21 +9,56 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
+  // Burst envelope over a 3.5 s loop: quiet -> red bursts -> flash climax -> quiet.
+  float ph = fract(time / 3.5);
+  float burst = smoothstep(0.12, 0.18, ph) * (1.0 - smoothstep(0.34, 0.42, ph))
+              + smoothstep(0.50, 0.56, ph) * (1.0 - smoothstep(0.70, 0.78, ph));
+  float clim = smoothstep(0.78, 0.82, ph) * (1.0 - smoothstep(0.88, 0.93, ph));
+  float env = clamp(0.30 + 0.70 * clamp(burst, 0.0, 1.0) + 0.9 * clim, 0.0, 1.4);
+
+  // Constant SShake tremor underneath everything.
   float seed = floor(time * 12.0);
+  vec2 tremor = (vec2(hash21(vec2(seed, 4.0)), hash21(vec2(seed, 6.0))) - 0.5) * 0.012 * A;
+
   float band = floor(uv.y * 18.0);
   float bh = hash21(vec2(band, seed));
-  float tear = (bh - 0.5) * 0.09 * amount;
-  float big = step(0.8, hash21(vec2(band, seed + 3.0))) * (hash21(vec2(band, seed + 5.0)) - 0.5) * 0.25 * amount;
-  float jy = (hash21(vec2(seed, 2.0)) - 0.5) * 0.012 * amount;
-  vec2 duv = fold(vec2(uv.x + tear + big, uv.y + jy));
-  float split = (0.004 + 0.004 * hash21(vec2(seed, 9.0))) * amount;
+  float tear = (bh - 0.5) * 0.14 * env * A;
+  float big = step(0.78, hash21(vec2(band, seed + 3.0))) * (hash21(vec2(band, seed + 5.0)) - 0.5) * 0.30 * env * A;
+  float jy = (hash21(vec2(seed, 2.0)) - 0.5) * 0.014 * env * A;
+  vec2 duv = fold(vec2(uv.x + tear + big + tremor.x, uv.y + jy + tremor.y));
+
+  // Red-vs-cyan channel separation, dominating the bright late frames.
+  float split = (0.004 + 0.010 * env + 0.020 * clim) * A;
   vec3 c;
   c.r = getColor(fold(duv + vec2(split, 0.0))).r;
   c.g = getColor(duv).g;
   c.b = getColor(fold(duv - vec2(split, 0.0))).b;
+
+  // Red glitch blocks inside the torn bands.
+  float redBlk = step(0.70, hash21(vec2(band, seed + 13.0))) * step(0.5, env - 0.4);
+  c = mix(c, vec3(0.9, 0.1, 0.12), redBlk * 0.55 * clamp(env, 0.0, 1.0));
+
+  // Vertical tear/scan lines near the frame edges.
+  float edgeL = smoothstep(0.030, 0.0, uv.x);
+  float edgeR = smoothstep(0.970, 1.0, uv.x);
+  float vline = step(0.55, fract(uv.x * 90.0 + seed * 0.11)) * (edgeL + edgeR);
+  c = mix(c, vec3(0.85, 0.2, 0.25), vline * 0.6 * A);
+  c = mix(c, vec3(0.1, 0.9, 0.95), vline * step(0.7, hash21(vec2(floor(uv.x * 90.0), seed))) * 0.4 * A);
+
+  // Scanlines.
   float scan = 0.94 + 0.06 * (0.5 + 0.5 * sin(uv.y * 700.0));
   c *= scan;
+
+  // Occasional white blocks, stronger in the climax.
   float wb = step(0.93, hash21(vec2(band, seed + 7.0))) * step(0.6, hash21(vec2(band, seed + 11.0)));
-  c = mix(c, vec3(1.0), wb * amount * 0.5);
+  c = mix(c, vec3(1.0), wb * env * 0.5);
+
+  // White/grey RGB-split flash climax.
+  float flash = clim * A;
+  c = mix(c, vec3(0.92, 0.92, 0.95), flash * 0.7);
+  c.r = mix(c.r, c.r * 1.3 + 0.15, flash * 0.6);
+  c.b = mix(c.b, c.b * 1.3 + 0.10, flash * 0.6);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

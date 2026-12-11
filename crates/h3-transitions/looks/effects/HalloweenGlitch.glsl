@@ -9,11 +9,12 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 9.0);
+  float tick = floor(mod(time, 3.0) * 9.0);
   vec3 c = getColor(uv).rgb;
 
-  // Vertical ghost stretch: bright content drags downward into a spectral column.
-  float stretch = amount * (0.07 + 0.10 * (0.5 + 0.5 * sin(time * 2.1)));
+  // Vertical ghost stretch: bright content drags downward into a spectral column (pixel-sort feel).
+  float lum0 = luma(c);
+  float stretch = amount * (0.05 + 0.16 * lum0 * (0.5 + 0.5 * sin(time * 2.0944)));
   vec3 smear = vec3(0.0);
   for (int i = 0; i < 5; i++) {
     float fi = float(i);
@@ -39,7 +40,7 @@ vec4 effect(vec2 uv) {
   c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * 0.85);
 
   // RGB split fringing around silhouettes.
-  float sp = 0.012 * amount * (0.6 + 0.4 * sin(time * 7.0));
+  float sp = 0.012 * amount * (0.6 + 0.4 * sin(time * 6.2832));
   c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
   c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
 
@@ -48,13 +49,12 @@ vec4 effect(vec2 uv) {
   c = mix(c, vec3(luma(c)) * vec3(0.55, 0.5, 0.95), 0.35 * amount);
 
   // STROBE: constant darkening floor + hash-gated deep dips (never fully clear).
-  float vtick = floor(time * 4.5);
+  float vtick = floor(mod(time, 3.0) * 6.0);
   float burst = step(0.55, hash11(vtick * 1.71 + 0.3));
-  float dim = 0.12 * amount + 0.30 * amount * burst * (0.5 + 0.5 * sin(time * 11.0));
+  float dim = 0.12 * amount + 0.30 * amount * burst * (0.5 + 0.5 * sin(time * 10.472));
   c *= 1.0 - clamp(dim, 0.0, 0.5);
 
-  // VERTICAL white streak glitches: column blocks displaced + brightened,
-  // gated by hash(floor(time * 4.5) + col).
+  // VERTICAL white streak glitches: column blocks displaced + brightened.
   float nCol = 24.0;
   float colId = floor(uv.x * nCol);
   float colGate = step(0.62, hash11(colId + vtick * 3.13));
@@ -65,16 +65,40 @@ vec4 effect(vec2 uv) {
                      * (0.5 + 0.5 * amount), 0.0, 1.0);
   c = mix(c, min(vec3(1.0), colShift * 1.20 + vec3(0.55, 0.52, 0.62)), whiten);
 
-  // Sparse full-height white scars: position + on/off gated by the same tick.
+  // Sparse full-height white scars.
   for (int s = 0; s < 3; s++) {
     float fs = float(s);
     float on = step(0.5, hash11(fs * 7.77 + vtick * 1.37));
     float sx = 0.20 + 0.60 * hash11(fs * 3.31 + vtick * 0.9);
     float wdt = 0.010 + 0.022 * hash11(fs * 9.11 + vtick * 1.7);
     float scarM = 1.0 - smoothstep(wdt * 0.35, wdt, abs(uv.x - sx));
-    float fl = 0.55 + 0.45 * sin(time * (6.0 + 3.0 * fs) + fs * 2.0);
+    float fl = 0.55 + 0.45 * sin(time * (6.2832 + 4.1888 * fs) + fs * 2.0);
     c = mix(c, vec3(1.0, 0.97, 0.99), scarM * on * fl * (0.30 + 0.55 * amount));
   }
+
+  // Thin chromatic vertical streaks jumping per tick: red, magenta, blue, cyan.
+  for (int k = 0; k < 4; k++) {
+    float fk = float(k);
+    float on2 = step(0.45, hash11(fk * 7.7 + tick * 1.9));
+    float sx2 = hash11(fk * 3.1 + tick * 0.7);
+    float wdt2 = 0.006 + 0.010 * hash11(fk * 9.7 + tick);
+    float m2 = 1.0 - smoothstep(wdt2 * 0.4, wdt2, abs(uv.x - sx2));
+    vec3 scol = fk < 0.5 ? vec3(1.0, 0.15, 0.2)
+              : (fk < 1.5 ? vec3(1.0, 0.2, 0.9)
+              : (fk < 2.5 ? vec3(0.2, 0.35, 1.0) : vec3(0.2, 0.95, 1.0)));
+    c = mix(c, scol, clamp(m2 * on2 * amount * 0.75, 0.0, 1.0));
+  }
+
+  // Invert bands: occasional strips snap to negative.
+  float ib = step(0.62, hash11(tick * 2.3));
+  float by0 = hash11(tick * 4.1);
+  float bh2 = 0.05 + 0.10 * hash11(tick * 6.7);
+  float invM = step(by0, uv.y) * step(uv.y, by0 + bh2) * ib;
+  c = mix(c, 1.0 - c, clamp(invM * amount * 0.85, 0.0, 1.0));
+
+  // Dark grain over everything.
+  float gn = vnoise(uv * vec2(ratio, 1.0) * 340.0 + tick * 11.0);
+  c *= 1.0 - 0.18 * amount * smoothstep(0.55, 0.9, gn);
 
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

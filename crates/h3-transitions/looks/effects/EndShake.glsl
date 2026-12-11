@@ -9,24 +9,39 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float sx = sin(time * 10.5 + 0.6);
-  float sy = sin(time * 7.8);
-  // shake offset, vertical-dominant (visible at t~0.45)
-  vec2 off = vec2(0.30 * sx, sy) * 0.045 * amount;
-  // directional smear: ghost taps along the shake axis
+  float A = amount;
+  // Three hit bursts spaced ~1s apart, one firing at t=0.45
+  float env = 0.0;
+  float smear = 0.0;
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float tk = 0.35 + fk * 1.0;
+    float dt = time - tk;
+    dt = dt - 3.0 * floor(dt / 3.0);
+    float attack = smoothstep(0.0, 0.04, dt);
+    float burst = attack * exp(-max(dt - 0.03, 0.0) * 7.0);
+    env = max(env, burst);
+    smear = max(smear, attack * exp(-dt * 4.5));
+  }
+  // Always-on handheld drift plus per-step micro jitter under the bursts
+  vec2 drift = vec2(0.006 * sin(time * 2.0944), 0.004 * sin(time * 4.1888 + 1.0)) * A;
+  float ft = mod(floor(time * 10.0), 30.0);
+  vec2 jit = vec2(hash21(vec2(ft, 3.7)), hash21(vec2(ft, 9.1))) - 0.5;
+  vec2 off = (drift + jit * 0.012 * env) * A;
+  // Strong directional motion-blur smear along the shake axis during a hit
+  vec2 sdir = normalize(off + vec2(0.0001, 0.0002));
+  float sl = 0.002 + 0.060 * smear;
   vec3 acc = vec3(0.0);
   for (int i = 0; i < 7; i++) {
     float fi = float(i) / 6.0 - 0.5;
-    acc += getColor(fold(uv + off * fi * 3.2)).rgb;
+    acc += getColor(fold(uv + sdir * fi * sl)).rgb;
   }
   vec3 c = acc / 7.0;
-  // mild chromatic fringing from the shake
-  c.r *= 1.0 + 0.04 * sx * amount;
-  c.b *= 1.0 - 0.04 * sx * amount;
-  // white flash, top-weighted, strong at mid-animation
-  float fl = amount * (0.72 + 0.28 * sin(time * 5.2 + 0.9));
-  float weight = mix(0.18, 1.0, uv.y);
-  float flash = clamp(fl * weight * 1.55, 0.0, 1.0);
-  c = mix(c, vec3(1.0), flash);
+  // Mild chromatic fringing from the shake
+  c.r *= 1.0 + 0.06 * smear * A;
+  c.b *= 1.0 - 0.06 * smear * A;
+  // Bright white flash immediately followed by the smear, then a sharp rest
+  float weight = mix(0.25, 1.0, uv.y);
+  c = mix(c, vec3(1.0), clamp(env * weight * 1.4 * A, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -19,10 +19,23 @@ uniform float amount; // = 0.5 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float ph = fract(time / 3.0);
+  // Sequence windows over the loop: horizon build, canopy ramp, burst, blossom collapse, fade-out.
+  float buildR = smoothstep(0.0, 0.22, ph) * 0.5 * ratio;
+  float dens = 0.35 + 0.65 * smoothstep(0.2, 0.55, ph);
+  float burst = smoothstep(0.55, 0.68, ph) * (1.0 - smoothstep(0.78, 0.9, ph));
+  float blossW = smoothstep(0.72, 0.82, ph) * (1.0 - smoothstep(0.9, 0.98, ph));
+  float fade = smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.9, 1.0, ph));
   // A sunset horizon glows behind the petals.
   float horizon = smoothstep(0.65, 0.25, uv.y);
   vec3 sky = mix(vec3(0.35, 0.2, 0.45), vec3(1.0, 0.6, 0.35), horizon);
   c = mix(c, sky, 0.45 * amount);
+  // The thin horizontal glowing horizon line builds across the middle.
+  float lineM = (1.0 - smoothstep(buildR - 0.02, buildR, abs(p.x))) * exp(-abs(p.y) * 90.0);
+  float lineGlow = exp(-abs(p.y) * 22.0) * (1.0 - smoothstep(buildR - 0.05, buildR, abs(p.x)));
+  c += vec3(1.0, 0.85, 0.75) * lineM * 0.9 * amount;
+  c += vec3(1.0, 0.6, 0.5) * lineGlow * 0.3 * amount;
+  // Petals: canopy density ramps, the radial burst pushes them outward.
   for (int i = 0; i < 30; i++) {
     float alive = step(float(i) + 0.5, float(petals));
     float fi = float(i);
@@ -32,11 +45,16 @@ vec4 effect(vec2 uv) {
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float sway_x = sin(time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
     float y = 0.52 - phase * 1.04;
+    // Radial burst explodes outward from the centre.
+    vec2 outv = vec2(x, y);
+    float ol = max(length(outv), 0.001);
+    x += outv.x / ol * burst * 0.28;
+    y += outv.y / ol * burst * 0.28;
     float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
+    float spin = time * (2.0944 * (2.0 + floor(h3 * 3.0))) + h4 * 6.28;
     vec2 q = rot2(p - vec2(x, y), spin);
     float r = length(q);
     float a = atan(q.y, q.x);
@@ -45,8 +63,31 @@ vec4 effect(vec2 uv) {
     float crease = smoothstep(0.2, 0.0, abs(q.x)) * mask;
     vec3 col = mix(vec3(1.0, 0.72, 0.8), vec3(1.0, 0.9, 0.94), 0.5 + 0.5 * h3);
     col = mix(col, col * vec3(0.8, 0.55, 0.65), crease * 0.6);
-    float alpha = mask * (0.55 + 0.45 * depth);
+    float alpha = mask * (0.55 + 0.45 * depth) * dens;
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
-  return vec4(c, 1.0);
+  // Radial burst streaks from the centre.
+  float bang = smoothstep(0.55, 0.65, ph) * (1.0 - smoothstep(0.72, 0.85, ph));
+  float rr2 = length(p);
+  float aa2 = atan(p.y, p.x);
+  float rays = pow(max(sin(aa2 * 9.0), 0.0), 4.0) * exp(-rr2 * 3.0);
+  c += vec3(1.0, 0.8, 0.85) * rays * bang * 0.6 * amount;
+  // The burst collapses into discrete five-petal blossoms.
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 7.7 + 3.1);
+    float h2 = hash11(fi * 5.3 + 8.9);
+    float bx = (h1 * 2.0 - 1.0) * 0.3 * ratio;
+    float by = (h2 * 2.0 - 1.0) * 0.25;
+    float bs = size * (2.0 + 2.0 * h1) * (1.0 - 0.45 * blossW);
+    vec2 q = p - vec2(bx, by);
+    float rr = length(q);
+    float aa = atan(q.y, q.x);
+    float rm = bs * (0.6 + 0.4 * cos(5.0 * aa));
+    float bl = smoothstep(rm, rm * 0.5, rr);
+    c = mix(c, vec3(1.0, 0.75, 0.85), bl * blossW * amount);
+  }
+  // Everything fades to black at the end of the loop.
+  c *= fade;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -17,6 +17,8 @@ uniform float size; // = 0.024 (0.009 .. 0.04)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // Whole-field density pulse: bright and dim peaks, whole cycles of the 3 s loop.
+  float pulse = 0.72 + 0.2 * sin(time * 4.1888 + 0.7) + 0.12 * sin(time * 10.472 + 2.1);
   for (int i = 0; i < 56; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -26,18 +28,23 @@ vec4 effect(vec2 uv) {
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float sway_x = sin(time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
     float y = -0.52 + phase * 1.04;
+    // Fade in at the bottom, fade out at the top.
+    float edge = smoothstep(-0.52, -0.36, y) * (1.0 - smoothstep(0.36, 0.52, y));
     float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float mask = smoothstep(sz * 0.9, 0.0, r);
-    float flick = 0.55 + 0.45 * sin(time * (8.0 + h3 * 12.0) + h1 * 30.0);
-    vec3 col = mix(vec3(1.0, 0.32, 0.04), vec3(1.0, 0.6, 0.16), flick);
-    float alpha = mask * flick * (0.75 + 0.6 * depth);
+    // Short vertical motion-blur dash.
+    vec2 q = p - vec2(x, y);
+    float d = length(q / vec2(sz * 0.34, sz * 1.5));
+    float mask = smoothstep(1.0, 0.15, d);
+    float flick = 0.55 + 0.45 * sin(time * (8.3776 + floor(h3 * 6.0) * 2.0944) + h1 * 30.0);
+    // Cool white/pale blue on the left, warm orange/amber on the right.
+    float side = smoothstep(-0.3, 0.3, p.x);
+    vec3 col = mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.52, 0.12), side);
+    col = mix(col, vec3(1.0, 0.85, 0.55), flick * 0.35);
+    float alpha = mask * flick * (0.75 + 0.6 * depth) * pulse * edge;
     c += col * clamp(alpha, 0.0, 1.0) * alive;
   }
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

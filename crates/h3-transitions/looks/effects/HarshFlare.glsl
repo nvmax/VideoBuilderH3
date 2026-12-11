@@ -9,9 +9,38 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float g = exp(-d * d / (0.3 * 0.3)) * (0.6 + 0.4 * sin(time * 1.2));
-  c += vec3(1.0, 0.98, 0.9) * clamp(g * amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+
+  // One broad pulse per 3 s loop: quick attack, long sustain, slow release.
+  float ph = fract(time / 3.0);
+  float env = clamp(smoothstep(0.0, 0.10, ph) * (1.0 - smoothstep(0.42, 0.95, ph)), 0.0, 1.0);
+  float hold = smoothstep(0.08, 0.14, ph) * (1.0 - smoothstep(0.40, 0.50, ph));
+
+  // Diagonal streak sweeping in from the top during the attack.
+  float sweep = smoothstep(0.0, 0.30, ph);
+  float diag = dot(p, normalize(vec2(0.8, -0.6)));
+  float streakPos = mix(0.65, -0.35, sweep);
+  float streak = exp(-pow((diag - streakPos) * 3.2, 2.0)) * smoothstep(0.0, 0.06, ph) * (1.0 - smoothstep(0.30, 0.55, ph));
+
+  // Fixed glowing orb in the lower-left.
+  vec2 orbC = vec2(-0.30 * ratio, -0.30);
+  float od = length(p - orbC);
+  float orb = exp(-od * od / (0.10 * 0.10)) * (0.55 + 0.45 * env);
+
+  // Tint cycle: cyan -> white -> green/yellow across the loop.
+  vec3 tintC = mix(vec3(0.55, 0.85, 1.0), vec3(1.0, 0.98, 0.92), smoothstep(0.05, 0.30, ph));
+  tintC = mix(tintC, vec3(0.75, 1.0, 0.60), smoothstep(0.45, 0.80, ph));
+
+  // Top-heavy full-frame whiteout at the plateau.
+  float whiteout = hold * (0.45 + 0.40 * smoothstep(-0.25, 0.5, p.y));
+
+  vec3 glow = tintC * (streak * 0.9 + orb * 0.8 + whiteout) * A * (0.4 + 0.6 * env);
+  c += glow;
+  // A soft central bloom keeps the flare family's core.
+  float d = length(p);
+  c += tintC * exp(-d * d / (0.30 * 0.30)) * 0.35 * env * A;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

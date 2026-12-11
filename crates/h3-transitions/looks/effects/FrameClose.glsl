@@ -9,13 +9,42 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.3);
-  float w = 0.05 + 0.25 * ease(clamp(t2 * 1.5, 0.0, 1.0));
+  float A = amount;
+  float seq = fract(time / 3.0);
+  // Collapse envelope: closed at both ends, snapped open in the middle
+  float open = smoothstep(0.06, 0.34, seq) * (1.0 - smoothstep(0.56, 0.94, seq));
+  float closed = 1.0 - open;
+  // Chromatic-aberration fringing, strongest while closed
+  vec2 ca = vec2(0.0045 * closed * A, 0.0);
+  vec3 cR = getColor(fold(uv + ca)).rgb;
+  vec3 cC = getColor(fold(uv)).rgb;
+  vec3 cB = getColor(fold(uv - ca)).rgb;
+  vec3 c = vec3(cR.r, cC.g, cB.b);
+  // Defocus that closes inward
+  float rad = 0.030 * closed * A;
+  c = mix(c, blurDisc(uv, rad).rgb, 0.85 * closed * A);
+  // Strong dark vignette closing inward
+  float rr = length(centred(uv));
+  c *= 1.0 - closed * 0.85 * A * smoothstep(0.18, 0.85, rr);
+  // Near-black border growing inward with a bright edge line
+  float w = 0.04 + 0.30 * closed;
   vec2 q = abs(uv - 0.5);
-  float border = smoothstep(w, w - 0.02, max(q.x, q.y));
-  c = mix(c, vec3(0.05), border * amount);
-  float edge = smoothstep(0.015, 0.0, abs(max(q.x, q.y) - w));
-  c = mix(c, vec3(0.9), edge * amount);
+  float border = 1.0 - smoothstep(w - 0.025, w, max(q.x, q.y));
+  c = mix(c, vec3(0.04), border * A);
+  float edge = 1.0 - smoothstep(0.0, 0.016, abs(max(q.x, q.y) - w));
+  c = mix(c, vec3(0.90), edge * A * (0.35 + 0.65 * closed));
+  // Bright near-white vertical flash band sliding along the right edge
+  float act = smoothstep(0.52, 0.68, seq) * (1.0 - smoothstep(0.88, 0.99, seq));
+  float bandY = 1.0 - fract((seq - 0.52) * 2.2);
+  float band = (1.0 - smoothstep(0.0, 0.030, abs(uv.x - 0.94)))
+             * (1.0 - smoothstep(0.05, 0.30, abs(uv.y - bandY)));
+  c = mix(c, vec3(0.97, 0.97, 1.00), band * act * A);
+  // Dark blurred panel intruding from lower-left
+  float pin = smoothstep(0.58, 0.92, seq);
+  float pw = 0.34 * pin;
+  float panel = (1.0 - smoothstep(pw - 0.02, pw + 0.03, uv.x))
+              * (1.0 - smoothstep(pw * 0.8 - 0.02, pw * 0.8 + 0.03, uv.y));
+  vec3 pc = blurDisc(uv, 0.02).rgb * 0.30;
+  c = mix(c, pc, panel * pin * A * 0.9);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -26,19 +26,29 @@ vec4 effect(vec2 uv) {
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    // Whole field translates downward with slight diagonal sway.
+    float swf = time * (2.0944 * (1.0 + floor(h3 * 2.0))) + h4 * 20.0;
+    float sway_x = sin(swf) * (0.04 + 0.1 * h2) * sway;
+    float sway_y = cos(swf) * 0.02 * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
+    float y = 0.52 - phase * 1.04 + sway_y;
     float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    // The shapes never rotate: a fixed per-speck tilt only.
+    float tilt = (h1 - 0.5) * 0.8;
+    vec2 q = rot2(p - vec2(x, y), tilt);
     float r = length(q);
     float a = atan(q.y, q.x);
     float fr = sz * (0.55 + 0.45 * cos(a * 5.0));
     float mask = smoothstep(fr, fr * 0.5, r);
     float centre = smoothstep(sz * 0.16, sz * 0.08, r);
-    vec3 col = mix(vec3(1.0, 0.98, 0.94), vec3(1.0, 0.82, 0.35), centre);
-    float alpha = mask * (0.6 + 0.4 * depth);
+    // Cool white/cream or warm pale pink/salmon specks, gold cores.
+    float warmPick = step(0.55, h2);
+    vec3 petalCol = mix(vec3(0.98, 0.97, 0.92), vec3(1.0, 0.78, 0.78), warmPick);
+    petalCol = mix(petalCol, vec3(1.0, 0.7, 0.62), warmPick * 0.4 * h3);
+    vec3 col = mix(petalCol, vec3(1.0, 0.82, 0.35), centre);
+    // Gentle per-speck twinkle.
+    float tw = 0.72 + 0.28 * sin(time * 12.5664 + h1 * 30.0);
+    float alpha = mask * (0.6 + 0.4 * depth) * tw;
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);

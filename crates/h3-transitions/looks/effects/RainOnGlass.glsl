@@ -9,18 +9,38 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = amount;
   vec3 c = getColor(uv).rgb;
-  c = mix(c, blurDisc(uv, 0.012).rgb, 0.5 * amount);
-  for (int i = 0; i < 14; i++) {
+  // Frosted-glass background blur
+  c = mix(c, blurDisc(uv, 0.010).rgb, 0.45 * A);
+  vec2 ar = vec2(ratio, 1.0);
+  // Near-static field of small white droplet/condensation beads held in place
+  float bn = vnoise(uv * ar * 26.0 + 7.3);
+  float beads = smoothstep(0.74, 0.80, bn);
+  float bn2 = vnoise(uv * ar * 61.0 + 3.1);
+  beads += smoothstep(0.78, 0.84, bn2) * 0.6;
+  c += vec3(0.85, 0.90, 0.95) * clamp(beads, 0.0, 1.0) * 0.35 * A;
+  // Dynamic thin vertical streaks and trails running downward at steady speed
+  for (int i = 0; i < 12; i++) {
     float fi = float(i);
-    float x = hash11(fi * 3.7);
-    float speed = 0.3 + hash11(fi * 7.1) * 0.5;
-    float y = fract(hash11(fi * 5.3) + time * speed);
-    vec2 rp = vec2(x, y);
-    float d = length((uv - rp) * vec2(ratio, 1.0) * vec2(30.0, 6.0));
-    float drop = smoothstep(1.0, 0.2, d);
-    float streak = smoothstep(0.15, 0.0, abs(uv.x - x)) * step(y, uv.y) * 0.4;
-    c += vec3(0.7, 0.8, 0.9) * (drop * 0.5 + streak * 0.3) * amount;
+    float x0 = hash11(fi * 3.7 + 1.1);
+    float speed = 0.3333 * (1.0 + floor(hash11(fi * 7.1) * 3.0));
+    float ph = fract(hash11(fi * 5.3 + 2.2) + time * speed);
+    float headY = 1.05 - ph * 1.25;
+    float len = 0.10 + 0.30 * ph;
+    float curve = (hash11(fi * 9.7) - 0.5) * 0.05;
+    float hook = step(0.6, hash11(fi * 4.3)) * 0.03;
+    float along = clamp((uv.y - headY) / len, 0.0, 1.0);
+    float xo = curve * along + hook * smoothstep(0.65, 1.0, along);
+    float dx = abs(uv.x - (x0 + xo));
+    float wdt = 0.0045 * (1.0 - 0.45 * along);
+    float line = 1.0 - smoothstep(wdt * 0.3, wdt, dx);
+    float fade = smoothstep(0.0, 0.12, along) * (1.0 - smoothstep(0.80, 1.0, along));
+    float inSpan = step(headY, uv.y) * step(uv.y, headY + len);
+    c += vec3(0.80, 0.88, 0.95) * line * fade * inSpan * 0.55 * A;
+    // Bright head bead at the leading edge
+    float hd = length((uv - vec2(x0 + xo, headY)) * ar);
+    c += vec3(0.90, 0.95, 1.00) * (1.0 - smoothstep(0.003, 0.010, hd)) * 0.5 * A;
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
