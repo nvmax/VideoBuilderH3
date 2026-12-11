@@ -10,47 +10,42 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
-  vec2 q = p - vec2(-0.06, 0.02);
-  float d = length(q);
+  float A = clamp(amount, 0.0, 1.0);
+  float d = length(p);
 
-  // Dark dusk city base.
+  // dark dusk city base
   vec3 c = getColor(uv).rgb;
-  float L = luma(c);
-  c = mix(c, vec3(L * 0.5, L * 0.52, L * 0.62), 0.55 * amount);
-  c *= 1.0 - 0.25 * smoothstep(0.3, 0.9, d) * amount;
+  float L0 = luma(c);
+  c = mix(c, vec3(L0 * 0.5, L0 * 0.52, L0 * 0.62), 0.5 * A);
+  c *= 1.0 - 0.30 * smoothstep(0.3, 0.9, d) * A;
 
-  // Radial fan of burning cards around the origin.
+  // radial fan of DISCRETE burning cards: each anchored at the centre pivot
+  // and radiating outward, like a fanned deck / starburst card-fan
   float rim = 0.0;
   float fill = 0.0;
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 10; i++) {
     float fi = float(i);
-    float a = fi * 0.6981 + time * 0.45;
-    float rad = 0.16 + 0.07 * hash11(fi * 12.9 + 3.0);
-    vec2 lq = rot2(q, -a);
-    lq.x -= rad;
-    vec2 e = abs(lq) - vec2(0.085, 0.125);
+    float a = fi * 0.6283 + time * 0.30;
+    float L = 0.36 + 0.06 * hash11(fi * 12.9 + 3.0);
+    float w = 0.082;
+    vec2 lq = rot2(p, -a);
+    vec2 e = abs(vec2(lq.x - L * 0.5, lq.y)) - vec2(L * 0.5, w);
     float sd = length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0);
-    float pulse = 0.55 + 0.45 * sin(time * 3.2 + fi * 2.4);
-    fill += 1.0 - smoothstep(-0.004, 0.012, sd);
-    rim += (1.0 - smoothstep(0.0, 0.055, abs(sd))) * pulse;
-    rim += (1.0 - smoothstep(0.0, 0.16, sd)) * 0.18 * pulse;
+    float pulse = 0.6 + 0.4 * sin(time * 3.2 + fi * 2.4);
+    fill += 1.0 - smoothstep(-0.006, 0.010, sd);
+    rim += (1.0 - smoothstep(0.0, 0.028, abs(sd))) * pulse;
   }
-  c = mix(c, vec3(0.05, 0.03, 0.03), clamp(fill, 0.0, 1.0) * 0.8 * amount);
-  c += vec3(1.0, 0.32, 0.06) * rim * 0.55 * amount;
-  c += vec3(1.0, 0.85, 0.5) * pow(clamp(rim, 0.0, 1.5), 3.0) * 0.12 * amount;
+  // discrete dark card bodies + red-orange neon edges
+  c = mix(c, vec3(0.05, 0.03, 0.035), clamp(fill, 0.0, 1.0) * 0.90 * A);
+  c += vec3(1.0, 0.30, 0.05) * clamp(rim, 0.0, 1.6) * 0.72 * A;
+  c += vec3(1.0, 0.72, 0.32) * pow(clamp(rim, 0.0, 1.6), 3.0) * 0.10 * A;
 
-  // White-hot ignition core.
-  float core = exp(-d * d * 90.0) + (1.0 - smoothstep(0.0, 0.06, d)) * 0.8;
-  c += vec3(1.0, 0.92, 0.8) * core * amount;
+  // bright white-hot vertical sliver core at the pivot
+  float sliver = exp(-p.x * p.x * 300.0) * exp(-p.y * p.y * 16.0);
+  c += vec3(1.0, 0.95, 0.85) * sliver * 0.95 * A;
 
-  // Ember haze + drifting sparks.
-  c += vec3(0.85, 0.22, 0.04) * exp(-d * 2.6) * 0.3 * amount;
-  vec2 ep = p * 7.0 + vec2(0.0, -time * 0.8);
-  vec2 ef = fract(ep) - 0.5;
-  float eh = hash21(floor(ep) + 5.0);
-  float spark = (1.0 - smoothstep(0.02, 0.14, length(ef))) * step(0.8, eh)
-              * (0.4 + 0.6 * (0.5 + 0.5 * sin(time * 6.0 + eh * 40.0)));
-  c += vec3(1.0, 0.6, 0.18) * spark * amount;
+  // subtle ember haze
+  c += vec3(0.85, 0.22, 0.04) * exp(-d * 2.6) * 0.16 * A;
 
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -2533,22 +2533,23 @@ def spec_tiltzoomin() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the zoom is")
     var body = """vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
-  // The frame tilts through a diagonal angle and pushes in; both breathe with time.
-  float ang = amount * (0.34 + 0.18 * sin(time * 1.1));
-  float zm = 1.0 + 0.16 * amount * (0.5 + 0.5 * sin(time * 0.8 + 1.2));
-  vec2 sp = rot2(p, -ang) / zm;
-  vec2 suv = uncentred(sp);
-  // Where the tilted photo lands: its rectangle in the source. Outside it, black.
-  vec2 q = abs(suv - 0.5);
-  float d = min(0.5 - q.x, 0.5 - q.y);
-  float cover = smoothstep(-0.002, 0.006, d);
-  // A touch soft, like the reference's hazy edges.
-  vec3 col = blurDisc(fold(suv), 0.004 + 0.003 * amount).rgb;
+  // tilted-square window (~38 deg, breathing)
+  float pulse = 0.5 + 0.5 * sin(time * 0.9 + 0.6);
+  float th = 0.66 + 0.06 * sin(time * 0.7 + 1.0);
+  float s = (0.25 + 0.03 * pulse) * (0.80 + 0.42 * A);
+  vec2 rq = rot2(p, th);
+  float sd = max(abs(rq.x), abs(rq.y)) - s;
+  float cover = 1.0 - smoothstep(-0.02, 0.03, sd);
+  // picture inside, zooming in; slight counter-tilt for the "tilt zoom" feel
+  float zm = 1.0 + 0.15 * A * pulse;
+  vec2 sp = rot2(p, th * 0.25) / zm;
+  vec3 col = getColor(clamp(uncentred(sp), 0.0, 1.0)).rgb;
   vec3 c = mix(vec3(0.0), col, cover);
-  // A thin warm glow hugging the photo's edge, over the picture and over the black alike.
-  float glow = 1.0 - smoothstep(0.0, 0.05, abs(d));
-  c += vec3(1.0, 0.97, 0.9) * glow * (0.30 + 0.35 * amount);
+  // soft hazy glow: wide gradual falloff, no hard outline
+  float g = 1.0 - smoothstep(0.0, 0.18, abs(sd));
+  c += vec3(1.0, 0.97, 0.9) * g * (0.20 + 0.18 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
