@@ -9,19 +9,16 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // fine multi-directional heat-shimmer turbulence
+  float A = clamp(amount, 0.0, 1.0);
+  // fine multi-directional heat-shimmer turbulence: higher frequency, stronger
   float t = time * 2.4;
-  vec2 p = uv * vec2(ratio, 1.0) * 7.0;
+  vec2 p = uv * vec2(ratio, 1.0) * 9.0;
   float n1 = vnoise(p + vec2(t * 1.1, -t * 0.8) + 3.5);
   float n2 = vnoise(p * 1.9 + vec2(-t * 1.4, t * 1.1) + 9.2);
   float n3 = vnoise(p * 3.7 + vec2(t * 0.6, t * 1.7) + 15.3);
-  vec2 warp = (vec2(n1 - 0.5, n2 - 0.5) * 0.9 + vec2(n3 - 0.5) * 0.55) * 0.028 * amount;
-  // gentle whole-frame wobble
-  warp += vec2(sin(time * 2.6), cos(time * 2.1)) * 0.005 * amount;
+  vec2 warp = (vec2(n1 - 0.5, n2 - 0.5) * 1.0 + vec2(n3 - 0.5) * 0.6) * 0.045 * A;
+  warp += vec2(sin(time * 2.6), cos(time * 2.1)) * 0.007 * A;
   vec2 duv = uv + warp;
-  vec3 sharp = getColor(fold(duv)).rgb;
-  // slight overall softness
-  vec4 soft = blurDisc(duv, 0.004);
-  vec3 c = mix(soft.rgb, sharp, 0.55);
+  vec3 c = getColor(fold(duv)).rgb;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

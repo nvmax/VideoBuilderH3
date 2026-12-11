@@ -5153,23 +5153,26 @@ def spec_halfsway() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the sway is")
     var body = """vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   float seam = 0.62;
   float half_mask = step(seam, uv.x);
 
-  // One half rides up and down while the other stays put: a clean vertical
-  // cut with a step, no overlap.
-  float sway = (0.7 * sin(time * 1.8) + 0.3 * sin(time * 0.53 + 1.0)) * 0.06 * amount;
-  float lean = 0.018 * sin(time * 1.8 + 1.2) * amount;
+  // the swayed half rides on the seam: vertical bob + horizontal swing +
+  // rotational shear, as if the right half of the picture is swung about it
+  float ph = time * 1.8;
+  float sway  = (0.7 * sin(ph) + 0.3 * sin(time * 0.53 + 1.0)) * 0.10 * A;
+  float swing = sin(ph + 0.6) * 0.05 * A;
+  float shear = sin(ph + 1.2) * 0.03 * A;
   vec2 duv = uv;
   duv.y -= sway * half_mask;
-  duv.x += lean * half_mask * (uv.y - 0.5);
-  duv.x += 0.008 * amount * half_mask;
+  duv.x += swing * half_mask;
+  duv.x += shear * half_mask * (uv.y - 0.5) * 2.0;
 
   vec3 c = getColor(fold(duv)).rgb;
 
-  // Faint shading along the seam so the step reads.
-  float seamLine = 1.0 - smoothstep(0.0, 0.006, abs(uv.x - seam));
-  c *= 1.0 - 0.10 * seamLine * amount;
+  // a readable seam groove so the two halves read as separately moved
+  float seamLine = 1.0 - smoothstep(0.0, 0.012, abs(uv.x - seam));
+  c *= 1.0 - 0.20 * seamLine * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
