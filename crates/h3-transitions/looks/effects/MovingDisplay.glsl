@@ -10,13 +10,48 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.3);
-  vec2 q = vec2(uv.x - pos, uv.y - 0.5);
-  float panel = step(abs(q.x), 0.18) * step(abs(q.y), 0.3);
-  float border = smoothstep(0.015, 0.0, abs(abs(q.x) - 0.18)) + smoothstep(0.015, 0.0, abs(abs(q.y) - 0.3));
-  float scan = 0.5 + 0.5 * sin(uv.y * 120.0 + time * 6.0);
-  c = mix(c, c * 1.1 + vec3(0.05, 0.08, 0.12), panel * amount * 0.5);
-  c = mix(c, vec3(0.3, 0.8, 1.0), panel * scan * amount * 0.2);
-  c = mix(c, vec3(0.85, 0.9, 1.0), border * amount * 0.8);
+  float am = amount;
+  // Fade in from black, then a small centred square panel showing the
+  // footage grows, gains a 3D tilted/skewed perspective with a blurred floor
+  // reflection beneath, pulses in size, and finally expands until its border
+  // vanishes and the footage fills the full frame, held.
+  float cyc = fract(time / 6.0);
+  float fade = smoothstep(0.0, 0.06, cyc);
+  float growA = ease(clamp(cyc / 0.30, 0.0, 1.0));
+  float pulseWin = clamp((cyc - 0.30) / 0.40, 0.0, 1.0);
+  float pulse = sin(pulseWin * 6.2832) * step(0.30, cyc) * step(cyc, 0.72);
+  float expand = ease(clamp((cyc - 0.72) / 0.16, 0.0, 1.0));
+  float halfW = mix(0.15, 0.46, growA) * (1.0 + 0.10 * pulse);
+  float halfH = mix(0.15, 0.40, growA) * (1.0 + 0.10 * pulse);
+  halfW = mix(halfW, ratio * 0.75, expand);
+  halfH = mix(halfH, 0.75, expand);
+  // 3D tilt: the panel is a parallelogram shearing and rotating in space
+  float shear = 0.30 * sin(cyc * 9.4248) * (1.0 - expand);
+  float spin = 0.08 * sin(cyc * 6.2832) * (1.0 - expand);
+  vec2 p = centred(uv);
+  vec2 q = rot2(p, spin);
+  q.x += q.y * shear;
+  // panel mask from the skewed local coords
+  vec2 aq = abs(q) - vec2(halfW, halfH);
+  float sd = length(max(aq, vec2(0.0))) + min(max(aq.x, aq.y), 0.0) - 0.02;
+  float panel = 1.0 - smoothstep(-0.006, 0.006, sd);
+  float border = (1.0 - smoothstep(0.0, 0.016, abs(sd))) * (1.0 - expand);
+  // footage inside the panel, slightly zoomed, scanlined and cyan-washed
+  vec2 inUv = vec2(0.5) + (uv - vec2(0.5)) * 0.92;
+  vec3 inner = getColor(fold(inUv)).rgb;
+  float scan = 0.5 + 0.5 * sin(uv.y * 120.0 + time * 6.2832);
+  inner = inner * 1.1 + vec3(0.05, 0.08, 0.12);
+  inner = mix(inner, vec3(0.3, 0.8, 1.0), scan * 0.18);
+  c = mix(c, inner, panel * am * fade);
+  // blurred floor reflection beneath the panel
+  float below = smoothstep(-halfH - 0.005, -halfH - 0.05, q.y) * (1.0 - panel) * fade * (1.0 - expand);
+  vec2 rUv = vec2(uv.x, 2.0 * (0.5 - halfH) - uv.y);
+  vec3 refl = blurDisc(fold(rUv), 0.025).rgb;
+  refl *= 0.55;
+  float reflFade = 1.0 - smoothstep(0.0, 0.30, -halfH - q.y);
+  c = mix(c, refl, below * reflFade * am * 0.7);
+  // border glow and the fade-in from black
+  c = mix(c, vec3(0.85, 0.9, 1.0), border * am * 0.8 * fade);
+  c = mix(c, c * fade, am);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

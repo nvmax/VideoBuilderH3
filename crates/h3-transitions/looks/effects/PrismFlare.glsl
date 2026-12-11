@@ -10,16 +10,35 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.3);
-  float d = uv.x - pos * 1.3 + 0.15;
+  float am = amount;
+  // One fade-in -> peak -> fade-out pulse per loop: a soft out-of-focus
+  // luminous blob fades up from black to a white-hot peak while a rainbow
+  // prism band sweeps across it, then fades back to black.
+  float cyc = fract(time / 2.4);
+  float env = smoothstep(0.02, 0.30, cyc) * (1.0 - smoothstep(0.62, 0.92, cyc));
+  vec2 p = centred(uv);
+  // the footage itself fades up from black and back down
+  c = mix(c, c * mix(0.30, 1.0, env), am);
+  // soft out-of-focus luminous blob, white-hot at the peak
+  float rr = length(p * vec2(1.0, 1.25));
+  float blob = exp(-rr * rr * 5.5) * (0.35 + 0.65 * env);
+  vec3 blobCol = mix(vec3(1.0, 0.82, 0.60), vec3(1.0, 0.98, 0.95), env);
+  c += blobCol * blob * am;
+  // the prism band sweeps across the blob: orange/amber left, blue/cyan
+  // right, magenta/violet trailing above
+  float pos = mix(-0.65, 0.65, smoothstep(0.12, 0.78, cyc));
+  float d = p.x - pos;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    float off = (fi - 1.0) * 0.04;
-    float band = smoothstep(0.12, 0.0, abs(d + off));
+    float off = (fi - 1.0) * 0.05;
+    float band = smoothstep(0.14, 0.0, abs(d + off)) * smoothstep(0.55, 0.05, abs(p.y));
     vec3 col = hsv2rgb(vec3(0.0 + fi * 0.33, 0.8, 1.0));
-    c += col * band * amount * 0.3;
+    c += col * band * env * am * 0.5;
   }
-  float core = smoothstep(0.04, 0.0, abs(d));
-  c += vec3(1.0) * core * amount * 0.5;
+  float topBand = smoothstep(0.10, 0.0, abs(p.y - 0.16)) * smoothstep(0.30, 0.0, abs(d));
+  c += hsv2rgb(vec3(0.83, 0.75, 1.0)) * topBand * env * am * 0.4;
+  // white core riding the sweep
+  float core = smoothstep(0.05, 0.0, abs(d)) * smoothstep(0.45, 0.05, abs(p.y));
+  c += vec3(1.0) * core * env * am * 0.6;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

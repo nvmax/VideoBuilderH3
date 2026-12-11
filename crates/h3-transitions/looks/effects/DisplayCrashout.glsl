@@ -9,21 +9,52 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float am = amount;
+  // Intermittent crash bursts: 1 s slots, each firing a ~0.5 s burst with
+  // smooth fades so nothing snaps at the sample instant.
+  float slot = fract(time + 0.05);
+  float burst = smoothstep(0.0, 0.05, slot) * (1.0 - smoothstep(0.42, 0.55, slot));
+  float gate = 0.30 + 0.70 * burst;
   float tick = floor(time * 14.0);
-  vec2 p = uv;
   vec3 c = getColor(uv).rgb;
+  // Grey scanline base the crash strobes over.
+  float scan = 0.5 + 0.5 * sin(uv.y * 420.0);
+  float gl = luma(c);
+  c = mix(c, vec3(gl) * 0.55 + vec3(0.10) + vec3(0.06) * scan, burst * 0.55 * am);
   // Displaced blocks: horizontal bands shoved sideways on the beat.
   for (int b = 0; b < 30; b++) {
     float fb = float(b);
     float y0 = hash11(fb * 3.1 + tick);
     float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
     float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.05;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
+    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.06;
+    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band * gate * am);
   }
-  // RGB split on the whole frame.
-  float sp = 0.03 * (0.5 + 0.5 * sin(time * 9.0));
+  // Pixel-sort streaks: bright pixels smeared downward into columns.
+  vec3 sorted = c;
+  for (int k = 1; k <= 6; k++) {
+    vec3 s = getColor(fold(vec2(uv.x, uv.y + float(k) * 0.022))).rgb;
+    sorted = max(sorted, s * 0.9);
+  }
+  c = mix(c, sorted, burst * 0.5 * am);
+  // Vertical colour-bar streaks strobing during the burst.
+  float barCell = floor(uv.x * 11.0);
+  float barOn = step(0.72, hash21(vec2(barCell, tick * 0.5)));
+  float barH = 0.25 + 0.75 * hash21(vec2(barCell, tick));
+  float bar = barOn * smoothstep(1.0 - barH, 1.0 - barH - 0.08, uv.y);
+  vec3 barCol = mix(vec3(1.0, 0.15, 0.35), vec3(0.9, 0.1, 0.9), hash21(vec2(barCell, tick + 3.0)));
+  c += barCol * bar * burst * 0.30 * am;
+  // Red/magenta pixel-grid noise flicker.
+  vec2 cell = floor(uv * vec2(ratio, 1.0) * 90.0);
+  float gn = hash21(cell + tick * 1.7);
+  vec3 gridCol = mix(vec3(0.9, 0.1, 0.25), vec3(0.85, 0.1, 0.75), step(0.5, gn));
+  c = mix(c, gridCol, step(0.88, gn) * gate * 0.35 * am);
+  // RGB split on the whole frame, pulsing.
+  float sp = 0.03 * (0.5 + 0.5 * sin(time * 6.2832)) * gate * am;
   c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
   c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
+  // White flash spikes on the hardest ticks of a burst.
+  float flash = burst * step(0.78, hash11(tick * 2.3)) * 0.5;
+  c += vec3(1.0) * flash * am;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,10 +9,50 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  c = sharpenAt(uv, c, amount);
+  float am = amount;
+  // Slow scripted position drift of the whole picture.
+  vec2 duv = uv + vec2(0.006 * sin(time * 1.0472), 0.004 * sin(time * 2.0944 + 1.0)) * am;
+  vec3 c = getColor(fold(duv)).rgb;
+  // Initial hue sweep: one full hue rotation per 6 s loop, blended by amount.
+  float cyc = fract(time / 6.0);
+  float ha = cyc * 6.2832;
+  vec3 yiq = vec3(dot(c, vec3(0.299, 0.587, 0.114)),
+                  dot(c, vec3(0.596, -0.274, -0.322)),
+                  dot(c, vec3(0.211, -0.523, 0.312)));
+  float cs = cos(ha), sn = sin(ha);
+  vec3 rot = vec3(yiq.x, yiq.y * cs - yiq.z * sn, yiq.y * sn + yiq.z * cs);
+  vec3 hued = vec3(rot.x + 0.956 * rot.y + 0.621 * rot.z,
+                   rot.x - 0.272 * rot.y - 0.647 * rot.z,
+                   rot.x + 1.103 * rot.y - 0.312 * rot.z);
+  c = mix(c, hued, am);
+  // Sharpened picture (inline four-tap unsharp) with a STATIC glowing edge.
+  vec2 o = vec2(0.0035 / ratio, 0.0035);
+  vec3 blur = (getColor(fold(uv + vec2(o.x, 0.0))).rgb + getColor(fold(uv - vec2(o.x, 0.0))).rgb
+             + getColor(fold(uv + vec2(0.0, o.y))).rgb + getColor(fold(uv - vec2(0.0, o.y))).rgb) * 0.25;
+  c = c + (c - blur) * am * 2.5;
   float e = edgeAt(uv, 0.003);
-  float pulse = 0.6 + 0.4 * sin(time * 4.0);
-  c += vec3(0.5, 0.7, 1.0) * smoothstep(0.3, 0.7, e) * pulse * amount * 0.4;
+  c += vec3(0.5, 0.7, 1.0) * smoothstep(0.3, 0.7, e) * am * 0.4;
+  // Film-damage overlay, reshuffled every frame (24 Hz tick).
+  float tick = floor(time * 24.0);
+  // White specks.
+  vec2 cell = floor(uv * vec2(ratio, 1.0) * 150.0);
+  float sn2 = hash21(cell + tick * 13.7);
+  c += vec3(0.9) * step(0.986, sn2) * am;
+  // Dust blobs.
+  for (int b = 0; b < 5; b++) {
+    float fb = float(b);
+    vec2 bp = vec2(hash21(vec2(fb, tick + 1.0)), hash21(vec2(fb + 7.0, tick + 2.0)));
+    float br = 0.008 + 0.02 * hash21(vec2(fb, tick + 3.0));
+    float blob = 1.0 - smoothstep(br * 0.4, br, length((uv - bp) * vec2(ratio, 1.0)));
+    c = mix(c, vec3(0.82, 0.80, 0.76), blob * 0.5 * am);
+  }
+  // Vertical scratch lines jumping position every frame.
+  for (int s = 0; s < 3; s++) {
+    float fs = float(s);
+    float sx = hash11(fs * 5.7 + tick * 3.1);
+    float line = smoothstep(0.0016, 0.0, abs(uv.x - sx));
+    float broken = step(0.35, hash21(vec2(floor(uv.y * 26.0), fs + tick)));
+    c += vec3(0.95, 0.93, 0.88) * line * broken * (0.35 + 0.4 * hash11(fs + tick)) * am;
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

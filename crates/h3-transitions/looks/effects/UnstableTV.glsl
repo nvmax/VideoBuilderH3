@@ -9,24 +9,45 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float am = amount;
+  // Rounded-rect CRT screen with a lens curve, jitter, rolling glitch bars
+  // tinted desaturated green with red/magenta, and an intensity envelope
+  // swelling to a bright multi-band peak and collapsing to near-black troughs.
+  vec2 p = centred(uv);
+  vec2 aq = abs(p) - vec2(ratio * 0.46, 0.455);
+  float sd = length(max(aq, vec2(0.0))) + min(max(aq.x, aq.y), 0.0) - 0.10;
+  float screen = 1.0 - smoothstep(-0.006, 0.006, sd);
+  // barrel lens curve through the tube
+  float r2 = dot(p, p);
+  vec2 luv = uv + p * r2 * 0.05 * am;
+  // intensity envelope: bright multi-band peak, near-black troughs
+  float env = 0.30 + 0.70 * (0.5 + 0.5 * sin(time * 1.2566 - 1.2));
   float tick = floor(time * 9.0);
-  // A loose picture: jitter, occasional big vertical slips and a rolling bar.
   float jitter = (hash21(vec2(tick, 1.0)) - 0.5) * 0.018;
   float slip = step(0.9, hash21(vec2(tick, 2.0))) * (hash21(vec2(tick, 3.0)) - 0.5) * 0.14;
-  vec2 duv = uv + vec2(jitter, jitter * 0.35 + slip) * amount;
+  vec2 duv = luv + vec2(jitter, jitter * 0.35 + slip) * am * env;
   vec3 c = getColor(fold(duv)).rgb;
-  float bar = exp(-pow((fract(uv.y - time * 0.35) - 0.5) * 5.0, 2.0));
-  c *= 1.0 - bar * 0.4 * amount;
-  c += vec3(0.95) * bar * 0.14 * amount;
-  // Tear lines: a few bright horizontal dislocations.
+  // rolling horizontal glitch bars drifting and wrapping, green/red tinted
+  float bar1 = exp(-pow((fract(uv.y - time * 0.35) - 0.5) * 5.0, 2.0));
+  float bar2 = exp(-pow((fract(uv.y * 1.7 + time * 0.52 + 0.3) - 0.5) * 7.0, 2.0));
+  float bars = max(bar1, bar2 * env);
+  float tint = hash21(vec2(floor(uv.y * 14.0), tick));
+  vec3 barCol = mix(vec3(0.45, 0.90, 0.55), vec3(0.95, 0.25, 0.55), step(0.6, tint));
+  float bl = luma(c);
+  c = mix(c, barCol * (bl * 1.3 + 0.12), bars * env * am * 0.8);
+  // tear lines with channel swaps
   float tear_band = floor(uv.y * 24.0);
-  float tear = step(0.94, hash21(vec2(tear_band, floor(time * 8.0)))) * amount;
-  c = mix(c, c.gbr * 1.2 + 0.1, tear * 0.5);
-  // Noise and tape lines.
-  c += (vnoise(uv * vec2(ratio, 1.0) * 220.0 + tick * 5.0) - 0.5) * 0.14 * amount;
-  c *= 1.0 - 0.06 * amount * (0.5 + 0.5 * sin(uv.y * 380.0));
-  // A loose colour head now and then.
+  float tear = step(0.94, hash21(vec2(tear_band, floor(time * 8.0)))) * am;
+  c = mix(c, c.gbr * 1.2 + 0.1, tear * 0.5 * env);
+  // noise, tape lines and a loose colour head
+  c += (vnoise(uv * vec2(ratio, 1.0) * 220.0 + tick * 5.0) - 0.5) * 0.14 * am * env;
+  c *= 1.0 - 0.06 * am * (0.5 + 0.5 * sin(uv.y * 380.0));
   float head = step(0.85, hash21(vec2(tick, 7.0)));
-  c = mix(c, c.gbr, head * 0.3 * amount);
+  c = mix(c, c.gbr, head * 0.3 * am * env);
+  // envelope brightness: peak lifts the picture, troughs collapse to black
+  c = mix(c, c * mix(0.45, 1.10, env), am);
+  // CRT silhouette: outside the rounded rect is black, edge falls off
+  c = mix(c, c * screen, am);
+  c = mix(c, c * (1.0 - 0.5 * smoothstep(0.30, 0.50, sd + 0.10)), am);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

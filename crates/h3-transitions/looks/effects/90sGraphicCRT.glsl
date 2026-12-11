@@ -9,10 +9,44 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float scan = 0.5 + 0.5 * sin(uv.y * 200.0 + time * 4.0);
-  c *= 1.0 - 0.25 * amount * scan;
-  float n = hash21(floor(uv * vec2(ratio, 1.0) * 200.0) + floor(time * 24.0));
-  c += (n - 0.5) * 0.4 * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float tick = floor(time * 12.0);
+  // Glitch-signal displacement: horizontal bands nudged sideways, re-rolled each tick.
+  vec2 guv = uv;
+  for (int b = 0; b < 6; b++) {
+    float fb = float(b);
+    float y0 = hash11(fb * 3.7 + tick * 1.3);
+    float bh = 0.04 + 0.08 * hash11(fb * 9.1 + tick * 0.7);
+    float gate = smoothstep(0.45, 0.65, hash11(fb * 5.3 + tick * 2.0));
+    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * gate;
+    float shift = (hash11(fb * 7.9 + tick) - 0.5) * 0.09 * amt;
+    guv = mix(guv, vec2(uv.x + shift * band, uv.y), band);
+  }
+  // Mosaic pixelation blocks: block size churns with time, always partly on.
+  float mPulse = 0.5 + 0.5 * sin(time * 1.7);
+  float cells = mix(150.0, 42.0, mPulse);
+  vec2 mgrid = vec2(ratio, 1.0) * cells;
+  vec2 muv = (floor(guv * mgrid) + 0.5) / mgrid;
+  vec3 base = getColor(guv).rgb;
+  vec3 mos = getColor(muv).rgb;
+  vec3 c = mix(base, mos, (0.35 + 0.65 * mPulse) * amt);
+  // Edge glow along detected edges, pulsing.
+  float edge = edgeAt(guv, 0.006);
+  float glow = smoothstep(0.15, 0.6, edge);
+  float glowPulse = 0.55 + 0.45 * sin(time * 5.0 + 1.0);
+  c += vec3(0.5, 0.9, 1.0) * glow * glowPulse * 0.5 * amt;
+  // Grain texture: fine re-rolled hash plus a coarser noise octave.
+  float g1 = hash21(floor(guv * vec2(ratio, 1.0) * 320.0) + tick * 7.0);
+  float g2 = vnoise(guv * vec2(ratio, 1.0) * 180.0 + tick * 3.0);
+  c += (g1 - 0.5) * 0.22 * amt + (g2 - 0.5) * 0.12 * amt;
+  // LUT-style grade: slight desat, contrast lift, warm highs, cool lows.
+  float l = luma(c);
+  c = mix(c, vec3(l), 0.12 * amt);
+  c = (c - 0.5) * (1.0 + 0.18 * amt) + 0.5;
+  c += vec3(0.05, 0.02, -0.03) * amt * smoothstep(0.4, 1.0, l);
+  c += vec3(-0.02, 0.0, 0.05) * amt * (1.0 - smoothstep(0.0, 0.5, l));
+  // Scanline darkening drifting with time (kept, now with a slow roll).
+  float scan = 0.5 + 0.5 * sin(uv.y * 200.0 + time * 4.0 + sin(time * 0.9) * 2.0);
+  c *= 1.0 - 0.25 * amt * scan;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

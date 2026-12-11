@@ -10,20 +10,28 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // cool neon grade (no pink wash)
-  c = mix(c, c * vec3(0.93, 1.00, 1.05), 0.55 * amount);
+  // magenta base grade
+  c = mix(c, c * vec3(1.06, 0.90, 1.02), 0.5 * amount);
   // edge/rim mask from blurred-luminance contrast
   vec4 bl = blurDisc(uv, 0.014);
   float edge = smoothstep(0.03, 0.28, abs(luma(c) - luma(bl.rgb)));
-  // highlight bloom threshold
   vec4 bl2 = blurDisc(uv, 0.028);
   float bloom = smoothstep(0.58, 0.95, luma(bl2.rgb));
-  // neon flicker: always-on base + wide pulse (clearly visible at t~0.45)
-  float fl = 0.62 + 0.26 * sin(time * 5.7) + 0.12 * sin(time * 12.3 + 1.7);
-  fl *= 0.90 + 0.20 * vnoise(vec2(time * 6.0, 3.5));
+  // Irregular strobe rhythm: hashed beats over sines, never fully off.
+  float beat = hash11(floor(time * 9.0));
+  float strobe = 0.45 + 0.55 * step(0.35, beat);
+  float fl = (0.55 + 0.30 * sin(time * 5.7) + 0.15 * sin(time * 12.3 + 1.7)) * strobe;
+  fl *= 0.85 + 0.30 * vnoise(vec2(time * 7.0, 3.5));
+  // Brief accent spikes on their own hashed beats.
+  float gBeat = hash11(floor(time * 5.0) + 11.0);
+  float greenSpike = smoothstep(0.72, 0.95, gBeat) * (0.5 + 0.5 * sin(time * 23.0));
+  float cBeat = hash11(floor(time * 6.0) + 29.0);
+  float cyanSpike = smoothstep(0.75, 0.97, cBeat) * (0.5 + 0.5 * sin(time * 19.0 + 2.0));
   float glow = (edge * 0.85 + bloom * 0.75) * fl * amount;
-  c += vec3(0.15, 0.95, 1.00) * glow;
-  // subtle chromatic neon fringe along edges
+  c += vec3(1.00, 0.25, 0.75) * glow;
+  c += vec3(0.30, 1.00, 0.45) * glow * greenSpike * 0.8;
+  c += vec3(0.75, 1.00, 1.00) * glow * cyanSpike * 0.9;
+  // subtle chromatic fringe along edges
   vec2 dir = uv - 0.5;
   float fr = 0.0045 * amount * fl;
   c.r = mix(c.r, getColor(uv + dir * fr).r, edge * 0.8);

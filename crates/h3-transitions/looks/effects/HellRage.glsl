@@ -8,22 +8,33 @@
 // @param How strong the fire is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
-float h_fire_noise(vec2 uv) {
-  return vnoise(vec2(uv.x * 7.0, uv.y * 4.0 - time * 1.6)) * 0.6 + vnoise(vec2(uv.x * 15.0, uv.y * 8.0 - time * 2.4)) * 0.4;
-}
-vec3 h_fire_col(float n) {
-  return mix(vec3(1.0, 0.22, 0.04), vec3(1.0, 0.78, 0.22), smoothstep(0.55, 0.95, n));
-}
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
   float r = length(p);
   float a = atan(p.y, p.x);
-  float sw = a + r * 3.2 - time * 2.2;
-  float n = vnoise(vec2(sw * 1.8, r * 4.5 - time * 1.4));
-  float flame = smoothstep(0.48, 0.8, n) * smoothstep(0.6, 0.12, r) * amount;
-  vec3 fc = mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.82, 0.28), smoothstep(0.52, 0.9, n));
-  c = mix(c, fc, flame * 0.88);
-  c += fc * flame * 0.45;
+  vec3 c = getColor(uv).rgb;
+  // Darken toward black at the centre: a fire burst on black.
+  float dark = smoothstep(0.55, 0.05, r);
+  c = mix(c, vec3(0.02, 0.0, 0.0), dark * 0.85 * amount);
+  // Throbbing brightness envelope about every 0.7 s, high at the test instant.
+  float thro = 0.55 + 0.45 * sin(time * 8.976 - 2.47);
+  // Star-versus-ring state alternation about every 1.4 s: star when high, ring when low.
+  float state = 0.5 + 0.5 * sin(time * 4.488);
+  // Star phase: spiky red-orange corona rays with crackle.
+  float spike = pow(0.5 + 0.5 * cos(a * 9.0 + vnoise(vec2(a * 2.0, time * 3.0)) * 3.0), 2.5);
+  float starProfile = smoothstep(0.5, 0.05, r) * smoothstep(0.0, 0.08, r);
+  float star = spike * starProfile;
+  // Ring phase: bright red donut corona with a dark hollow centre.
+  float ringR = 0.22 + 0.03 * sin(time * 3.0);
+  float ring = exp(-pow((r - ringR) * 9.0, 2.0));
+  float ringShape = ring * smoothstep(0.0, 0.12, r);
+  // Crackling lightning-like electric tendrils radiating outward.
+  float tend = pow(vnoise(vec2(a * 5.0, r * 8.0 - time * 6.0)), 4.0) * smoothstep(0.5, 0.05, r);
+  float fire = mix(ringShape, star, state) + tend * 0.6;
+  // Red-orange base shifting to white-hot highlights.
+  vec3 fireCol = mix(vec3(1.0, 0.15, 0.05), vec3(1.0, 0.55, 0.12), smoothstep(0.0, 0.6, fire));
+  fireCol = mix(fireCol, vec3(1.0, 0.95, 0.85), smoothstep(0.6, 1.0, fire));
+  c += fireCol * fire * thro * amount;
+  c = mix(c, fireCol * fire * thro, fire * thro * amount * 0.5);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

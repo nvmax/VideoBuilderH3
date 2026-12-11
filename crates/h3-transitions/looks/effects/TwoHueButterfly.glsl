@@ -17,6 +17,11 @@ uniform float size; // = 0.06 (0.03 .. 0.09)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float hx = ratio * 0.5 - 0.03;
+  float hy = 0.5 - 0.03;
+  float topL = 2.0 * hx;
+  float sideL = 2.0 * hy;
+  float total = 2.0 * (topL + sideL);
   for (int i = 0; i < 14; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -25,14 +30,24 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
+    // Perimeter circulation: one full circuit around the frame border per 3 s loop.
+    float s = fract(h1 + time / 3.0);
+    float d = s * total;
+    vec2 pos;
+    vec2 tang;
+    if (d < topL) { pos = vec2(-hx + d, hy); tang = vec2(1.0, 0.0); }
+    else if (d < topL + sideL) { pos = vec2(hx, hy - (d - topL)); tang = vec2(0.0, -1.0); }
+    else if (d < topL + sideL + topL) { pos = vec2(hx - (d - topL - sideL), -hy); tang = vec2(-1.0, 0.0); }
+    else { pos = vec2(-hx, -hy + (d - topL - sideL - topL)); tang = vec2(0.0, 1.0); }
+    // Local bobbing, one whole cycle per loop, amplitude tied to fall and sway.
+    float bobAmp = (0.012 + 0.03 * fall) * sway;
+    pos += vec2(sin(time * 2.094 + h2 * 20.0), cos(time * 2.094 + h3 * 20.0)) * bobAmp;
+    // Face along the direction of travel.
+    float headAng = 0.5 * PI - atan(tang.y, tang.x);
+    vec2 q = rot2(p - pos, headAng);
     float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float flap = abs(sin(time * (5.0 + h3 * 5.0) + h1 * 20.0));
+    // Fast open-close wing flap.
+    float flap = abs(sin(time * (8.0 + h3 * 6.0) + h1 * 20.0));
     vec2 w1 = rot2(vec2(abs(q.x) - sz * 0.3, q.y - sz * 0.12), -0.6);
     float fd = length(w1 / vec2(sz * (0.42 + 0.22 * flap), sz * 0.2));
     float fore = smoothstep(1.0, 0.75, fd);
@@ -43,9 +58,20 @@ vec4 effect(vec2 uv) {
     float bod = smoothstep(sz * 0.1, sz * 0.03, length(q / vec2(sz * 0.09, sz * 0.38)));
     float head = smoothstep(sz * 0.07, sz * 0.02, length(q - vec2(0.0, sz * 0.4)));
     float mask = max(max(wing, bod), head);
-    vec3 col = mix(vec3(0.2, 0.9, 1.0), vec3(1.0, 0.3, 0.8), fract(h1 * 2.0));
+    // Two hues: white/greyscale and green/yellow-green.
+    vec3 col = mix(vec3(0.92, 0.93, 0.96), vec3(0.55, 0.95, 0.35), fract(h1 * 2.0));
     float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+    // Soft glow halo plus a motion trail behind, boosting coverage along the border.
+    float halo = exp(-pow(length(p - pos) / (sz * 1.6), 2.0));
+    c += col * halo * 0.3 * alive;
+    for (int k = 1; k <= 3; k++) {
+      float fk = float(k);
+      vec2 tp = pos - tang * fk * sz * 1.2;
+      float tr = length(p - tp);
+      float tmask = exp(-tr * tr / (sz * sz * 0.6));
+      c += col * tmask * (0.22 / fk) * alive;
+    }
   }
   return vec4(c, 1.0);
 }

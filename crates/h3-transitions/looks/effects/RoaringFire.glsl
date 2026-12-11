@@ -8,22 +8,33 @@
 // @param How strong the fire is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
-float h_fire_noise(vec2 uv) {
-  return vnoise(vec2(uv.x * 7.0, uv.y * 4.0 - time * 1.6)) * 0.6 + vnoise(vec2(uv.x * 15.0, uv.y * 8.0 - time * 2.4)) * 0.4;
-}
-vec3 h_fire_col(float n) {
-  return mix(vec3(1.0, 0.22, 0.04), vec3(1.0, 0.78, 0.22), smoothstep(0.55, 0.95, n));
-}
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  float am = amount;
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float sw = a + r * 3.2 - time * 2.2;
-  float n = vnoise(vec2(sw * 1.8, r * 4.5 - time * 1.4));
-  float flame = smoothstep(0.48, 0.8, n) * smoothstep(0.6, 0.12, r) * amount;
-  vec3 fc = mix(vec3(1.0, 0.3, 0.05), vec3(1.0, 0.82, 0.28), smoothstep(0.52, 0.9, n));
-  c = mix(c, fc, flame * 0.88);
-  c += fc * flame * 0.45;
+  // Rising fire instead of a central vortex: turbulent noise flames climbing
+  // from the bottom, spark streaks flickering upward, glowing ember pulses
+  // along the bottom edge and smoke swirling above.
+  float n1 = vnoise(vec2(p.x * 6.0 + 3.0, p.y * 4.0 - time * 2.0));
+  float n2 = vnoise(vec2(p.x * 13.0 + 8.0, p.y * 9.0 - time * 3.0));
+  float flame = smoothstep(0.46, 0.82, n1 * 0.6 + n2 * 0.4) * smoothstep(0.55, -0.15, p.y);
+  // glowing orange-yellow embers pulsing along the bottom
+  float ember = smoothstep(0.12, -0.45, p.y) * (0.55 + 0.45 * sin(time * 2.3562 + p.x * 9.0));
+  ember *= 0.6 + 0.4 * vnoise(vec2(p.x * 8.0, time * 1.5));
+  // bright spark streaks rising and flickering (vertical noise streaks)
+  float sparkN = vnoise(vec2(p.x * 34.0 + 5.0, p.y * 5.0 - time * 4.0));
+  float spark = smoothstep(0.78, 0.95, sparkN) * smoothstep(0.5, -0.3, p.y);
+  spark *= 0.5 + 0.5 * sin(time * 6.2832 + p.x * 40.0);
+  // turbulent smoke swirling above the fire
+  vec2 sp = rot2(p - vec2(0.0, 0.15), time * 0.7854);
+  float smoke = vnoise(sp * 3.0 + vec2(time * 0.5, -time * 1.0));
+  smoke = smoothstep(0.45, 0.85, smoke) * smoothstep(0.0, 0.45, p.y) * (1.0 - smoothstep(0.45, 0.75, p.y));
+  // red-orange-yellow palette, additive/screen blended over the picture
+  vec3 fc = mix(vec3(1.0, 0.22, 0.04), vec3(1.0, 0.78, 0.22), smoothstep(0.5, 0.9, n1 * 0.6 + n2 * 0.4));
+  c = mix(c, fc, flame * 0.75 * am);
+  c += fc * flame * 0.5 * am;
+  c += vec3(1.0, 0.45, 0.08) * ember * 0.55 * am;
+  c += vec3(1.0, 0.85, 0.45) * spark * 0.8 * am;
+  c = mix(c, c * 0.45 + vec3(0.16, 0.10, 0.08), smoke * 0.6 * am);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

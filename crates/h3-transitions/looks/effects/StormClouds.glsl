@@ -9,14 +9,18 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float amt = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
   float r = length(p);
   float a = atan(p.y, p.x);
-  // spiral twist plus slow rotation: a full-frame vortex
-  float a2 = a + 3.0 * r + time * 0.5 * amount;
+  // Expanding circular iris mask: a feathered disc grows from a point and back over a 4 s loop.
+  float phase = fract(time / 4.0);
+  float maxR = length(vec2(ratio, 1.0)) * 0.6;
+  float irisR = maxR * ease(sin(phase * PI));
+  float iris = smoothstep(irisR, irisR - 0.06, r);
+  // rotating spiral storm vortex with fibrous radial streaks streaming outward; one full swirl per loop
+  float a2 = a + 3.0 * r + time * 1.5708;
   vec2 sp = vec2(cos(a2), sin(a2)) * r;
-  // fibrous radial streaks: noise varies fast across the swirl, slow along radius
   vec2 np = sp * vec2(2.2, 7.0) + vec2(8.0);
   float n1 = vnoise(np);
   float n2 = vnoise(np * 2.1 + 1.7);
@@ -24,14 +28,25 @@ vec4 effect(vec2 uv) {
   float fib = n1 * 0.55 + n2 * 0.3 + n3 * 0.15;
   float rid = 1.0 - abs(2.0 * fib - 1.0);
   float cloud = smoothstep(0.25, 0.85, rid);
-  // dark charcoal filaments with pale wisps, cool and desaturated
   vec3 storm = mix(vec3(0.05, 0.06, 0.08), vec3(0.78, 0.8, 0.84), cloud);
-  c = mix(c, storm, clamp(0.75 * amount, 0.0, 1.0));
-  // small warm bright pocket at the eye of the storm
-  float eye = exp(-r * 7.0);
-  c += vec3(0.85, 0.55, 0.5) * eye * amount * 0.7;
+  // core brightening ramp to a white glow, following the iris envelope
+  float coreRamp = ease(sin(phase * PI));
+  storm += vec3(1.0, 0.95, 0.9) * exp(-r * r * 30.0) * coreRamp * 0.8;
+  // flicker
+  storm *= 0.8 + 0.2 * sin(time * 13.0) * sin(time * 7.0);
+  // compose: storm inside the iris, black outside
+  vec3 c = getColor(uv).rgb;
+  c = mix(c, storm, iris * amt);
+  c = mix(c, vec3(0.0), (1.0 - iris) * amt * 0.9);
+  // fixed blue cross marker at the centre
+  float crossH = smoothstep(0.012, 0.0, abs(p.y)) * step(abs(p.x), 0.05);
+  float crossV = smoothstep(0.012, 0.0, abs(p.x)) * step(abs(p.y), 0.05);
+  c += vec3(0.3, 0.5, 1.0) * max(crossH, crossV) * amt;
   // subtle widened lightning flash
   float flash = pow(0.5 + 0.5 * sin(time * 1.1), 6.0);
-  c += vec3(0.7, 0.75, 0.85) * flash * amount * 0.2;
+  c += vec3(0.7, 0.75, 0.85) * flash * amt * 0.2 * iris;
+  // motion-blur pass on the whole frame
+  vec4 rb = radialBlur(uv, vec2(0.5), 0.015 * amt);
+  c = mix(c, rb.rgb, 0.3 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

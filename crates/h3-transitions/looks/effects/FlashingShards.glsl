@@ -10,18 +10,53 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 5.0);
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i);
-    float cx = hash11(fi * 3.1 + 2.0);
-    float cy = hash11(fi * 5.7 + 3.0);
-    vec2 q = centred(uv) - vec2((cx - 0.5) * ratio, cy - 0.5);
-    float ang = hash11(fi * 7.3) * 6.28318 + tick;
-    vec2 pq = rot2(q, ang);
-    float tri = abs(pq.x) * 0.87 + abs(pq.y) * 0.5 - 0.18;
-    float shard = smoothstep(0.02, -0.02, tri);
-    float on = step(0.6, hash11(fi + tick));
-    c = mix(c, vec3(1.0, 0.95, 0.8), shard * on * amount * 0.5);
+  vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // Beat-synced strobe: one state per beat, nine whole beats per the 3s loop.
+  float beat = floor(lt * 9.0);
+  float bp = fract(lt * 9.0);
+  float state = floor(hash11(beat * 1.73 + 0.37) * 5.0);
+  float d = 10.0;
+  float flashEnv = 0.0;
+  if (state < 0.5) {
+    // Horizontal bar sweeping across the frame over the beat.
+    float barY = mix(-0.62, 0.62, bp);
+    d = abs(p.y - barY) - 0.09;
+  } else if (state < 1.5) {
+    // Popping squares.
+    float grow = 0.03 + 0.10 * smoothstep(0.0, 0.35, bp) * (1.0 - smoothstep(0.65, 1.0, bp));
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      vec2 sc = vec2((hash11(fi * 3.1 + beat * 1.1) - 0.5) * ratio * 0.8, hash11(fi * 5.7 + beat * 1.7) - 0.5);
+      vec2 q = abs(p - sc) - vec2(grow, grow * 0.8);
+      d = min(d, max(q.x, q.y));
+    }
+  } else if (state < 2.5) {
+    // Vertical panels sliding in from the left and right edges.
+    float slide = ease(clamp(bp * 1.5, 0.0, 1.0));
+    float pw = slide * ratio * 0.32;
+    float dl = max(p.x - (-ratio * 0.5 + pw), (-ratio * 0.5 - 0.06) - p.x);
+    float dr = max((ratio * 0.5 + 0.06) - p.x, p.x - (ratio * 0.5 - pw));
+    d = min(dl, dr);
+  } else if (state < 3.5) {
+    // Full-frame white flash punctuating the loop.
+    flashEnv = smoothstep(0.0, 0.1, bp) * (1.0 - smoothstep(0.4, 0.85, bp));
+  } else {
+    // Rotating triangular shards flashing on the beat.
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      vec2 sc = vec2((hash11(fi * 3.1 + 2.0) - 0.5) * ratio, hash11(fi * 5.7 + 3.0) - 0.5);
+      float ang = hash11(fi * 7.3) * 6.2831853 + lt * 6.2831853;
+      vec2 pq = rot2(p - sc, ang);
+      d = min(d, abs(pq.x) * 0.87 + abs(pq.y) * 0.5 - 0.16);
+    }
   }
+  float core = 1.0 - smoothstep(-0.015, 0.015, d);
+  float halo = (1.0 - smoothstep(0.015, 0.075, d)) - core;
+  // Dark drop-shadow ring, then the white graphic with a soft radiance glow.
+  c = mix(c, vec3(0.05, 0.05, 0.06), clamp(halo, 0.0, 1.0) * amount * 0.6);
+  c = mix(c, vec3(1.0, 0.98, 0.94), clamp(core, 0.0, 1.0) * amount);
+  c += vec3(1.0, 0.97, 0.9) * clamp(halo, 0.0, 1.0) * amount * 0.25;
+  c = mix(c, vec3(1.0, 0.97, 0.9), flashEnv * amount * 0.9);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

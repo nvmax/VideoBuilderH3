@@ -9,22 +9,45 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 12.0);
+  float tick = floor(time * 25.0);
   vec2 weave = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.005;
   vec3 c = getColor(fold(uv + weave)).rgb;
+  // Grain re-randomises every frame.
   float g = vnoise(uv * vec2(ratio, 1.0) * 260.0 + tick * 7.0) * 0.6 + vnoise(uv * vec2(ratio, 1.0) * 620.0 + tick * 13.0) * 0.4;
   c += (g - 0.5) * 0.35 * amount;
+  // Dust specks jumping per frame.
+  for (int s = 0; s < 8; s++) {
+    float fs = float(s);
+    float dx = hash11(fs * 3.1 + tick * 2.0);
+    float dy = hash11(fs * 6.7 + tick * 3.0);
+    float gate = step(0.5, hash11(fs * 9.3 + tick));
+    float dark = step(0.5, hash11(fs * 4.1 + tick));
+    float d = length((uv - vec2(dx, dy)) * vec2(ratio, 1.0));
+    float speck = smoothstep(0.006, 0.0, d) * gate;
+    c = mix(c, mix(vec3(0.9), vec3(0.1), dark), speck * amount * 0.6);
+  }
+  // Curved top-edge scratch arcs.
   for (int s = 0; s < 3; s++) {
     float fs = float(s);
+    float cx = hash11(fs * 5.3 + tick * 1.7);
+    float appear = step(0.5, hash11(fs * 2.9 + tick * 4.0));
+    vec2 ctr = vec2(cx, 1.35);
+    float rad = 0.55 + 0.2 * hash11(fs * 8.1 + tick);
+    float d = abs(length((uv - ctr) * vec2(ratio, 1.0)) - rad);
+    float arc = smoothstep(0.0025, 0.0, d) * appear * step(0.78, uv.y);
+    c += vec3(0.9) * arc * amount * (0.4 + 0.6 * hash11(fs + tick));
+  }
+  // Vertical scratch streaks appearing and disappearing per frame.
+  for (int s = 0; s < 4; s++) {
+    float fs = float(s);
     float sx = hash11(fs * 7.0 + tick * 3.0);
-    float appear = step(0.72, hash11(fs + tick * 5.0));
-    float d = abs(uv.x - sx);
+    float appear = step(0.5, hash11(fs + tick * 5.0));
+    float wob = sin(uv.y * 40.0 + tick) * 0.002;
+    float d = abs(uv.x - sx - wob);
     c += vec3(0.92) * smoothstep(0.0022, 0.0, d) * appear * amount * (0.4 + 0.6 * hash11(fs + tick));
     c -= vec3(0.25) * smoothstep(0.006, 0.0, abs(d - 0.004)) * appear * amount * 0.5;
   }
-  c *= 1.0 - 0.1 * amount * hash21(vec2(tick, 9.0));
-  float l = luma(c);
-  c = mix(c, vec3(l), 0.4 * amount);
-  c = c * (1.0 - 0.28 * amount) + vec3(0.06, 0.06, 0.07) * amount;
+  // Minimal brightness flicker only: no desaturation, no darken, no vignette pulse.
+  c *= 1.0 - 0.03 * amount * hash21(vec2(tick, 9.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

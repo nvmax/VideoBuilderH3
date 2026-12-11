@@ -9,23 +9,34 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(fold(uv)).rgb;
-  float bw = luma(c);
-  // Strobe rhythm: hashed beats, about 2.5 hard cuts per second.
+  // Wave-warp distortion: swells and relaxes mid-clip.
+  float swell = 0.5 + 0.5 * sin(time * 0.9 + 0.4);
+  float warp = 0.012 * swell * amount;
+  vec2 wuv = uv;
+  wuv.x += sin(uv.y * 30.0 + time * 3.0) * warp;
+  wuv.y += sin(uv.x * 22.0 - time * 2.0) * warp * 0.6;
+  // Small push-in crop jumps on strong beats.
   float beat = hash11(floor(time * 2.5));
+  float jump = step(0.86, beat) * 0.03 * amount;
+  vec2 zpv = (wuv - 0.5) * (1.0 - jump) + 0.5;
+  vec3 c = getColor(fold(zpv)).rgb;
+  // Lens chromatic aberration: radial split growing toward the edges.
+  vec2 dir = zpv - 0.5;
+  float ca = 0.004 * amount * (0.5 + length(dir) * 2.0);
+  c = vec3(
+    getColor(fold(zpv + dir * ca)).r,
+    c.g,
+    getColor(fold(zpv - dir * ca)).b
+  );
+  float bw = luma(c);
   float mono = step(0.86, beat);
   float on = step(0.42, beat);
-  // "Off" state: the old B&W grade sunk to dark red.
   vec3 darkRed = vec3(bw) * vec3(0.92, 0.20, 0.14) * 1.9;
   vec3 grey = vec3(bw) * vec3(0.98, 0.98, 1.02);
-  // "On" state: saturated colour with a slight overexposure.
   vec3 pop = mix(vec3(bw), c, 1.5);
   pop = clamp(pow(max(pop, vec3(0.0)), vec3(0.78)) * 1.18 + vec3(0.02), 0.0, 1.0);
   vec3 strobed = mix(darkRed, pop, on);
-  // The occasional pure B&W beat - the "BW" cut itself.
   strobed = mix(strobed, grey * 1.12, mono);
-  // Baseline floor: part of the mono treatment stays in the bright beats and part of
-  // the red treatment stays in the dark ones, so any single frame reads as this look.
   strobed = mix(strobed, vec3(luma(strobed)) * vec3(1.06, 0.92, 0.82), 0.18);
   c = mix(c, strobed, amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);

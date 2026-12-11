@@ -9,37 +9,46 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
   float am = amount;
-
-  // cool cyan-azure cast over everything
+  float lt = fract(time / 3.0);
+  // Exposure/glow pulses: darker vs brighter washed frames, whole cycles per loop.
+  float pulse = 0.5 + 0.5 * sin(lt * 6.2831853 + sin(lt * 6.2831853 * 2.0) * 0.8);
+  // Chromatic distortion: the channels split slightly, widening with the pulse.
+  vec2 chroma = vec2((0.0035 + 0.003 * pulse) * am, 0.0);
+  vec3 c;
+  c.r = getColor(fold(uv + chroma)).r;
+  c.g = getColor(uv).g;
+  c.b = getColor(fold(uv - chroma)).b;
+  // Cool cyan-azure cast over everything, desaturated, shadows pushed toward navy.
   vec3 blue = c * vec3(0.55, 0.78, 1.10);
   c = mix(c, blue, 0.55 * am);
-
-  // desaturate + push shadows toward navy
   float l = luma(c);
   c = mix(vec3(l), c, 1.0 - 0.35 * am);
   c = mix(c, vec3(0.06, 0.10, 0.22), (1.0 - smoothstep(0.0, 0.45, l)) * 0.45 * am);
-
-  // dim, moody exposure
-  c *= mix(1.0, 0.82, am);
-
-  // ghostly bloom around highlights
+  // Dim, moody exposure that pulses between darker and brighter washed frames.
+  c *= mix(1.0, mix(0.68, 1.10, pulse), am);
+  // Subtle cyan-magenta Colorama hue drift.
+  float drift = 0.5 + 0.5 * sin(lt * 6.2831853);
+  vec3 cyanT = c * vec3(0.82, 1.04, 1.10);
+  vec3 magT = c * vec3(1.10, 0.80, 1.04);
+  c = mix(c, mix(cyanT, magT, drift), 0.35 * am);
+  // Ghostly bloom hugging the outline plus a deep glow aura.
   vec4 bl = blurDisc(uv, 0.05);
   float hi = smoothstep(0.45, 0.9, luma(bl.rgb));
   c += bl.rgb * hi * vec3(0.35, 0.5, 0.7) * 0.35 * am;
-
-  // soft halo behind the subject's head/shoulders
+  vec4 deep = blurDisc(uv, 0.11);
+  c += deep.rgb * vec3(0.16, 0.24, 0.40) * (0.25 + 0.35 * pulse) * am;
+  // Brighter halo behind the head.
   float halo = exp(-length(centred(uv) - vec2(0.0, 0.12)) * 3.2);
-  c += vec3(0.10, 0.16, 0.28) * halo * 0.5 * am;
-
-  // pronounced vignette
+  c += vec3(0.10, 0.16, 0.28) * halo * (0.4 + 0.3 * pulse) * am;
+  // Pronounced vignette.
   float vig = 1.0 - smoothstep(0.30, 1.0, length(centred(uv)));
   c *= mix(1.0, vig, 0.55 * am);
-
-  // faint unstable shimmer (subtle flicker)
-  float fl = 0.97 + 0.03 * sin(time * 9.0) * hash11(floor(time * 7.0) + 1.3);
+  // Fine grain shimmering every frame plus the unstable flicker.
+  float gtick = floor(lt * 90.0);
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 420.0) + gtick * 11.7);
+  c += (grain - 0.5) * 0.09 * am;
+  float fl = 0.94 + 0.06 * sin(lt * 6.2831853 * 3.0) * hash11(floor(lt * 21.0) + 1.3);
   c *= mix(1.0, fl, am);
-
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

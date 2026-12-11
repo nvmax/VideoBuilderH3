@@ -17,6 +17,11 @@ uniform float glitter; // = 0.6 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // Burst-and-dissipate cycle: pieces launch up and out from the bottom
+  // centre, expand to a dense full-frame field, then scatter and fade back
+  // to empty, and the loop restarts clean.
+  float cyc = fract(time * (0.10 + fall * 2.0));
+  float env = smoothstep(0.0, 0.12, cyc) * (1.0 - smoothstep(0.62, 1.0, cyc));
   for (int i = 0; i < 80; i++) {
     float alive = step(float(i) + 0.5, float(confetti));
     float fi = float(i);
@@ -25,12 +30,14 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 8.3 + 1.7);
     float h4 = hash11(fi * 3.7 + 5.3);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.45 + depth * 1.1));
-    float sway_x = sin(time * (0.8 + h4 * 1.6) + h3 * 25.0) * (0.03 + 0.08 * h2);
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
+    float age = fract(cyc + h2);
+    // Launch fan from the bottom centre, then gravity pulls the field down.
+    float vx = (h1 * 2.0 - 1.0) * (0.55 + 0.5 * depth);
+    float vy = 0.75 + 0.85 * h3;
+    float x = vx * age * 1.15 + sin(age * 12.5664 + h3 * 25.0) * 0.03;
+    float y = -0.52 + vy * age * 1.05 - 0.95 * age * age;
     float sz = 0.014 + 0.016 * depth;
-    float spin = time * (1.5 + h3 * 3.5) * tumble + h2 * 6.28;
+    float spin = age * (4.0 + h3 * 6.0) * tumble + h2 * 6.28;
     float flip = abs(cos(spin));
     vec2 q = rot2(p - vec2(x, y), spin * 0.8);
     // The piece flips over like a coin: its width squeezes to an edge.
@@ -39,11 +46,12 @@ vec4 effect(vec2 uv) {
     // Gold foil, with the occasional silver fleck.
     vec3 gold = mix(vec3(1.0, 0.82, 0.25), vec3(1.0, 0.68, 0.18), h3);
     gold = mix(gold, vec3(0.92, 0.9, 0.82), step(0.86, h2));
-    // A glint runs along the middle of a piece when it faces the light,
-    // not a whole white rectangle.
+    // A glint runs along the middle of a piece when it faces the light.
     float glint = pow(flip, 16.0) * glitter * step(0.5, h3) * smoothstep(0.9, 0.15, abs(q.y) / (sz * 0.45));
     vec3 col = gold * (0.75 + 0.5 * flip) + vec3(1.0, 0.98, 0.9) * glint;
-    float alpha = piece * (0.7 + 0.3 * depth);
+    // Pieces fade as they scatter at the end of their flight.
+    float fade = 1.0 - smoothstep(0.55, 0.95, age);
+    float alpha = piece * (0.7 + 0.3 * depth) * fade * env;
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);

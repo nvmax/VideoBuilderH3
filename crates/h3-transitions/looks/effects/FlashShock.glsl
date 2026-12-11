@@ -9,40 +9,54 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Flash envelope, near full strength at t ~ 0.45.
-  float pulse = 0.55 + 0.45 * sin(time * 3.1);
-  float f = clamp(pulse, 0.0, 1.0) * amount;
-
+  float amt = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float phase = fract(time / T);
   vec2 p = centred(uv);
   float r = length(p);
-  float ang = atan(p.y, p.x);
-
-  // Slight impact zoom on the picture.
-  vec3 c = getColor(fold(uncentred(p * (1.0 + 0.045 * f)))).rgb;
-
-  // Cool cyan grade and heavy vignette.
+  // One-shot cycle envelopes: expand then whiteout then glitch afterimage then fade to noise.
+  float expand = smoothstep(0.0, 0.35, phase);
+  float whiteout = smoothstep(0.30, 0.45, phase) * (1.0 - smoothstep(0.45, 0.55, phase));
+  float glitch = smoothstep(0.50, 0.60, phase) * (1.0 - smoothstep(0.68, 0.75, phase));
+  float fade = smoothstep(0.70, 1.0, phase);
+  // Overlay opacity fades 100 to 0 and re-enters smoothly so the loop point is clean.
+  float overlayOp = (1.0 - fade) * smoothstep(0.0, 0.06, phase);
+  // CCLens radius animation: ring expands then tightens.
+  float ringR = 0.10 + 0.30 * expand - 0.12 * smoothstep(0.35, 0.55, phase);
+  // Prism globalTransform unwinds toward zero over the cycle.
+  float prism = (1.0 - phase) * PI * 0.5 * overlayOp;
+  vec2 rp = rot2(p, prism);
+  float rr = length(rp);
+  float rang = atan(rp.y, rp.x);
+  vec3 c = getColor(fold(uncentred(p * (1.0 + 0.05 * expand)))).rgb;
   vec2 q = p * 2.0 / vec2(ratio, 1.0);
-  float rr = length(q);
-  float vig = 1.0 - 0.55 * smoothstep(0.70, 1.35, rr);
+  float vig = 1.0 - 0.55 * smoothstep(0.70, 1.35, length(q));
   c *= vec3(0.88, 0.96, 1.10) * vig;
-
-  // White-hot blown-out core.
-  float dc = r * 7.5;
-  float core = exp(-dc * dc) * f;
-
-  // Glowing ring halo.
-  float dr = (r - 0.24) * 12.0;
-  float ring = exp(-dr * dr) * f;
-
-  // Starburst rays inside the ring.
-  float rays = pow(0.5 + 0.5 * cos(ang * 7.0 + time * 0.7), 3.0);
-  rays *= (1.0 - smoothstep(0.05, 0.30, r)) * f;
-
-  // Anamorphic horizontal streak across the frame.
+  float core = exp(-rr * rr * 56.0) * (0.4 + 0.6 * expand);
+  float dr = (rr - ringR) * 12.0;
+  float ring = exp(-dr * dr);
+  float rays = pow(0.5 + 0.5 * cos(rang * 7.0 + time * 2.094), 3.0) * (1.0 - smoothstep(0.05, 0.35, rr));
+  float fil = pow(vnoise(vec2(rang * 3.0, rr * 6.0 - time * 4.188)), 3.0) * (1.0 - smoothstep(0.0, ringR + 0.1, rr));
   float dy2 = p.y * 46.0;
-  float streak = exp(-dy2 * dy2) * (1.0 - smoothstep(ratio * 0.42, ratio * 0.50, abs(p.x))) * f;
-
-  c += vec3(1.00, 0.99, 0.96) * core;
-  c += vec3(0.72, 0.90, 1.00) * (ring * 0.85 + rays * 0.45 + streak * 0.55);
+  float streak = exp(-dy2 * dy2) * (1.0 - smoothstep(ratio * 0.42, ratio * 0.50, abs(p.x)));
+  float glowAmt = overlayOp * (0.3 + 0.7 * expand);
+  c += vec3(1.00, 0.99, 0.96) * core * glowAmt;
+  c += vec3(0.72, 0.90, 1.00) * (ring * 0.85 + rays * 0.45 + fil * 0.5 + streak * 0.55) * glowAmt;
+  // Full-screen white flash blowout.
+  c = mix(c, vec3(1.0), whiteout * amt);
+  // Posterized pink/blue glitch afterimage.
+  if (glitch > 0.001) {
+    vec3 gc = c;
+    float band = step(0.5, fract(uv.y * 24.0 + time * 3.0));
+    gc = mix(gc, gc.bgr, band * 0.5);
+    gc = floor(gc * 5.0) / 5.0;
+    gc += vec3(0.2, 0.0, 0.3) * band;
+    gc += vec3(0.0, 0.2, 0.4) * (1.0 - band);
+    gc += vec3(0.1) * (hash21(floor(uv * 200.0) + floor(time * 24.0)) - 0.5);
+    c = mix(c, gc, glitch * amt);
+  }
+  // Fade to dark noise.
+  float noise = hash21(floor(uv * vec2(ratio, 1.0) * 200.0) + floor(time * 24.0));
+  c = mix(c, vec3(0.05) + noise * 0.1, fade * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -15,17 +15,59 @@ uniform float amount; // = 1.0 (0.0 .. 2.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // Envelope: stars grow from tiny glints to full size, peak brightness, then fade to black
+  // with a brief dead-gap tail before the restart.
+  float env = smoothstep(0.02, 0.20, lt) * (1.0 - smoothstep(0.70, 0.86, lt));
+  // The orbit plane tips from face-on through edge-on and back, plus an in-plane swirl, one
+  // whole cycle per loop.
+  float tilt = lt * 6.2831853;
+  float squash = cos(tilt);
+  float swirl = sin(tilt) * 0.6;
   for (int i = 0; i < 30; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
-    float ang = hash11(fi * 5.7 + 1.3) * 6.28 + time * speed * (0.4 + hash11(fi * 9.1 + 4.7) * 1.2);
-    float rad = 0.1 + 0.32 * hash11(fi * 3.3 + 8.2);
-    vec2 pos = vec2(cos(ang), sin(ang)) * rad;
-    float r = length(p - pos);
-    float star = smoothstep(0.013, 0.004, r);
-    float glow = exp(-r * r * 2600.0);
-    float tw = 0.6 + 0.4 * sin(time * (3.0 + hash11(fi * 7.7 + 2.9) * 5.0) + fi);
-    c += vec3(1.0, 0.94, 0.78) * (star * 1.7 + glow * 0.5) * tw * alive * amount;
+    float side = mod(fi, 2.0) * 2.0 - 1.0;
+    float slot = floor(fi * 0.5);
+    float hR = hash11(fi * 5.7 + 1.3);
+    float hP = hash11(fi * 9.1 + 4.7);
+    float hT = hash11(fi * 3.3 + 8.2);
+    float hS = hash11(fi * 7.7 + 2.9);
+    // Two triads sweeping around hidden centres left and right of the middle.
+    vec2 centre = vec2(side * ratio * 0.26, 0.0);
+    float rad = (0.10 + 0.16 * hR) * (0.5 + slot * 0.35);
+    float orbits = 1.0 + floor(speed * 2.0);
+    float ang = slot * 2.0943951 + lt * 6.2831853 * orbits * side;
+    vec2 orb = vec2(cos(ang), sin(ang)) * rad;
+    // Plane tilt squashes the orbit vertically; the swirl rotates the whole plane.
+    orb = vec2(orb.x, orb.y * squash);
+    orb = rot2(orb, swirl);
+    vec2 pos = centre + orb * (0.35 + 0.65 * env);
+    // Five-pointed star.
+    vec2 q = p - pos;
+    float rr = length(q);
+    float aa = atan(q.y, q.x);
+    float starR = (0.016 + 0.014 * hR) * env * (0.7 + 0.5 * hT);
+    float mR = starR * (0.60 + 0.40 * cos(5.0 * aa));
+    float star = smoothstep(mR, mR * 0.4, rr);
+    // Long motion-blur trail: past positions along the orbit, fading back.
+    float trail = 0.0;
+    for (int k = 0; k < 7; k++) {
+      float fk = float(k);
+      float ta = ang - side * fk * 0.22;
+      vec2 tov = vec2(cos(ta), sin(ta)) * rad;
+      tov = vec2(tov.x, tov.y * squash);
+      tov = rot2(tov, swirl);
+      vec2 tpos = centre + tov * (0.35 + 0.65 * env);
+      float td = length(p - tpos);
+      trail += exp(-td * td * 4200.0) * (1.0 - fk / 7.0);
+    }
+    // White/silver on the left, gold-orange with magenta trails on the right.
+    vec3 starCol = side < 0.0 ? vec3(0.92, 0.96, 1.0) : vec3(1.0, 0.72, 0.28);
+    vec3 trailCol = side < 0.0 ? vec3(0.75, 0.85, 1.0) : vec3(1.0, 0.35, 0.75);
+    float tw = 0.7 + 0.3 * sin(lt * 6.2831853 * (3.0 + floor(hT * 4.0)) + hP * 20.0);
+    c += starCol * star * 1.7 * env * tw * alive * amount;
+    c += trailCol * trail * 0.6 * env * alive * amount;
   }
   return vec4(c, 1.0);
 }

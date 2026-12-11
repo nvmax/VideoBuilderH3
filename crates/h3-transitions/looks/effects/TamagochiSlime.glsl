@@ -12,29 +12,79 @@ vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
   float t = time;
   vec2 p = centred(uv);
+  float cyc = fract(t / 5.0);
   // Wobble the picture beneath the goo
-  vec2 duv = p + vec2(sin(t * 3.1 + p.y * 5.0), cos(t * 2.4 + p.x * 4.0)) * 0.013 * amt;
+  vec2 duv = p + vec2(sin(t * 3.2 + p.y * 5.0), cos(t * 2.4 + p.x * 4.0)) * 0.013 * amt;
   vec3 c = getColor(fold(uncentred(duv))).rgb;
-  // Slime field: stream from the top edge, pooling blob, animated teardrop drips
-  float sxb = 0.05 * sin(t * 1.4);
+  // Green egg-shaped Tamagotchi device under the slime
+  vec2 dc = p - vec2(0.0, -0.05);
+  float egg = length(dc * vec2(1.0, 0.82)) - 0.185 + 0.02 * smoothstep(0.0, -0.2, dc.y);
+  float shell = 1.0 - smoothstep(-0.004, 0.004, egg);
+  vec3 shellCol = vec3(0.30, 0.72, 0.30) * (0.75 + 0.25 * smoothstep(0.02, -0.16, dc.y));
+  shellCol += vec3(0.35, 0.5, 0.35) * (1.0 - smoothstep(0.0, 0.03, abs(egg + 0.012)));
+  c = mix(c, shellCol, shell * amt);
+  // LCD screen with a cycling state: pixel creature -> white star flare ->
+  // black square with sparkles
+  vec2 sq = dc - vec2(0.0, 0.02);
+  float screen = (1.0 - smoothstep(0.0, 0.006, max(abs(sq.x) - 0.105, abs(sq.y) - 0.085)));
+  vec3 lcd = vec3(0.45, 0.62, 0.35);
+  float ph = cyc * 3.0;
+  float s0 = 1.0 - smoothstep(0.85, 1.0, ph);
+  float s1 = smoothstep(0.85, 1.0, ph) * (1.0 - smoothstep(1.85, 2.0, ph));
+  float s2 = smoothstep(1.85, 2.0, ph);
+  // state 0: blocky pixel creature (eyes and mouth)
+  vec2 g = floor((sq + 0.11) * vec2(9.0, 7.0));
+  float eyes = step(0.45, hash21(g)) * step(abs(sq.y - 0.03), 0.022) * step(0.03, abs(sq.x));
+  float mouth = step(abs(sq.y + 0.035), 0.014) * step(abs(sq.x), 0.05) * step(0.4, hash21(g + 3.0));
+  lcd = mix(lcd, vec3(0.10, 0.16, 0.08), clamp(eyes + mouth, 0.0, 1.0) * s0);
+  // state 1: white star flare
+  float sr = length(sq);
+  float star = exp(-sr * 9.0) * (1.0 + 0.9 * cos(atan(sq.y, sq.x) * 4.0));
+  lcd = mix(lcd, vec3(1.0), clamp(star, 0.0, 1.0) * s1);
+  // state 2: black square with sparkles
+  float darkSq = step(max(abs(sq.x) - 0.06, abs(sq.y) - 0.05), 0.0);
+  lcd = mix(lcd, vec3(0.05), darkSq * s2);
+  float spk = step(0.88, hash21(floor(sq * 40.0) + floor(t * 6.4)));
+  lcd += vec3(1.0) * spk * darkSq * s2;
+  c = mix(c, lcd, screen * amt);
+  // Chrome thorn-vine ring snapping around the device, with star sparkles
+  float ang = atan(dc.y, dc.x);
+  float ringR = 0.245 + pow(abs(cos(ang * 6.0)), 6.0) * 0.028;
+  float dRing = abs(length(dc) - ringR);
+  float ring = 1.0 - smoothstep(0.006, 0.014, dRing);
+  float chrome = 0.6 + 0.4 * sin(ang * 3.0 + t * 2.0);
+  vec3 ringCol = mix(vec3(0.55, 0.58, 0.62), vec3(0.95, 0.97, 1.0), chrome);
+  c = mix(c, ringCol, ring * amt);
+  float spkA = step(0.90, hash21(vec2(floor(ang * 4.0), floor(t * 4.8))));
+  c += vec3(1.0, 0.95, 0.7) * spkA * ring * 1.2 * amt;
+  // Pink ball-chain charm swinging off the ring
+  float swing = sin(t * 2.0) * 0.12;
+  vec2 attach = vec2(0.20, -0.14);
+  for (int b = 0; b < 5; b++) {
+    float fb = float(b);
+    vec2 bp = attach + vec2(swing, -1.0) * (0.035 + fb * 0.038);
+    float ball = 1.0 - smoothstep(0.014, 0.020, length(p - vec2(0.0, -0.05) - bp));
+    vec3 pink = vec3(0.95, 0.42, 0.62) * (0.8 + 0.3 * smoothstep(0.014, 0.0, length(p - vec2(0.0, -0.05) - bp - vec2(-0.005, 0.006))));
+    c = mix(c, pink, ball * amt);
+  }
+  // Slime field: stream from the top edge, pooling blob, animated drips
+  float sxb = 0.05 * sin(t * 1.6);
   float dStream = length(p - vec2(sxb, clamp(p.y, 0.05, 0.6))) - 0.058;
   float dPool = length((p - vec2(0.0, 0.10)) * vec2(0.8, 1.0)) - 0.17;
   float dmin = min(dStream, dPool);
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    float dx = -0.15 + fi * 0.10 + 0.03 * sin(t * 1.7 + fi * 2.1);
-    float len = 0.06 + 0.13 * (0.5 + 0.5 * sin(t * 2.3 + fi * 1.9));
+    float dx = -0.15 + fi * 0.10 + 0.03 * sin(t * 1.6 + fi * 2.1);
+    float len = 0.06 + 0.13 * (0.5 + 0.5 * sin(t * 2.4 + fi * 1.9));
     float yTop = -0.04;
     float yEnd = yTop - len;
     float dCap = length(p - vec2(dx, clamp(p.y, yEnd, yTop))) - 0.036;
     float dBulb = length(p - vec2(dx, yEnd + 0.02)) - 0.058;
     dmin = min(dmin, min(dCap, dBulb));
   }
-  // Blobby soft-min merge so everything fuses into goo
   float kk = 0.05;
   float hh = clamp(0.5 + 0.5 * (dPool - dmin) / kk, 0.0, 1.0);
   float d = mix(dPool, dmin, hh) - kk * hh * (1.0 - hh);
-  // Glossy pink slime compositing
   float alpha = 1.0 - smoothstep(0.0, 0.014, d);
   float depth = 1.0 - smoothstep(0.0, 0.13, max(d, 0.0));
   vec3 slime = vec3(0.97, 0.35, 0.63);
@@ -44,5 +94,17 @@ vec4 effect(vec2 uv) {
   float spec = (1.0 - smoothstep(0.0, 0.085, length(p - vec2(-0.05, 0.19)))) * alpha;
   slime += vec3(1.0, 0.85, 0.9) * spec * 0.55;
   c = mix(c, slime, alpha * amt);
+  // Periodic full-white flash beats (CircleWipe style)
+  float flash = smoothstep(0.30, 0.335, cyc) * (1.0 - smoothstep(0.36, 0.40, cyc))
+              + smoothstep(0.60, 0.635, cyc) * (1.0 - smoothstep(0.66, 0.70, cyc));
+  c = mix(c, vec3(1.0), clamp(flash, 0.0, 1.0) * 0.85 * amt);
+  // One greyscale inversion beat
+  float inv = smoothstep(0.78, 0.81, cyc) * (1.0 - smoothstep(0.84, 0.87, cyc));
+  c = mix(c, vec3(1.0) - c, inv * 0.8 * amt);
+  // Fade through grey to black as the loop ends, and fade in from black at
+  // the loop start so the cycle seams
+  c = mix(c, vec3(0.5), smoothstep(0.90, 0.95, cyc) * amt);
+  c = mix(c, vec3(0.0), smoothstep(0.95, 1.0, cyc) * amt);
+  c = mix(c, c * smoothstep(0.0, 0.05, cyc), amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

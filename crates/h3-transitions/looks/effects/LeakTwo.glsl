@@ -10,7 +10,36 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float g = (0.5 + 0.5 * sin(time * 0.7)) * 0.6;
-  c += vec3(1.0, 0.55, 0.25) * clamp(g * amount, 0.0, 1.0);
+  float am = amount;
+  // Looping light leak: a bright red arc sweeps vertically across a warm
+  // orange field, exposing green corner flashes as it clears each corner.
+  float cyc = fract(time / 4.0);
+  float yArc = mix(-0.25, 1.25, cyc);
+  // warm orange field trailing the arc, breathing as in the base wash
+  float breath = 0.5 + 0.5 * sin(time * 0.7);
+  float fieldWin = smoothstep(0.0, 0.06, cyc) * (1.0 - smoothstep(0.94, 1.0, cyc));
+  float field = smoothstep(yArc + 0.35, yArc - 0.25, uv.y) * fieldWin;
+  c += vec3(1.0, 0.55, 0.25) * (0.20 + 0.25 * breath) * field * am;
+  c += vec3(1.0, 0.45, 0.18) * 0.10 * breath * am;
+  // the bright red arc itself, curved across the frame
+  float bend = (uv.x - 0.5) * (uv.x - 0.5) * 0.55;
+  float arcY = yArc + bend * (0.4 + 0.6 * sin(cyc * 6.2832));
+  float dArc = abs(uv.y - arcY);
+  float arc = smoothstep(0.10, 0.0, dArc);
+  float core = smoothstep(0.035, 0.0, dArc);
+  c += vec3(1.0, 0.16, 0.10) * arc * 0.55 * am;
+  c += vec3(1.0, 0.55, 0.35) * core * 0.65 * am;
+  // green corner flashes as the arc clears the bottom and top corners
+  float fb = exp(-pow((yArc - 0.02) * 5.0, 2.0));
+  float ft = exp(-pow((yArc - 0.98) * 5.0, 2.0));
+  float lx = smoothstep(0.40, 0.02, uv.x);
+  float rx = smoothstep(0.60, 0.98, uv.x);
+  float by = smoothstep(0.30, 0.02, uv.y);
+  float ty = smoothstep(0.70, 0.98, uv.y);
+  vec3 green = vec3(0.30, 1.0, 0.45);
+  c += green * lx * by * fb * fieldWin * 0.75 * am;
+  c += green * rx * by * fb * fieldWin * 0.75 * am;
+  c += green * lx * ty * ft * fieldWin * 0.75 * am;
+  c += green * rx * ty * ft * fieldWin * 0.75 * am;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

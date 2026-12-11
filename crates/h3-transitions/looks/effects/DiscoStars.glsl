@@ -17,6 +17,8 @@ uniform float size; // = 0.038 (0.01 .. 0.045)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // Density build envelope: sparse to busy over an 8 s whole-cycle loop.
+  float dens = 0.70 + 0.30 * smoothstep(0.0, 1.0, fract(time / 8.0));
   for (int i = 0; i < 44; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -26,6 +28,9 @@ vec4 effect(vec2 uv) {
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
+    // Per-star spawn then brighten then fade lifecycle (floor keeps it partly visible).
+    float life = phase;
+    float env = 0.45 + 0.55 * smoothstep(0.0, 0.18, life) * smoothstep(1.0, 0.5, life);
     float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
     float y = 0.52 - phase * 1.04;
@@ -37,8 +42,50 @@ vec4 effect(vec2 uv) {
     float sr = sz * (0.5 + 0.5 * cos(a * 5.0));
     float mask = smoothstep(sr, sr * 0.55, r);
     vec3 col = hsv2rgb(vec3(fract(h1 * 5.0 + time * 0.4), 0.7, 1.0));
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * pow(max(0.0, sin(time * (5.0 + h3 * 6.0) + h1 * 20.0)), 2.0)) * (0.6 + 0.4 * depth);
+    float tw = 0.55 + 0.45 * pow(max(0.0, sin(time * (5.0 + h3 * 6.0) + h1 * 20.0)), 2.0);
+    float alpha = clamp(mask, 0.0, 1.0) * tw * env * dens * (0.6 + 0.4 * depth);
     c += col * clamp(alpha, 0.0, 1.0) * alive;
+    // Motion-blur comet trail: taps behind the star along its drift direction.
+    vec2 trailDir = normalize(vec2((h2 - 0.5) * 0.6, -1.0));
+    for (int k = 1; k <= 3; k++) {
+      float fk = float(k);
+      vec2 tp = vec2(x, y) - trailDir * fk * sz * 1.4;
+      float tr = length(p - tp);
+      float tmask = exp(-tr * tr / (sz * sz * 0.5));
+      float talpha = tmask * env * dens * (0.35 / fk) * alive;
+      c += col * clamp(talpha, 0.0, 1.0);
+    }
+  }
+  // Rounded light blobs drifting and twinkling.
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    float b1 = hash11(fi * 4.3 + 1.7);
+    float b2 = hash11(fi * 8.1 + 3.3);
+    float b3 = hash11(fi * 6.9 + 5.1);
+    float bdir = b1 * 6.2831853;
+    vec2 bvel = vec2(cos(bdir), sin(bdir)) * fall * 0.5 * (0.3 + b3);
+    vec2 bspan = vec2(ratio, 1.0) * 1.15;
+    vec2 bpos = mod((vec2(b2, b3) - 0.5) * bspan + bvel * time + bspan * 0.5, bspan) - bspan * 0.5;
+    float br = 0.02 + 0.05 * b3;
+    float bg = exp(-pow(length(p - bpos) / br, 2.0));
+    float bt = 0.5 + 0.5 * sin(time * (3.0 + b2 * 4.0) + b1 * 20.0);
+    vec3 bcol = hsv2rgb(vec3(fract(b1 * 5.0 + time * 0.3), 0.6, 1.0));
+    c += bcol * bg * bt * 0.4 * dens;
+  }
+  // Thin diagonal streaks drifting across.
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float s1 = hash11(fi * 3.9 + 2.2);
+    float s2 = hash11(fi * 7.1 + 4.4);
+    float sa = 0.7 + s1 * 0.6;
+    vec2 sdir = vec2(cos(sa), sin(sa));
+    vec2 ssn = vec2(-sdir.y, sdir.x);
+    float soff = (s2 * 2.0 - 1.0) * 0.5 + sin(time * (0.4 + s1) + s2 * 20.0) * 0.1;
+    float sd = abs(dot(p, ssn) - soff);
+    float slen = smoothstep(ratio * 0.6, ratio * 0.2, abs(dot(p, sdir)));
+    float streak = exp(-sd * sd / 0.00002) * slen;
+    vec3 scol = hsv2rgb(vec3(fract(s1 * 5.0 + time * 0.35), 0.5, 1.0));
+    c += scol * streak * 0.3 * dens;
   }
   return vec4(c, 1.0);
 }

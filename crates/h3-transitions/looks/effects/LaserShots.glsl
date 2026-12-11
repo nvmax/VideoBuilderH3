@@ -9,15 +9,36 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+  float r = length(p);
   vec3 c = getColor(uv).rgb;
-  for (int i = 0; i < 5; i++) {
+  // Purple background wash.
+  c = mix(c, c * vec3(0.55, 0.35, 0.85) + vec3(0.10, 0.02, 0.18), 0.55 * amt);
+  float T = 2.0;
+  float phase = fract(time / T);
+  // Pinpoint ignition flash at the cycle boundary.
+  float ignite = exp(-phase * 18.0) + exp(-(1.0 - phase) * 18.0);
+  // Outward growth: beams lengthen from the central node over the cycle.
+  float grow = smoothstep(0.05, 0.55, phase);
+  float maxLen = ratio * 0.6;
+  float opFade = 1.0 - smoothstep(0.85, 1.0, phase);
+  // Dense volley of golden-yellow beams; the whole pattern makes one full rotation per cycle.
+  float beamSum = 0.0;
+  for (int i = 0; i < 28; i++) {
     float fi = float(i);
-    float a = time * 2.0 * (0.5 + hash11(fi * 3.7)) + fi * 1.57;
-    vec2 dir = vec2(cos(a), sin(a));
-    vec2 pp = centred(uv);
-    float d = abs(pp.x * dir.y - pp.y * dir.x);
-    float beam = smoothstep(0.008, 0.0, d) * step(0.0, dot(pp, dir));
-    c += vec3(1.0, 0.2, 0.3) * beam * amount;
+    float ba = fi * (2.0 * PI / 28.0) + time * 3.1416 + hash11(fi * 3.1) * 0.3;
+    vec2 dir = vec2(cos(ba), sin(ba));
+    float d = abs(p.x * dir.y - p.y * dir.x);
+    float along = dot(p, dir);
+    float width = 0.006 + 0.004 * hash11(fi * 7.7);
+    float beam = smoothstep(width, 0.0, d) * step(0.0, along) * step(along, maxLen * grow);
+    beam *= 1.0 - smoothstep(0.0, maxLen * grow, along) * 0.5;
+    beamSum += beam * (0.6 + 0.4 * hash11(fi * 5.3));
   }
+  // White-hot nucleus core pulse, two whole cycles per loop.
+  float corePulse = exp(-r * r * 90.0) * (0.6 + 0.4 * sin(time * 12.566)) * (0.5 + 0.5 * grow);
+  vec3 beamCol = vec3(1.0, 0.85, 0.25);
+  c += (beamCol * beamSum * grow + vec3(1.0, 0.95, 0.85) * corePulse + vec3(1.0, 0.9, 0.7) * ignite * exp(-r * r * 40.0)) * amt * opFade;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

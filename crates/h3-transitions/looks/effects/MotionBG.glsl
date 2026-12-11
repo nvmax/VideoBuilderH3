@@ -12,9 +12,17 @@ vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
   float d = abs(uv.x - 0.5) * 2.0;
   float m = smoothstep(0.18, 0.72, d);
-  // Horizontal ghost streaks: length breathes with time, grows toward the edges
-  float len = (0.05 + 0.085 * (0.6 + 0.4 * sin(time * 2.2))) * m * amt;
   vec3 c = getColor(uv).rgb;
+  // Single oscillating echo: a blurred duplicate ghost sweeping left-right, reversing every ~0.65 s.
+  float off = 0.05 * sin(time * 4.83) * amt;
+  vec4 echo = motionBlur(uv + vec2(off, 0.0), vec2(1.0, 0.0), 0.03 * amt);
+  c = mix(c, echo.rgb, 0.5 * amt * (0.35 + 0.65 * m));
+  // Background parallax scroll: horizontally streaked, edge-weighted, centre stays static.
+  float scroll = time * 0.06 * amt;
+  vec4 para = motionBlur(uv + vec2(scroll, 0.0), vec2(1.0, 0.0), 0.05 * amt * m);
+  c = mix(c, para.rgb, 0.4 * amt * m);
+  // Edge-weighted horizontal ghost streaks whose length breathes with time (kept).
+  float len = (0.05 + 0.085 * (0.6 + 0.4 * sin(time * 2.2))) * m * amt;
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
   for (int i = 1; i <= 5; i++) {
@@ -25,8 +33,8 @@ vec4 effect(vec2 uv) {
     wsum += 2.0 * w;
   }
   vec3 ghost = acc / wsum;
-  c = mix(c, ghost, m * (0.55 + 0.45 * amt));
-  // Streaked sky-to-horizon tint on the periphery
+  c = mix(c, ghost, m * (0.35 + 0.35 * amt));
+  // Streaked sky-to-horizon tint on the periphery.
   vec3 grad = mix(vec3(0.84, 0.85, 0.84), vec3(0.66, 0.78, 0.9), smoothstep(0.0, 1.0, uv.y));
   c = mix(c, grad, 0.14 * amt * m);
   return vec4(clamp(c, 0.0, 1.0), 1.0);

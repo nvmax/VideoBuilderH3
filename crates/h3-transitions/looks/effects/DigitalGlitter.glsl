@@ -17,26 +17,44 @@ uniform float size; // = 0.032 (0.008 .. 0.035)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  for (int i = 0; i < 50; i++) {
-    float alive = step(float(i) + 0.5, float(count));
+  float lt = fract(time / 3.0);
+  // The 90-frame/30fps video loops every 3s: a 0.47s opacity fade-in and a black tail frame.
+  float fadein = smoothstep(0.0, 0.1567, lt);
+  float tail = smoothstep(0.955, 0.995, lt);
+  // Gaussian-blur pulse 0 -> 5 -> 0 near the end of the loop.
+  float blurP = smoothstep(0.72, 0.86, lt) * (1.0 - smoothstep(0.86, 0.96, lt));
+  // Columns of vertical pixel-glitter streaks falling downward, quantized to a pixel grid.
+  // Each column scrolls a whole number of dash-cells per loop so the field loops seamlessly.
+  float colX = floor(uv.x * ratio * 130.0);
+  float colH = hash11(colX * 0.371 + 2.7);
+  float rows = 2.0 * (floor(fall * 900.0) + floor(colH * 120.0));
+  float cell = floor((uv.y * 65.0 + lt * rows) * 0.5);
+  float g = hash21(vec2(colX, cell));
+  float dens = mix(0.92, 0.72, clamp(float(count) / 46.0, 0.0, 1.0));
+  float streak = step(dens, g);
+  // Two side-by-side colour variants: white/silver left, green right.
+  vec3 col = uv.x < 0.5 ? vec3(0.92, 0.96, 1.0) : vec3(0.42, 1.0, 0.55);
+  float bri = (0.55 + 0.45 * hash21(vec2(colX, cell + 9.0))) * size * 26.0;
+  bri *= 1.0 - 0.45 * sway * (0.5 + 0.5 * sin(lt * 6.2831853 * 3.0 + colX * 0.31));
+  c += col * streak * fadein * (1.0 - tail) * bri * 0.5;
+  // 4-point star sparkles twinkle in place.
+  for (int i = 0; i < 14; i++) {
     float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float d = (abs(q.x) + abs(q.y)) / sz;
-    float mask = smoothstep(0.5, 0.34, d);
-    vec3 col = vec3(0.35, 0.9, 1.0);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float hx = hash11(fi * 5.7 + 1.3);
+    float hy = hash11(fi * 9.1 + 4.7);
+    float hp = hash11(fi * 3.3 + 8.2);
+    vec2 sp = vec2((hx - 0.5) * ratio * 0.94, hy - 0.5);
+    float tw = pow(0.5 + 0.5 * sin(lt * 6.2831853 * (3.0 + floor(hp * 4.0)) + hx * 20.0), 3.0);
+    vec2 q = p - sp;
+    float arm = smoothstep(0.016, 0.0, abs(q.x) * 5.0 + abs(q.y) * 0.55)
+              + smoothstep(0.016, 0.0, abs(q.y) * 5.0 + abs(q.x) * 0.55);
+    vec3 scol = uv.x < 0.5 ? vec3(1.0) : vec3(0.55, 1.0, 0.65);
+    c += scol * clamp(arm, 0.0, 1.0) * tw * fadein * (1.0 - tail) * size * 22.0;
   }
-  return vec4(c, 1.0);
+  // The blur pulse softens the whole comp near the end.
+  if (blurP > 0.001) {
+    vec4 bl = blurDisc(uv, 0.035 * blurP);
+    c = mix(c, bl.rgb, blurP * 0.75);
+  }
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

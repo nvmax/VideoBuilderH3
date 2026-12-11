@@ -10,29 +10,47 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  float am = amount;
+  // Strike clock: hits land on 3.2 Hz ticks; the pattern is strike, strike,
+  // flash, strike - streak strikes most ticks, a full overexposure now then.
   float tick = floor(time * 3.2);
-  float flash = pow(max(0.0, sin(time * 3.2 * 3.0)), 8.0);
+  float frac = fract(time * 3.2);
+  float hit = smoothstep(0.0, 0.08, frac) * (1.0 - smoothstep(0.30, 0.55, frac));
+  float kind = hash11(tick * 4.13 + 2.7);
+  float flash = pow(max(0.0, sin(time * 9.6)), 8.0);
+  float full = step(0.72, kind) * hit;
+  // Radial/zoom-blur punch burst about the figure during a hit.
+  float punch = hit * (0.35 + 0.65 * step(0.35, kind));
+  vec2 ctr = vec2(0.5, 0.42);
+  vec3 blurred = radialBlur(uv, ctr, 0.045 * punch * am).rgb;
+  c = mix(c, blurred, punch * 0.6 * am);
+  // Thin horizontal streak lines shooting across the figure, like the
+  // package's pixel-sort strikes.
+  float streaks = 0.0;
   for (int b = 0; b < 4; b++) {
     float fb = float(b);
-    float x = (hash11(fb * 3.7 + tick) - 0.5) * ratio;
-    float y = 0.5;
-    float glow = 0.0;
-    vec2 pp = centred(uv);
-    for (int s = 0; s < 16; s++) {
-      float fs = float(s);
-      float y0 = 0.5 - fs * 0.06;
-      float y1 = 0.5 - (fs + 1.0) * 0.06;
-      float j0 = (hash11(fb * 7.1 + fs + tick) - 0.5) * 0.07;
-      float j1 = (hash11(fb * 7.1 + fs + 1.0 + tick) - 0.5) * 0.07;
-      vec2 a = vec2(x + j0, y0);
-      vec2 e = vec2(x + j1, y1) - a;
-      vec2 w = pp - a;
-      float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
-      float d = length(w - e * h);
-      glow += exp(-d * d / 0.0015) * (1.0 - 0.5 * fs / 16.0);
-    }
-    c += vec3(0.7, 0.85, 1.0) * glow * (flash + 0.45) * amount;
+    float y0 = 0.18 + hash11(fb * 3.7 + tick) * 0.64;
+    float th = 0.0035 + 0.004 * hash11(fb * 8.1 + tick);
+    float line = smoothstep(th, th * 0.2, abs(centred(uv).y - (y0 - 0.5)));
+    float taper = smoothstep(0.0, 0.15, uv.x) * (1.0 - smoothstep(0.85, 1.0, uv.x));
+    float flick = 0.6 + 0.4 * hash11(fb * 5.9 + tick * 2.0);
+    streaks += line * taper * flick;
   }
-  c += vec3(0.9, 1.0, 1.0) * flash * amount * 0.15;
+  // Two slow faint streaks roll always, so the look has a floor.
+  float roll = fract(time * 0.4);
+  for (int b = 0; b < 2; b++) {
+    float fb = float(b);
+    float y0 = fract(roll + fb * 0.5);
+    streaks += smoothstep(0.006, 0.0, abs(uv.y - y0)) * 0.35;
+  }
+  c += vec3(0.75, 0.87, 1.0) * streaks * (hit + 0.30) * am;
+  // Full-frame white overexposure on flash ticks.
+  c = mix(c, vec3(1.0), full * 0.55 * am);
+  c += vec3(0.9, 1.0, 1.0) * (flash * 0.35 + full * 0.25) * am;
+  // Strong sharpen keeps the strikes crisp like the package's stack.
+  vec2 o = vec2(0.0035 / ratio, 0.0035);
+  vec3 blur = (getColor(fold(uv + vec2(o.x, 0.0))).rgb + getColor(fold(uv - vec2(o.x, 0.0))).rgb
+             + getColor(fold(uv + vec2(0.0, o.y))).rgb + getColor(fold(uv - vec2(0.0, o.y))).rgb) * 0.25;
+  c = c + (c - blur) * 0.6 * am * 2.5;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

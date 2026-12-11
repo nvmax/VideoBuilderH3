@@ -10,14 +10,38 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // A luminous web of rings and spokes turns over the picture.
   vec2 p = centred(uv);
   float r = length(p);
-  float a = atan(p.y, p.x);
-  float rings = smoothstep(0.025, 0.0, abs(fract(r * 5.0 - time * 0.25) - 0.5) - 0.465);
-  float spokes = smoothstep(0.982, 1.0, abs(sin(a * 9.0 + time * 0.12))) * step(0.04, r);
-  float web = max(rings, spokes) * smoothstep(0.75, 0.2, r);
-  c += vec3(0.65, 0.78, 1.0) * web * (0.35 + 0.65 * (1.0 - r)) * amount;
-  c += vec3(0.9, 0.85, 1.0) * smoothstep(0.3, 0.0, r) * 0.15 * amount;
+  float lt = fract(time / 3.0);
+  // The whole field slowly rotates and drifts: rocking rotation and circular drift, both
+  // whole cycles per the 3s loop.
+  float rot = 0.18 * sin(lt * 6.2831853);
+  vec2 drift = vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 0.10;
+  vec2 w = rot2(p + drift, rot);
+  // Branching filament web: noise isolines read as filaments, two octaves for density.
+  float n1 = vnoise((w + 3.5) * 7.0);
+  float n2 = vnoise((w + 3.5) * 15.0);
+  float fil = smoothstep(0.055, 0.0, abs(n1 - 0.5)) + 0.6 * smoothstep(0.05, 0.0, abs(n2 - 0.5));
+  // Denser at the edges around a dark central void; the void breathes, one cycle per loop.
+  float voidR = 0.16 + 0.05 * sin(lt * 6.2831853);
+  float dens = smoothstep(voidR, voidR + 0.30, r);
+  fil *= dens;
+  c += vec3(0.55, 0.82, 1.0) * fil * amount * (0.30 + 0.55 * dens);
+  // Dark central void.
+  c *= mix(0.30, 1.0, smoothstep(voidR * 0.7, voidR + 0.18, r));
+  // Faint cool nebula wash toward the edges.
+  c += vec3(0.10, 0.16, 0.24) * smoothstep(0.25, 0.75, r) * amount;
+  // Hundreds of star points twinkle, riding along with the rotating field.
+  for (int i = 0; i < 90; i++) {
+    float fi = float(i);
+    float hx = hash11(fi * 5.7 + 1.3);
+    float hy = hash11(fi * 9.1 + 4.7);
+    float hp = hash11(fi * 3.3 + 8.2);
+    float hs = hash11(fi * 7.7 + 2.9);
+    vec2 sp = rot2(vec2((hx - 0.5) * ratio, hy - 0.5) + drift, rot);
+    float tw = 0.5 + 0.5 * sin(lt * 6.2831853 * (2.0 + floor(hs * 5.0)) + hp * 20.0);
+    float star = smoothstep(0.006, 0.0, length(p - sp)) * tw;
+    c += vec3(0.85, 0.92, 1.0) * star * amount;
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

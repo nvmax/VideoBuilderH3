@@ -10,13 +10,35 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.35);
-  float peel = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float d = uv.x + uv.y - peel * 2.0;
-  float wrapped = step(0.0, d);
-  float curl = smoothstep(0.12, 0.0, abs(d)) * peel;
-  vec3 wrapcol = vec3(0.85, 0.2, 0.25);
-  c = mix(c, wrapcol, wrapped * amount * 0.85);
-  c = mix(c, vec3(0.95, 0.9, 0.8), curl * amount);
+  vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // One-way unwrap that loops by reset: the revealed hole grows from a tiny diamond to nearly
+  // the full frame, centred and outward.
+  float peel = ease(clamp(lt * 1.35, 0.0, 1.0));
+  float holeR = 0.03 + peel * 1.18;
+  float diamond = abs(p.x) + abs(p.y);
+  float revealed = smoothstep(holeR, holeR - 0.05, diamond);
+  // Christmas wrap collage: maroon base, gold snowflake specks, cream swirl bands, metallic
+  // gold sheen sweeping across.
+  vec2 wq = p * 8.0;
+  float snow = step(0.72, hash21(floor(wq) + 3.0));
+  float swirl = 0.5 + 0.5 * sin(atan(p.y, p.x) * 3.0 + length(p) * 16.0 - lt * 6.2831853);
+  vec3 wrapCol = vec3(0.42, 0.07, 0.11);
+  wrapCol = mix(wrapCol, vec3(0.95, 0.78, 0.32), snow * 0.85);
+  wrapCol = mix(wrapCol, vec3(0.93, 0.90, 0.82), swirl * 0.22);
+  float sheen = 0.5 + 0.5 * sin(p.x * 5.0 - p.y * 3.0 + lt * 6.2831853 * 2.0);
+  wrapCol += vec3(0.20, 0.16, 0.06) * sheen * 0.5;
+  c = mix(c, wrapCol, (1.0 - revealed) * amount);
+  // The leading edge renders as curled gold/red/white flaps rolling back.
+  float band = smoothstep(0.17, 0.0, abs(diamond - holeR));
+  float roll = sin(diamond * 46.0 - lt * 6.2831853 * 3.0);
+  vec3 curlCol = mix(vec3(0.95, 0.78, 0.32), vec3(0.82, 0.18, 0.22), 0.5 + 0.5 * roll);
+  curlCol = mix(curlCol, vec3(1.0, 0.98, 0.95), smoothstep(0.05, 0.0, abs(diamond - holeR + 0.06)));
+  c = mix(c, curlCol, band * amount * (0.4 + 0.6 * peel));
+  // Wrapped/unwrapped strobe beat near the end: strobing between the wrapped composite and a
+  // white matte view.
+  float strobeWin = smoothstep(0.82, 0.9, lt) * (1.0 - smoothstep(0.97, 1.0, lt));
+  float strobe = step(0.5, fract(lt * 24.0));
+  c = mix(c, mix(c, vec3(1.0), 0.9), strobe * strobeWin * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

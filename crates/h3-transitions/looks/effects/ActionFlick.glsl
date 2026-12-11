@@ -11,32 +11,33 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   float am = amount;
-
-  // hard square-wave flicker (frame steps) with smooth crossfade
-  float sq = step(0.5, fract(time * 6.0));
-  float fl = mix(0.35 + 0.65 * sq, sq, 0.4);
-
-  // per-step luminance jitter for a projector-flicker feel
-  float step_i = floor(time * 6.0);
-  float jit = hash11(step_i * 1.7 + 3.1);
-  fl *= 0.85 + 0.3 * jit;
-
-  // exposure flicker: darken and cool between flashes
-  float lum = luma(c);
-  c *= mix(0.55, 1.25, fl) * am + (1.0 - am);
-
-  // cool cyan wash while dim, warm flash when bright
-  vec3 cool = c * vec3(0.72, 0.92, 1.08);
-  vec3 warm = c * vec3(1.14, 1.02, 0.86) + vec3(0.10, 0.08, 0.04);
-  c = mix(cool, warm, smoothstep(0.55, 0.95, fl));
-
-  // slight saturation lift so the flicker reads on colour too
+  // Event clock: ~8 Hz ticks. Each tick may fire ONE staccato event over an
+  // otherwise steady picture - a hard black wipe from the left, an inverted
+  // flash frame, or a black band wipe at the right edge. No subject motion.
+  float tick = floor(time * 8.0);
+  float frac = fract(time * 8.0);
+  float fire = step(0.42, hash11(tick * 1.73 + 4.1));
+  float env = fire * smoothstep(0.0, 0.10, frac) * (1.0 - smoothstep(0.55, 0.85, frac));
+  float kind = hash11(tick * 3.31 + 9.7) * 3.0;
+  // Steady floor: faint projector jitter and a cool grade so the look is
+  // always on screen, event or not.
+  float jit = (hash11(tick * 2.11 + 1.3) - 0.5) * 0.10;
+  c *= 1.0 + jit * am;
+  c = mix(c, c * vec3(0.94, 0.98, 1.06) + vec3(0.015, 0.02, 0.03), 0.4 * am);
+  // Event 1: hard black wipe entering from the left.
+  float wipeX = smoothstep(0.0, 0.5, frac) * 1.2 - 0.1;
+  float wipeL = smoothstep(wipeX, wipeX - 0.10, uv.x) * env * step(kind, 1.0);
+  c *= 1.0 - 0.96 * wipeL * am;
+  // Event 2: bright negative (inverted) flash frame.
+  float inv = env * step(1.0, kind) * step(kind, 2.0);
+  c = mix(c, vec3(1.0) - c * 0.82, inv * 0.9 * am);
+  c += vec3(0.10, 0.10, 0.11) * inv * am;
+  // Event 3: black band wipe at the right edge.
+  float bandX = 0.80 + 0.18 * frac;
+  float bandR = smoothstep(bandX, bandX + 0.03, uv.x) * (1.0 - smoothstep(bandX + 0.11, bandX + 0.14, uv.x));
+  c *= 1.0 - 0.94 * bandR * env * step(2.0, kind) * am;
+  // Slight saturation lift so the flicker reads on colour too.
   float l2 = luma(c);
-  c = mix(vec3(l2), c, 1.0 + 0.25 * am * fl);
-
-  // vignette pulse keeps motion visible at the edges
-  float vig = 1.0 - smoothstep(0.35, 1.05, length(centred(uv)));
-  c *= mix(1.0, mix(0.8, 1.0, vig), am * 0.5);
-
+  c = mix(vec3(l2), c, 1.0 + 0.2 * am);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

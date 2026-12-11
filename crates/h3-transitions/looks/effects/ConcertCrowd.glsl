@@ -9,21 +9,27 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Flat white crowd silhouettes: an undulating head band along the bottom,
-  // swaying raised arms with hand knobs, plus one open hand over the chest.
   vec3 c = getColor(uv).rgb;
   float A = amount;
   float t = time;
   vec2 pc = centred(uv);
-  float bandTop = -0.235 + 0.03 * sin(pc.x * 6.0 + t * 1.5);
+  // Whole-band bounce: a fast vertical jitter every ~2 frames (7.5 Hz triangle)
+  // plus a slow horizontal drift of the whole crowd.
+  float tri = abs(fract(t * 7.5) * 2.0 - 1.0);
+  float bounceY = (tri * 2.0 - 1.0) * 0.014;
+  float driftX = 0.035 * sin(t * 0.7854) + 0.012 * sin(t * 1.5708);
+  // Faint grey backlight haze behind the crowd.
+  float haze = smoothstep(-0.34, 0.10, pc.y) * (1.0 - smoothstep(0.10, 0.30, pc.y));
+  c += vec3(0.16, 0.16, 0.17) * haze * A;
+  float bandTop = -0.235 + bounceY + 0.03 * sin((pc.x + driftX) * 6.0 + t * 1.5708);
   float mask = 1.0 - smoothstep(bandTop - 0.02, bandTop + 0.02, pc.y);
   for (int i = 0; i < 7; i++) {
     float fi = float(i);
     float fx = fi / 6.0;
-    float xi = mix(-ratio * 0.44, ratio * 0.44, fx);
+    float xi = mix(-ratio * 0.44, ratio * 0.44, fx) + driftX;
     float h1 = hash11(fi * 12.9 + 2.5);
-    float topY = mix(-0.13, 0.15, h1);
-    float sway = sin(t * 1.7 + fi * 1.83) * 0.032;
+    float topY = mix(-0.13, 0.15, h1) + bounceY + 0.045 * sin(t * 1.5708 + fi * 1.3);
+    float sway = sin(t * 1.5708 + fi * 1.83) * 0.032;
     float wid = 0.019 + h1 * 0.012;
     vec2 a = vec2(xi, bandTop - 0.04);
     vec2 b2 = vec2(xi + sway, topY);
@@ -35,15 +41,16 @@ vec4 effect(vec2 uv) {
     float knob = 1.0 - smoothstep(wid * 1.5, wid * 2.1, length(pc - b2));
     mask = max(mask, max(arm, knob));
   }
-  // one detached open hand floating near the centre
-  vec2 palm = vec2(0.05 * ratio + 0.02 * sin(t * 1.1), 0.05 + 0.02 * sin(t * 1.4));
+  // one detached open hand near the centre, fingers articulating
+  vec2 palm = vec2(0.05 * ratio + driftX + 0.02 * sin(t * 1.5708), 0.05 + bounceY + 0.02 * sin(t * 1.5708 + 1.0));
   float hm = 1.0 - smoothstep(0.040, 0.052, length(pc - palm));
   for (int k = 0; k < 4; k++) {
     float fk = float(k);
-    float ang = mix(-0.55, 0.55, fk / 3.0) + 0.07 * sin(t * 1.6 + fk * 2.0);
+    float ang = mix(-0.55, 0.55, fk / 3.0) + 0.07 * sin(t * 1.5708 + fk * 2.0);
     vec2 dir = vec2(sin(ang), cos(ang));
+    float reach = 0.095 + 0.02 * hash11(fk + 9.1) + 0.015 * sin(t * 1.5708 + fk);
     vec2 fa = palm + dir * 0.028;
-    vec2 fb = palm + dir * (0.095 + 0.02 * hash11(fk + 9.1));
+    vec2 fb = palm + dir * reach;
     vec2 pa2 = pc - fa;
     vec2 ba2 = fb - fa;
     float hh2 = clamp(dot(pa2, ba2) / dot(ba2, ba2), 0.0, 1.0);
@@ -51,6 +58,7 @@ vec4 effect(vec2 uv) {
     hm = max(hm, 1.0 - smoothstep(0.011, 0.018, d2));
   }
   mask = max(mask, hm);
+  // Monochrome white-on-black crowd over the haze.
   c = mix(c, vec3(1.0), mask * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

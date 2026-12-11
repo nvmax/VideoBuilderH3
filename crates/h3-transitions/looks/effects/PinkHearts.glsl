@@ -17,6 +17,8 @@ uniform float size; // = 0.06 (0.02 .. 0.1)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  vec2 span = vec2(ratio, 1.0) * 1.15;
+  // Small hearts: multi-directional drift with sway, spin and twinkle pulse.
   for (int i = 0; i < 36; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -25,20 +27,54 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
+    float dirA = h3 * 6.2831853;
+    vec2 vel = vec2(cos(dirA), sin(dirA)) * fall * (0.4 + 0.6 * depth);
+    vec2 pos = mod((vec2(h1, h2) - 0.5) * span + vel * time + span * 0.5, span) - span * 0.5;
+    pos.x += sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    pos.y += cos(time * (0.5 + h2 * 1.2) + h1 * 20.0) * (0.03 + 0.08 * h3) * sway;
     float sz = size * (0.55 + 0.9 * depth);
     float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    vec2 q = rot2(p - pos, spin);
     vec2 hq = q / (sz * 0.32);
     float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
     float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
     float mask = smoothstep(0.08, -0.06, hc);
     vec3 col = vec3(1.0, 0.5, 0.66);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
+    float tw = 0.55 + 0.45 * pow(max(0.0, sin(time * (4.0 + h3 * 5.0) + h1 * 20.0)), 2.0);
+    float alpha = clamp(mask, 0.0, 1.0) * tw * (0.55 + 0.45 * depth);
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+  }
+  // Glowing bokeh particles: soft halos and magenta/violet specks drifting and twinkling.
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i);
+    float b1 = hash11(fi * 4.3 + 1.7);
+    float b2 = hash11(fi * 8.1 + 3.3);
+    float b3 = hash11(fi * 6.9 + 5.1);
+    float bdir = b1 * 6.2831853;
+    vec2 bvel = vec2(cos(bdir), sin(bdir)) * fall * 0.5 * (0.3 + b3);
+    vec2 bpos = mod((vec2(b2, b3) - 0.5) * span + bvel * time + span * 0.5, span) - span * 0.5;
+    float br = 0.02 + 0.05 * b3;
+    float bg = exp(-pow(length(p - bpos) / br, 2.0));
+    float bt = 0.5 + 0.5 * sin(time * (3.0 + b2 * 4.0) + b1 * 20.0);
+    vec3 bcol = mix(vec3(1.0, 0.9, 0.95), mix(vec3(1.0, 0.3, 0.7), vec3(0.6, 0.3, 1.0), b2), step(0.5, b1));
+    c += bcol * bg * bt * 0.5;
+  }
+  // Occasional much larger purple hearts crossing the frame with motion-blur streaks.
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float L1 = hash11(fi * 5.1 + 2.2);
+    float L2 = hash11(fi * 7.3 + 4.4);
+    float lphase = fract(L1 + time * fall * 0.3);
+    float lx = (lphase * 2.0 - 1.0) * ratio * 0.7;
+    float ly = (L2 * 2.0 - 1.0) * 0.35;
+    float lsz = size * 3.0;
+    vec2 lq = p - vec2(lx, ly);
+    lq.x *= 0.4;
+    vec2 hq = lq / (lsz * 0.32);
+    float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
+    float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
+    float mask = smoothstep(0.08, -0.06, hc);
+    c = mix(c, vec3(0.55, 0.2, 0.75), clamp(mask, 0.0, 1.0) * 0.7);
   }
   return vec4(c, 1.0);
 }

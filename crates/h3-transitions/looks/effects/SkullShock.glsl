@@ -9,28 +9,67 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float jx = (hash11(floor(time * 14.0) + 0.5) - 0.5) * 0.03 * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float T = 4.0;
+  float phase = fract(time / T);
+  // SShake ampRatio ramps 0 to 0.4 over the cycle.
+  float shakeRamp = min(phase * 2.0, 1.0);
+  float jx = (hash11(floor(time * 14.0) + 0.5) - 0.5) * 0.03 * shakeRamp * amt;
   vec2 p = centred(uv);
-  vec3 c = getColor(fold(vec2(uv.x + jx, uv.y))).rgb;
-  c = mix(c, vec3(0.92, 0.28, 0.34), 0.32 * amount);
-  float cran = 1.0 - smoothstep(-0.014, 0.014, length((p - vec2(0.0, 0.03)) / vec2(0.145, 0.12)) - 1.0);
-  float jaw = 1.0 - smoothstep(-0.012, 0.012, length((p - vec2(0.0, -0.085)) / vec2(0.09, 0.06)) - 1.0);
+  // Progressive zoom-in plus layer scale pulses, whole cycles per loop.
+  float zoom = 1.0 + 0.06 * (0.5 + 0.5 * sin(time * 1.5708)) + 0.04 * pow(0.5 + 0.5 * sin(time * 4.7124), 4.0);
+  float skullScale = 1.0 + 0.12 * pow(0.5 + 0.5 * sin(time * 6.2832), 3.0);
+  vec2 zp = p / zoom;
+  vec2 sp = zp / skullScale;
+  vec3 c = getColor(fold(uncentred(zp + vec2(jx, 0.0)))).rgb;
+  // Tritone colours cycle, two whole cycles per loop.
+  float cyc = fract(time * 0.5);
+  vec3 tri = mix(vec3(0.92, 0.28, 0.34), vec3(0.95, 0.55, 0.15), smoothstep(0.0, 0.33, cyc));
+  tri = mix(tri, vec3(0.5, 0.1, 0.6), smoothstep(0.33, 0.66, cyc));
+  tri = mix(tri, vec3(0.92, 0.28, 0.34), smoothstep(0.66, 1.0, cyc));
+  c = mix(c, tri, 0.30 * amt);
+  // drawn skull over the picture
+  float cran = 1.0 - smoothstep(-0.014, 0.014, length((sp - vec2(0.0, 0.03)) / vec2(0.145, 0.12)) - 1.0);
+  float jaw = 1.0 - smoothstep(-0.012, 0.012, length((sp - vec2(0.0, -0.085)) / vec2(0.09, 0.06)) - 1.0);
   float skull = clamp(cran + jaw, 0.0, 1.0);
-  float eyeL = 1.0 - smoothstep(-0.018, 0.018, length((p - vec2(-0.055, 0.05)) / vec2(0.035, 0.042)) - 1.0);
-  float eyeR = 1.0 - smoothstep(-0.018, 0.018, length((p - vec2(0.055, 0.05)) / vec2(0.035, 0.042)) - 1.0);
-  float nose = 1.0 - smoothstep(-0.012, 0.012, length((p - vec2(0.0, -0.02)) / vec2(0.02, 0.03)) - 1.0);
+  float eyeL = 1.0 - smoothstep(-0.018, 0.018, length((sp - vec2(-0.055, 0.05)) / vec2(0.035, 0.042)) - 1.0);
+  float eyeR = 1.0 - smoothstep(-0.018, 0.018, length((sp - vec2(0.055, 0.05)) / vec2(0.035, 0.042)) - 1.0);
+  float nose = 1.0 - smoothstep(-0.012, 0.012, length((sp - vec2(0.0, -0.02)) / vec2(0.02, 0.03)) - 1.0);
   float sockets = clamp(eyeL + eyeR + nose, 0.0, 1.0);
-  float teeth = step(0.5, fract(p.x / 0.022)) * (1.0 - smoothstep(-0.01, 0.01, abs(p.y + 0.13) - 0.025));
-  float pulse = 0.55 + 0.45 * sin(time * 7.0);
-  c = mix(c, vec3(0.96, 0.93, 0.87), skull * amount * 0.85);
-  c = mix(c, vec3(0.13, 0.02, 0.06), sockets * skull * amount * 0.9);
-  c += vec3(0.95, 0.15, 0.2) * sockets * skull * pulse * amount * 0.45;
-  c = mix(c, vec3(0.13, 0.02, 0.06), teeth * skull * amount * 0.6);
+  float teeth = step(0.5, fract(sp.x / 0.022)) * (1.0 - smoothstep(-0.01, 0.01, abs(sp.y + 0.13) - 0.025));
+  // opacity blinks
+  float blink = 0.7 + 0.3 * step(0.3, hash11(floor(time * 8.0) + 2.0));
+  float pulse = 0.55 + 0.45 * sin(time * 6.2832);
+  c = mix(c, vec3(0.96, 0.93, 0.87), skull * amt * 0.85 * blink);
+  c = mix(c, vec3(0.13, 0.02, 0.06), sockets * skull * amt * 0.9);
+  c += vec3(0.95, 0.15, 0.2) * sockets * skull * pulse * amt * 0.45;
+  c = mix(c, vec3(0.13, 0.02, 0.06), teeth * skull * amt * 0.6);
+  // blood-red splatter drips and orange sparks appearing per beat
+  float beat = floor(time * 6.0);
+  for (int s = 0; s < 6; s++) {
+    float fs = float(s);
+    float sx = hash11(fs * 3.7 + beat * 1.3);
+    float sy = hash11(fs * 5.1 + beat * 2.1);
+    float appear = step(0.5, hash11(fs * 7.3 + beat));
+    vec2 dpos = vec2((sx - 0.5) * ratio * 0.8, (sy - 0.5) * 0.8);
+    float drip = smoothstep(0.02, 0.0, length(p - dpos)) * appear;
+    c = mix(c, vec3(0.7, 0.05, 0.1), drip * amt * 0.7);
+    float spark = exp(-pow(length(p - dpos - vec2(0.0, 0.03)) * 30.0, 2.0)) * appear;
+    c += vec3(1.0, 0.6, 0.15) * spark * amt * 0.5;
+  }
+  // white impact flash at the cycle start
+  float flash = exp(-phase * 10.0);
+  c = mix(c, vec3(1.0), flash * amt * 0.8);
+  // dark smoky particle field mid-cycle
+  float smoke = smoothstep(0.15, 0.25, phase) * (1.0 - smoothstep(0.35, 0.45, phase));
+  float sn = vnoise(p * 6.0 + time * 2.0);
+  c = mix(c, vec3(0.08, 0.07, 0.09) + sn * 0.1, smoke * amt * 0.6);
+  // hash dot grid
   vec2 gcell = (uv + 3.0) * 9.0;
   vec2 gi = floor(gcell);
   vec2 gf = fract(gcell) - 0.5;
   float dh = hash21(gi);
   float dotm = (1.0 - smoothstep(0.16, 0.3, length(gf))) * step(0.8, dh);
-  c = mix(c, vec3(0.8, 0.08, 0.14), dotm * amount * (0.35 + 0.5 * hash11(dh * 13.0)));
+  c = mix(c, vec3(0.8, 0.08, 0.14), dotm * amt * (0.35 + 0.5 * hash11(dh * 13.0)));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

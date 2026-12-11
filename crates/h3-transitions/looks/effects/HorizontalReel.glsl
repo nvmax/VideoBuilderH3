@@ -17,23 +17,29 @@ uniform float size; // = 0.5 (0.0 .. 1.0)
 uniform float spread; // = 0.85 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // CapCut Horizontal Reel: LANDSCAPE 3:2 photo cards (the composition's own
-  // 410x275 render targets) stepping in a cascade along the long axis of the
-  // frame over a blurred copy of the footage. The reel advances ONE CARD AT A
-  // TIME: each card in turn flickers dark and pops back with a fresh content
-  // snapshot (its baseTex time offset), so the footage flows through the
-  // slices one slice at a time, like frames fed past a gate.
+  // CapCut Horizontal Reel: landscape 3:2 photo cards fly in from the right in
+  // a diagonal fan, decelerate and snap into registration over a blurred
+  // backdrop, step one card at a time, then converge into one image as the
+  // borders vanish, leaving a held full-frame still before the loop restarts
+  // on a fast motion-blurred streak.
   float A = clamp(amount, 0.0, 1.0);
   float sp = max(speed, 0.05);
   float sz = 0.88 + 0.30 * clamp(size, 0.0, 1.0);
   float wide = step(1.2, ratio);
-  // all card geometry below is in HEIGHT units (centred space), so cards keep
-  // their 3:2 shape on any canvas: 1 unit = the frame's height
   float hw = mix(0.235, 0.280, wide) * sz;
   float hh = hw * 0.666667;
   float r = 0.024 * sz;
+  // timeline over one 6 s loop
+  float cyc = fract(time / 6.0);
+  float open = 1.0 - ease(clamp(cyc / 0.10, 0.0, 1.0));
+  float conv = ease(clamp((cyc - 0.70) / 0.16, 0.0, 1.0));
+  float hold = smoothstep(0.88, 0.94, cyc) * (1.0 - smoothstep(0.985, 1.0, cyc));
   vec3 c = blurDisc(uv, 0.02 + 0.14 * clamp(blur, 0.0, 1.0)).rgb;
   c *= mix(1.0, 0.80, A);
+  // opening fast motion-blurred streak sweeping across the frame
+  float streakY = 0.5 + 0.20 * sin(cyc * 12.5664);
+  float streak = exp(-pow((uv.y - streakY) * 8.0, 2.0)) * open * open;
+  c += vec3(0.90, 0.92, 0.95) * streak * 0.55 * A;
   // one global step clock; the card whose slot equals the step index is the
   // one flickering right now
   float rate = 1.1 + 2.2 * sp;
@@ -42,8 +48,6 @@ vec4 effect(vec2 uv) {
   float frac = fract(st);
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    // landscape frames: cascade steps leftwards with a y zigzag; portrait
-    // frames: the composition's downward cascade with an x zigzag
     vec2 pP = vec2(0.0, 0.0);
     vec2 pW = vec2(0.555, 0.045);
     float rot = -0.105;
@@ -52,48 +56,43 @@ vec4 effect(vec2 uv) {
     if (i == 3) { pW = vec2(-0.555, -0.045); pP = vec2(-0.025, -0.375); rot = 0.060; }
     float ap = 0.03 + fi * 0.045;
     float env = smoothstep(ap, ap + 0.05, progress);
+    // entry fan: each card starts off-frame right and high, staggered, and
+    // decelerates into registration
+    float e = 1.0 - ease(clamp((cyc - fi * 0.035) / 0.14, 0.0, 1.0));
+    vec2 entryOff = vec2(e * (1.05 + fi * 0.22), e * (0.34 - fi * 0.18));
     // one-at-a-time advance: dim, then a bright pop as the new snapshot lands
     float act = clamp(1.0 - abs(mod(idx, 4.0) - fi), 0.0, 1.0);
     float blink = act * (1.0 - smoothstep(0.06, 0.40, frac));
     float pop = act * exp(-7.0 * max(0.0, frac - 0.45));
     float snap = floor((st - fi) * 0.25);
     vec2 pc = mix(pP, pW, wide) + vec2(0.014 * sin(st * 0.55 - fi * 1.3), (env - 1.0) * 0.42);
+    pc += entryOff * (1.0 - conv);
+    // convergence: the cards slide into one stacked image at the centre
+    pc = mix(pc, vec2(0.0, 0.0), conv);
     float ca = cos(rot), sa = sin(rot);
     vec2 d = centred(uv) - pc;
     vec2 lq = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
-    // Bezier warp as a gentle trapezoid flare toward the bottom edge
     float tw = mix(0.94, 1.08, clamp((lq.y + hh) / (2.0 * hh), 0.0, 1.0));
     float hwe = max(hw * tw, 0.02);
     vec2 rr = vec2(hwe, hh) - vec2(r);
     vec2 q = abs(lq) - max(rr, vec2(0.002));
     float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
     float bw = 0.011;
-    float tile = (1.0 - smoothstep(-0.0025, 0.0025, sd)) * env;
-    float photoM = (1.0 - smoothstep(-bw - 0.0025, -bw + 0.0025, sd)) * env;
+    float tile = (1.0 - smoothstep(-0.0025, 0.0025, sd)) * env * (1.0 - conv);
+    float photoM = (1.0 - smoothstep(-bw - 0.0025, -bw + 0.0025, sd)) * env * (1.0 - conv);
     float band = max(tile - photoM, 0.0);
-    float sh = (1.0 - smoothstep(0.0, 0.05, sd + 0.010)) * env;
-    // Each card shows a DIFFERENT part of the shot: the composition's
-    // -10s/-5s/+5s/+10s per-card time stagger cannot be sampled from a
-    // single-frame shader, so it reads as distinct framings - each card owns
-    // its own region of the frame (spread slider) at its own zoom, later
-    // cards push deeper in, and the flicker re-frames to a new spot.
+    float sh = (1.0 - smoothstep(0.0, 0.05, sd + 0.010)) * env * (1.0 - conv);
     vec2 loc = vec2(lq.x / hwe, lq.y / hh);
     float cardA = hwe * ratio / hh;
     float zi = 1.0 + fi * (0.5 + 0.9 * spread);
     float ex = min(0.5, 0.5 * cardA / ratio) / zi;
     float ey = min(0.5, 0.5 * ratio / cardA) / zi;
-    // window CENTRE in uv units: fixed per-card region + a fresh framing on
-    // every flicker snap; clamping the CENTRE (never per-pixel) keeps the
-    // window inside the picture with no stretched-edge artifacts
     vec2 rng = vec2(hash11(fi * 9.31 + 3.1), hash11(fi * 7.97 + 8.2));
     vec2 snp = vec2(hash11(snap * 3.71 + fi * 11.3 + 17.0),
                     hash11(snap * 5.19 + fi * 7.71 + 14.3));
     vec2 wc = vec2(0.5) + (rng - 0.5) * (0.85 * spread * A)
               + (snp - 0.5) * (0.5 * spread * A / zi);
     wc = clamp(wc, vec2(ex, ey), vec2(1.0 - ex, 1.0 - ey));
-    // flat regions (sky, blur) at deep zoom read as a stretched smear - if
-    // the crop has little spread across its corners, pull it back toward the
-    // busy centre of the shot
     vec3 w00 = getColor(vec2(wc.x - ex, wc.y - ey)).rgb;
     vec3 w10 = getColor(vec2(wc.x + ex, wc.y - ey)).rgb;
     vec3 w01 = getColor(vec2(wc.x - ex, wc.y + ey)).rgb;
@@ -105,15 +104,20 @@ vec4 effect(vec2 uv) {
     wc = clamp(wc, vec2(ex, ey), vec2(1.0 - ex, 1.0 - ey));
     vec2 drift = vec2(0.04 * sin(time * sp * 1.6 + fi * 2.1 + snap),
                       0.03 * sin(time * sp * 1.1 + fi * 1.7)) * A * spread;
-    // uv.y = 1 is the TOP in this engine and lq.y grows upward, so the card
-    // content maps WITHOUT a vertical flip
     vec2 suv = wc + loc * vec2(ex, ey) + drift;
     vec3 photo = getColor(clamp(suv, vec2(0.002), vec2(0.998))).rgb;
+    // entry motion blur: smear the card content along the fan direction
+    vec2 sme = vec2(0.030 * e, 0.012 * e);
+    photo = mix(photo, (getColor(clamp(suv + sme, vec2(0.002), vec2(0.998))).rgb
+                     + getColor(clamp(suv - sme, vec2(0.002), vec2(0.998))).rgb) * 0.5, e * 0.65);
     photo *= 1.0 - 0.9 * blink;
     photo += vec3(0.35, 0.33, 0.3) * pop;
     c = mix(c, c * 0.52, sh * 0.5 * A);
     c = mix(c, vec3(0.97, 0.97, 0.96) + vec3(0.5) * pop * tile, band * A);
     c = mix(c, photo, photoM * A);
   }
+  // convergence into one image, then a held full-frame still
+  c = mix(c, getColor(uv).rgb, conv * 0.9);
+  c = mix(c, getColor(uv).rgb, hold);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

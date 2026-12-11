@@ -10,18 +10,66 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  float lt = fract(time / 3.0);
+  // One full sway cycle per loop: a gentle left-right oscillation about each anchor.
+  float sway = sin(lt * 6.2831853);
+  vec2 p = centred(uv);
   float leaf = 0.0;
+  float fern = 0.0;
+  // Two heart-shaped monstera leaves anchored in the lower corners, leaning inward.
   for (int i = 0; i < 2; i++) {
     float fi = float(i);
-    vec2 pos = vec2(fi * 0.9 + 0.05, fi * 0.85 + 0.1);
-    vec2 q = (uv - pos) * vec2(ratio, 1.0);
-    float ang = fi * 2.1 + sin(time * 0.6 + fi) * 0.1;
-    q = rot2(q, ang);
-    float d = length(q * vec2(1.0, 1.4)) - 0.22;
-    float slit = smoothstep(0.02, 0.0, abs(q.x)) * step(0.0, q.y) * step(q.y, 0.18);
-    float l = smoothstep(0.02, -0.02, d) * (1.0 - slit);
-    leaf = max(leaf, l);
+    float side = fi * 2.0 - 1.0;
+    vec2 anchor = vec2(side * ratio * 0.40, -0.55);
+    float lean = -side * 0.55 + sway * 0.13;
+    vec2 q = rot2(p - anchor, lean);
+    // Heart-shaped leaf body, scaled tall.
+    vec2 hq = q / vec2(0.36, 0.55);
+    float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
+    float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
+    float body = smoothstep(0.06, -0.02, hc);
+    // Deep slits from the edge toward the midrib, alternating sides.
+    for (int s = 0; s < 5; s++) {
+      float fs = float(s);
+      float sy = -0.55 + fs * 0.26;
+      float sd = mod(fs, 2.0) * 2.0 - 1.0;
+      vec2 sc = vec2(sd * 0.55, sy);
+      vec2 sq = rot2(hq - sc, sd * 0.85);
+      float slit = smoothstep(0.05, 0.02, abs(sq.y)) * step(0.0, sd * sq.x + 0.05);
+      body *= 1.0 - slit;
+    }
+    // A couple of oval holes near the midrib.
+    float hole1 = smoothstep(0.10, 0.07, length((hq - vec2(0.28, 0.05)) * vec2(1.0, 1.7)));
+    float hole2 = smoothstep(0.10, 0.07, length((hq - vec2(-0.28, 0.18)) * vec2(1.0, 1.7)));
+    body *= (1.0 - hole1) * (1.0 - hole2);
+    leaf = max(leaf, body);
   }
-  c = mix(c, vec3(0.08, 0.25, 0.12), leaf * amount * 0.85);
+  // Fern fronds rising from the lower corners beside the leaves.
+  for (int i = 0; i < 2; i++) {
+    float fi = float(i);
+    float side = fi * 2.0 - 1.0;
+    vec2 anchor = vec2(side * ratio * 0.26, -0.54);
+    float ang = -side * 0.30 + sway * 0.10;
+    vec2 q = rot2(p - anchor, ang);
+    // Stem along +y.
+    float stem = smoothstep(0.012, 0.0, abs(q.x)) * step(0.0, q.y) * step(q.y, 0.55);
+    // Leaflet pairs along the stem, shrinking toward the tip.
+    float fronds = 0.0;
+    for (int s = 0; s < 8; s++) {
+      float fs = float(s);
+      float t = fs / 7.0;
+      float ly = t * 0.55;
+      float ll = 0.16 * (1.0 - t * 0.75);
+      for (int k = 0; k < 2; k++) {
+        float sgn = float(k) * 2.0 - 1.0;
+        vec2 ec = vec2(sgn * ll * 0.85, ly + ll * 0.25);
+        vec2 eq = rot2(q - ec, -sgn * 0.55);
+        fronds = max(fronds, smoothstep(1.0, 0.6, length(eq / vec2(ll, ll * 0.32))));
+      }
+    }
+    fern = max(fern, max(stem, fronds));
+  }
+  c = mix(c, vec3(0.07, 0.24, 0.11), leaf * amount * 0.9);
+  c = mix(c, vec3(0.10, 0.30, 0.14), fern * amount * 0.85);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

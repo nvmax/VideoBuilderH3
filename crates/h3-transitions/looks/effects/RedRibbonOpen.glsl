@@ -10,14 +10,50 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.4);
-  float open = ease(clamp(t2 * 1.8, 0.0, 1.0));
-  float d = abs(uv.y - 0.5);
-  float ribbon = smoothstep(0.06, 0.04, abs(d - (0.5 - open * 0.5)));
-  float wave = sin(uv.x * 20.0 + time * 4.0) * 0.01;
-  ribbon = smoothstep(0.06, 0.04, abs(d - (0.5 - open * 0.5) - wave));
-  c = mix(c, vec3(0.8, 0.1, 0.2), ribbon * amount * 0.85);
-  float knot = smoothstep(0.05, 0.0, length((uv - vec2(0.5, 0.5)) * vec2(ratio, 1.0))) * (1.0 - open);
-  c = mix(c, vec3(0.9, 0.2, 0.3), knot * amount);
+  vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // Formed -> opening -> curled strips -> dissolved -> re-curling -> formed, one cycle per loop.
+  float open = smoothstep(0.18, 0.42, lt) * (1.0 - smoothstep(0.62, 0.80, lt));
+  float dissolve = smoothstep(0.62, 0.78, lt) * (1.0 - smoothstep(0.82, 0.98, lt));
+  float alpha = 1.0 - dissolve;
+  // Loop radii: full loops when formed, flattened curled strips when opened.
+  float rx = mix(0.17, 0.40, open);
+  float ry = mix(0.12, 0.015, open);
+  // The strips curl as they open: a wave rides along the band.
+  float curl = open * 0.03;
+  // BCC_Prism: the ribbon's channels split slightly, the split animating over the loop.
+  float prism = 0.008 * (0.5 + 0.5 * sin(lt * 6.2831853 * 2.0));
+  vec3 rm = vec3(0.0);
+  for (int k = 0; k < 3; k++) {
+    vec2 off = vec2(float(k) - 1.0, 0.0) * prism;
+    vec2 pk = p + off;
+    float m = 0.0;
+    // Two bow loops: tilted ellipse petals with holes, flattening into strips as they open.
+    for (int i = 0; i < 2; i++) {
+      float side = float(i) * 2.0 - 1.0;
+      float cw = curl * sin(side * 3.0 + lt * 6.2831853 * 3.0);
+      vec2 lq = rot2(pk - vec2(side * rx * 0.75, ry * 0.2 + cw), side * 0.35);
+      float petal = smoothstep(1.0, 0.82, length(lq / vec2(rx, ry * 1.2)));
+      float hole = smoothstep(0.66, 0.50, length((lq - vec2(side * rx * 0.12, 0.0)) / vec2(rx * 0.6, ry * 0.62)));
+      m = max(m, clamp(petal - hole, 0.0, 1.0));
+    }
+    // Two tails hanging below the knot, waving and shortening as the bow opens.
+    for (int i = 0; i < 2; i++) {
+      float side = float(i) * 2.0 - 1.0;
+      float tx = side * (0.045 + 0.035 * open);
+      float tw = sin(pk.y * 16.0 + lt * 6.2831853 * 3.0 + side * 1.7) * 0.022 * (0.35 + open);
+      float tail = smoothstep(0.038, 0.02, abs(pk.x - tx - tw)) * step(pk.y, -0.03) * step(-0.52, pk.y);
+      tail *= smoothstep(-0.5, -0.38, pk.y + open * 0.3);
+      m = max(m, tail);
+    }
+    // The knot at the centre.
+    float knot = smoothstep(0.06, 0.042, length(pk / vec2(0.075, 0.052)));
+    m = max(m, knot * (1.0 - open * 0.5));
+    rm += vec3(k == 0 ? 1.0 : 0.0, k == 1 ? 1.0 : 0.0, k == 2 ? 1.0 : 0.0) * m;
+  }
+  // Satin sheen sweeping across the ribbon.
+  float sheen = 0.5 + 0.5 * sin(p.x * 24.0 - p.y * 10.0 + lt * 6.2831853 * 2.0);
+  vec3 sat = mix(vec3(0.45, 0.03, 0.08), vec3(0.95, 0.25, 0.30), sheen);
+  c = mix(c, sat, clamp(rm, 0.0, 1.0) * alpha * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

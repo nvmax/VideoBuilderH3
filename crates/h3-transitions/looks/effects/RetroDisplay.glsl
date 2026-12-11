@@ -10,8 +10,11 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float a = amount;
-  vec3 c = getColor(uv).rgb;
-  // faded filmic grade: desaturate, lift blacks, compress highs, warm cast
+  // Slight positional jitter/drift inside the mask; the scene content itself never moves.
+  float jx = (hash11(floor(time * 12.0)) - 0.5) * 0.004 * a;
+  float jy = (hash11(floor(time * 12.0) + 5.0) - 0.5) * 0.003 * a;
+  vec3 c = getColor(uv + vec2(jx, jy)).rgb;
+  // faded filmic grade: desaturate, lift blacks, compress highs, warm shift
   float l = luma(c);
   c = mix(c, vec3(l), 0.38 * a);
   c = c * mix(1.0, 0.84, a) + vec3(0.13 * a);
@@ -19,14 +22,25 @@ vec4 effect(vec2 uv) {
   // vignette: corners fall off toward the surround
   vec2 p = centred(uv);
   c *= 1.0 - smoothstep(0.28, 0.8, length(p)) * 0.55 * a;
-  // rounded-rect "old screen" mask over a black surround
+  // rounded-rect old-screen mask over a black surround
   vec2 hsz = vec2(ratio, 1.0) * 0.5 * (1.0 - 0.06 * a);
   float rad = 0.22 * a;
   vec2 dd = abs(p) - max(hsz - rad, vec2(0.0));
   float dist = length(max(dd, vec2(0.0))) + min(max(dd.x, dd.y), 0.0) - rad;
-  c *= 1.0 - smoothstep(0.0, 0.035, dist);
-  // faint CRT scanlines
-  c *= 1.0 - 0.05 * a * (0.5 + 0.5 * sin(uv.y * 480.0));
+  float mask = 1.0 - smoothstep(0.0, 0.035, dist);
+  c *= mask;
+  // pulsing edge glow around the rounded screen
+  float edgeGlow = exp(-pow(dist * 18.0, 2.0)) * (0.5 + 0.5 * sin(time * 3.0));
+  c += vec3(0.9, 0.7, 0.5) * edgeGlow * 0.5 * a;
+  // rolling/shifting horizontal scanlines plus a travelling bright band
+  float scan = 0.5 + 0.5 * sin(uv.y * 480.0 + time * 6.0);
+  float roll = fract(uv.y - time * 0.15);
+  float band = smoothstep(0.0, 0.1, roll) * (1.0 - smoothstep(0.1, 0.2, roll));
+  c *= 1.0 - 0.05 * a * scan;
+  c += vec3(0.06) * band * a;
+  // pulsing brightness/exposure
+  float expo = 1.0 + 0.12 * a * sin(time * 4.0) + 0.06 * a * sin(time * 9.0 + 1.0);
+  c *= expo;
   // strong animated film grain
   float g = hash21(uv * vec2(913.0, 717.0) + vec2(floor(time * 24.0) * 17.31, 3.7)) - 0.5;
   c += g * 0.14 * a;

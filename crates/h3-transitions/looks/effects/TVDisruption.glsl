@@ -9,22 +9,45 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 5.0);
-  vec3 c = getColor(uv).rgb;
-  // Fewer, fatter disruption bands than a tape glitch: sync loss.
-  float band = floor(uv.y * 7.0);
-  float pick = hash21(vec2(band, tick + 2.0));
-  float hit = step(0.7, pick) * amount;
-  float shift = (hash21(vec2(band, tick + 5.0)) - 0.5) * 0.07 * hit;
-  vec3 shifted = getColor(fold(uv + vec2(shift, 0.0))).rgb;
-  // In some bands a whole channel drops out.
-  float kill = step(0.5, hash21(vec2(band + 3.0, tick)));
-  vec3 dc = mix(shifted, shifted * vec3(0.15, 0.95, 0.95), kill);
-  dc = mix(dc, shifted * vec3(1.1, 0.9, 0.6), step(0.8, hash21(vec2(band + 8.0, tick))));
-  c = mix(c, dc, hit * 0.85);
-  // Bright sync noise along the band edges.
-  float edge = smoothstep(0.06, 0.0, abs(fract(uv.y * 7.0) - 0.5) - 0.44);
-  c += vec3(0.85, 0.9, 1.0) * edge * hit * 0.35;
-  c *= 1.0 - 0.05 * amount * (0.5 + 0.5 * sin(uv.y * 300.0));
+  float lt = fract(time / 3.0);
+  // Fast flickery rate: 15 ticks per second, whole cycles per the 3s loop.
+  float tick = floor(lt * 45.0);
+  // LumiSShake: small fast jitter of the whole picture.
+  vec2 shake = (vec2(hash11(tick * 1.31 + 0.7), hash11(tick * 2.17 + 2.9)) - 0.5) * 0.014 * amount;
+  vec3 c = getColor(fold(uv + shake)).rgb;
+  // Analog static: fine cyan/teal noise jumping to a new field every tick.
+  float noise = hash21(floor(uv * vec2(ratio, 1.0) * vec2(210.0, 170.0)) + tick * 5.13);
+  // Horizontal static bands whose vertical positions roll/tear to new spots every tick.
+  float bandMask = 0.0;
+  for (int b = 0; b < 5; b++) {
+    float fb = float(b);
+    float cy = hash11(fb * 7.13 + tick * 1.137);
+    float hh = 0.05 + 0.11 * hash11(fb * 3.31 + tick * 0.71);
+    bandMask = max(bandMask, smoothstep(hh, hh * 0.35, abs(uv.y - cy)));
+  }
+  // Thin dark wavy tear lines piercing the bands.
+  float tear = 0.0;
+  for (int t = 0; t < 3; t++) {
+    float ft = float(t);
+    float ty = hash11(ft * 5.71 + tick * 0.719);
+    float wave = sin(uv.x * 26.0 + tick * 1.3 + ft * 2.1) * 0.013;
+    tear = max(tear, smoothstep(0.007, 0.0, abs(uv.y - ty - wave)));
+  }
+  vec3 staticCol = mix(vec3(0.18, 0.62, 0.68), vec3(0.62, 0.92, 0.98), noise);
+  // Strobe: near-black off beats alternate with the noise frames.
+  float offBeat = step(0.74, hash11(tick * 1.31 + 5.02));
+  // Full-frame static bursts at the peaks.
+  float burst = step(0.82, hash11(tick * 2.17 + 9.11));
+  float frameOn = 1.0 - offBeat;
+  vec3 tv = staticCol * clamp(bandMask, 0.0, 1.0) * (1.0 - tear * 0.9);
+  tv = mix(tv, staticCol * (0.35 + 0.65 * noise), burst);
+  // The picture is replaced by the static on noise frames, crushed to near-black on off beats.
+  c = mix(c, tv, amount * 0.92 * frameOn * (0.55 + 0.45 * bandMask));
+  c *= mix(0.06, 1.0, frameOn);
+  // LumiGrain: fine grain over everything.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 340.0) + tick * 3.71);
+  c += (grain - 0.5) * 0.10 * amount;
+  // Faint scanlines kept from the old look.
+  c *= 1.0 - 0.04 * amount * (0.5 + 0.5 * sin(uv.y * 300.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

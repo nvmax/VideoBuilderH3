@@ -10,8 +10,40 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  // Static B&W grade (kept from the original look). The grain term inside applyLook is not
+  // loop-periodic, so the body's own tick-driven grain below supplies the flicker instead.
   vec3 graded = applyLook(c, uv, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 1.0, vec3(0.33, 0.33, 0.33), 0.0, 0.5);
+                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 1.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
   c = mix(c, graded, amount);
+  // Animated overlay: a flickering monochrome grain/scratch texture on a seamless 3s loop.
+  float lt = fract(time / 3.0);
+  float tick = floor(lt * 90.0);
+  // Brightness pulse: high-intensity grain bursts alternating with near-black troughs,
+  // three whole burst cycles per loop.
+  float pulse = 0.5 + 0.5 * sin(lt * 6.2831853 * 3.0);
+  pulse = pulse * pulse;
+  float env = smoothstep(0.12, 0.8, pulse);
+  // Fine grain that jumps to a new field every tick.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + tick * 7.31);
+  // Vertical streaks drifting on a circular path through noise space, so the drift loops.
+  float streak = vnoise(vec2(uv.x * ratio * 70.0, uv.y * 5.0) + 3.5 + vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 3.0);
+  streak = smoothstep(0.55, 0.9, streak);
+  // Blotchy clusters drifting on a circular path through noise space, so the drift loops.
+  float blotch = vnoise((uv + 3.5) * vec2(ratio, 1.0) * 6.0 + vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 2.0);
+  blotch = smoothstep(0.5, 0.85, blotch);
+  // Scratch lines jumping to new positions every few ticks.
+  float scratches = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float slot = floor(tick / 3.0);
+    float sx = hash11(fi * 3.7 + slot * 1.13);
+    float on = step(0.45, hash11(fi * 9.1 + slot));
+    float d = abs(uv.x - sx);
+    scratches += smoothstep(0.0035, 0.0, d) * on;
+  }
+  float tex = clamp(grain * 0.75 + streak * 0.55 + blotch * 0.5 + scratches, 0.0, 1.0);
+  // Troughs crush the frame toward near-black; bursts lay the grain back over it.
+  c *= mix(0.18, 1.0, env);
+  c += vec3(tex) * env * amount * 0.55;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

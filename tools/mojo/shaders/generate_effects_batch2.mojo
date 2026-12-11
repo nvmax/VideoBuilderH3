@@ -440,17 +440,59 @@ def spec_starsorbit() -> String:
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // Envelope: stars grow from tiny glints to full size, peak brightness, then fade to black
+  // with a brief dead-gap tail before the restart.
+  float env = smoothstep(0.02, 0.20, lt) * (1.0 - smoothstep(0.70, 0.86, lt));
+  // The orbit plane tips from face-on through edge-on and back, plus an in-plane swirl, one
+  // whole cycle per loop.
+  float tilt = lt * 6.2831853;
+  float squash = cos(tilt);
+  float swirl = sin(tilt) * 0.6;
   for (int i = 0; i < 30; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
-    float ang = hash11(fi * 5.7 + 1.3) * 6.28 + time * speed * (0.4 + hash11(fi * 9.1 + 4.7) * 1.2);
-    float rad = 0.1 + 0.32 * hash11(fi * 3.3 + 8.2);
-    vec2 pos = vec2(cos(ang), sin(ang)) * rad;
-    float r = length(p - pos);
-    float star = smoothstep(0.013, 0.004, r);
-    float glow = exp(-r * r * 2600.0);
-    float tw = 0.6 + 0.4 * sin(time * (3.0 + hash11(fi * 7.7 + 2.9) * 5.0) + fi);
-    c += vec3(1.0, 0.94, 0.78) * (star * 1.7 + glow * 0.5) * tw * alive * amount;
+    float side = mod(fi, 2.0) * 2.0 - 1.0;
+    float slot = floor(fi * 0.5);
+    float hR = hash11(fi * 5.7 + 1.3);
+    float hP = hash11(fi * 9.1 + 4.7);
+    float hT = hash11(fi * 3.3 + 8.2);
+    float hS = hash11(fi * 7.7 + 2.9);
+    // Two triads sweeping around hidden centres left and right of the middle.
+    vec2 centre = vec2(side * ratio * 0.26, 0.0);
+    float rad = (0.10 + 0.16 * hR) * (0.5 + slot * 0.35);
+    float orbits = 1.0 + floor(speed * 2.0);
+    float ang = slot * 2.0943951 + lt * 6.2831853 * orbits * side;
+    vec2 orb = vec2(cos(ang), sin(ang)) * rad;
+    // Plane tilt squashes the orbit vertically; the swirl rotates the whole plane.
+    orb = vec2(orb.x, orb.y * squash);
+    orb = rot2(orb, swirl);
+    vec2 pos = centre + orb * (0.35 + 0.65 * env);
+    // Five-pointed star.
+    vec2 q = p - pos;
+    float rr = length(q);
+    float aa = atan(q.y, q.x);
+    float starR = (0.016 + 0.014 * hR) * env * (0.7 + 0.5 * hT);
+    float mR = starR * (0.60 + 0.40 * cos(5.0 * aa));
+    float star = smoothstep(mR, mR * 0.4, rr);
+    // Long motion-blur trail: past positions along the orbit, fading back.
+    float trail = 0.0;
+    for (int k = 0; k < 7; k++) {
+      float fk = float(k);
+      float ta = ang - side * fk * 0.22;
+      vec2 tov = vec2(cos(ta), sin(ta)) * rad;
+      tov = vec2(tov.x, tov.y * squash);
+      tov = rot2(tov, swirl);
+      vec2 tpos = centre + tov * (0.35 + 0.65 * env);
+      float td = length(p - tpos);
+      trail += exp(-td * td * 4200.0) * (1.0 - fk / 7.0);
+    }
+    // White/silver on the left, gold-orange with magenta trails on the right.
+    vec3 starCol = side < 0.0 ? vec3(0.92, 0.96, 1.0) : vec3(1.0, 0.72, 0.28);
+    vec3 trailCol = side < 0.0 ? vec3(0.75, 0.85, 1.0) : vec3(1.0, 0.35, 0.75);
+    float tw = 0.7 + 0.3 * sin(lt * 6.2831853 * (3.0 + floor(hT * 4.0)) + hP * 20.0);
+    c += starCol * star * 1.7 * env * tw * alive * amount;
+    c += trailCol * trail * 0.6 * env * alive * amount;
   }
   return vec4(c, 1.0);
 }"""
@@ -570,29 +612,64 @@ def spec_laserfragments() -> String:
     uniforms += param_line("count", "int", "14", "4", "24", "How many shards streak")
     uniforms += param_line("amount", "float", "1.0", "0.0", "2.0", "How bright the shards are")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  // Bright shards streak across the frame, each on its own loop.
+  float lt = fract(time / 3.0);
+  // SShake: small fast jitter of the whole frame, periodic over the loop.
+  float tick = floor(lt * 72.0);
+  vec2 shake = (vec2(hash11(tick * 1.31 + 0.7), hash11(tick * 2.17 + 2.3)) - 0.5) * 0.016 * amount;
+  vec2 suv = fold(uv + shake);
+  vec3 c = getColor(suv).rgb;
+  vec2 p = centred(suv);
+  // BCC_Prism scale/angle animation: the whole burst field rotates and breathes.
+  float fieldAng = lt * 6.2831853;
+  float fieldScale = 1.0 + 0.15 * sin(lt * 6.2831853 * 3.0);
+  vec2 w = rot2(p / fieldScale, -fieldAng);
+  // The sequence pulses between black and overexposed white.
+  float pulse = 0.5 + 0.5 * sin(lt * 6.2831853 * 3.0);
+  pulse = smoothstep(0.15, 0.9, pulse);
+  c *= mix(0.12, 1.0, pulse);
+  // Coloured shards streak, rotate and flare, each on its own whole-cycle loop.
   for (int i = 0; i < 24; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
-    float ang = hash11(fi * 5.7 + 1.3) * 6.28;
-    float speed = 0.5 + hash11(fi * 9.1 + 4.7) * 1.2;
-    float t2 = fract(time * speed * 0.5 + hash11(fi * 3.3 + 8.2));
-    float len = 0.1 + 0.15 * hash11(fi * 7.7 + 2.9);
+    float hAng = hash11(fi * 5.7 + 1.3);
+    float hSpd = hash11(fi * 9.1 + 4.7);
+    float hPh = hash11(fi * 3.3 + 8.2);
+    float hLen = hash11(fi * 7.7 + 2.9);
+    float dirn = step(0.5, hSpd) * 2.0 - 1.0;
+    float ang = hAng * 6.2831853 + lt * 6.2831853 * (1.0 + floor(hSpd * 2.0)) * dirn;
+    float trips = 1.0 + floor(hSpd * 2.0);
+    float t2 = fract(hPh + lt * trips);
+    float len = 0.12 + 0.16 * hLen;
     vec2 dir = vec2(cos(ang), sin(ang));
-    vec2 start = dir * -0.7;
-    vec2 pos = start + dir * t2 * 1.5;
-    // segment SDF along the travel direction
-    vec2 pa = p - pos;
+    vec2 pos = dir * (-0.7 + t2 * 1.5);
+    // Segment SDF along the travel direction.
+    vec2 pa = w - pos;
     vec2 ba = dir * len;
     float h = clamp(dot(pa, ba) / (dot(ba, ba) + 1e-6), 0.0, 1.0);
     float d = length(pa - ba * h);
     float fade = sin(t2 * PI);
-    float core = smoothstep(0.004, 0.0, d);
-    float glow = exp(-d * d * 4000.0);
+    float core = smoothstep(0.005, 0.0, d);
+    float glow = exp(-d * d * 3500.0);
     vec3 col = mix(vec3(1.0, 0.4, 0.9), vec3(0.4, 0.95, 1.0), hash11(fi * 2.2));
-    c += col * (core * 2.0 + glow * 0.7) * fade * alive * amount;
+    // Prism flare at the shard head: three colour-fringed copies fanning out.
+    vec2 head = pos + dir * len * 0.5;
+    float e0 = 0.0;
+    float e1 = 0.0;
+    float e2 = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float fa = (fk - 1.0) * 0.4 + lt * 6.2831853 * 2.0 + ang;
+      vec2 fv = vec2(cos(fa), sin(fa));
+      vec2 fp = w - head;
+      float fh = clamp(dot(fp, fv) / (len * 0.6 + 1e-6), 0.0, 1.0);
+      float fd = length(fp - fv * len * 0.6 * fh);
+      float fe = exp(-fd * fd * 900.0);
+      if (k == 0) e0 = fe;
+      if (k == 1) e1 = fe;
+      if (k == 2) e2 = fe;
+    }
+    vec3 fc = vec3(e0, e1, e2);
+    c += (col * (core * 2.0 + glow * 0.7) + fc * 0.9) * fade * alive * amount * (0.4 + 0.6 * pulse);
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
@@ -776,8 +853,8 @@ def spec_californiaheat() -> String:
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the heat is")
     var body = """vec4 effect(vec2 uv) {
   // Heat shimmer: the air wavers, strongest near the ground.
-  float heat = vnoise(vec2(uv.y * 26.0 - time * 2.4, uv.x * 7.0)) - 0.5;
-  float heat2 = vnoise(vec2(uv.y * 60.0 - time * 3.6, uv.x * 14.0 + 5.0)) - 0.5;
+  float heat = vnoise(vec2(uv.y * 26.0 - time * 2.5, uv.x * 7.0)) - 0.5;
+  float heat2 = vnoise(vec2(uv.y * 60.0 - time * 3.75, uv.x * 14.0 + 5.0)) - 0.5;
   vec2 duv = uv + vec2((heat * 0.7 + heat2 * 0.3) * 0.03 * amount * (1.0 - uv.y), 0.0);
   vec3 c = getColor(fold(duv)).rgb;
   // Sun-bleached: desaturate, then push the whole picture warm.
@@ -787,30 +864,29 @@ def spec_californiaheat() -> String:
   c += vec3(0.12, 0.06, 0.02) * amount;
   // A hot haze glows near the ground and breathes.
   c += vec3(1.0, 0.62, 0.3) * 0.22 * amount * smoothstep(0.5, 0.0, uv.y);
-  c += vec3(1.0, 0.8, 0.55) * 0.08 * amount * (0.6 + 0.4 * sin(time * 0.9));
-  // The warm grade pulses, swelling once per loop.
-  float warmPulse = 0.5 + 0.5 * sin(time * 1.5 - 1.0);
+  // The warm field pulses toward black and back, once per loop.
+  float dimPulse = 0.5 + 0.5 * sin(time * 1.5708 + 2.0);
+  c = mix(c, c * mix(0.30, 1.0, dimPulse), amount);
+  float warmPulse = 0.5 + 0.5 * sin(time * 3.1416 - 1.0);
   c = mix(c, c * vec3(1.14, 0.96, 0.78) + vec3(0.05, 0.02, 0.0), (0.20 + 0.45 * warmPulse) * amount);
-  // A glowing rounded-rectangle frame ring, sliding and scaling over the subject,
-  // its colour cycling white -> orange -> yellow -> pink.
+  // A glowing mask ring that MORPHS between a circle and a rounded rect while
+  // it slides and scales, white-cyan like the package's ring edge.
   vec2 p = centred(uv);
-  vec2 ringPos = vec2(0.16 * sin(time * 0.7), 0.20 * cos(time * 0.55));
-  float ringSc = 0.55 + 0.5 * (0.5 + 0.5 * sin(time * 0.72));
-  vec2 ringHalf = vec2(0.26, 0.34) * ringSc;
-  vec2 rr = abs(p - ringPos) - ringHalf;
-  float rsd = length(max(rr, vec2(0.0))) + min(max(rr.x, rr.y), 0.0) - 0.05 * ringSc;
-  float ring = (1.0 - smoothstep(0.0, 0.030, abs(rsd))) + 0.55 * exp(-abs(rsd) * 45.0);
-  float cw = fract(time * 0.31);
-  vec3 ringCol = vec3(1.0, 0.97, 0.92);
-  ringCol = mix(ringCol, vec3(1.0, 0.55, 0.12), smoothstep(0.10, 0.35, cw));
-  ringCol = mix(ringCol, vec3(1.0, 0.88, 0.25), smoothstep(0.35, 0.60, cw));
-  ringCol = mix(ringCol, vec3(1.0, 0.35, 0.65), smoothstep(0.60, 0.85, cw));
-  ringCol = mix(ringCol, vec3(1.0, 0.97, 0.92), smoothstep(0.85, 1.00, cw));
-  c += ringCol * ring * (0.35 + 0.25 * sin(time * 2.1)) * amount;
-  // One white flash per ~4.2 s loop, over a steady heat-glow floor.
-  float flashF = pow(0.5 + 0.5 * sin(time * 1.4958 - 4.083), 16.0);
+  vec2 ringPos = vec2(0.16 * sin(time * 1.5708), 0.20 * cos(time * 0.7854));
+  float ringSc = 0.55 + 0.5 * (0.5 + 0.5 * sin(time * 1.5708));
+  vec2 half2 = vec2(0.26, 0.34) * ringSc;
+  vec2 rr = abs(p - ringPos) - half2;
+  float sdRR = length(max(rr, vec2(0.0))) + min(max(rr.x, rr.y), 0.0) - 0.05 * ringSc;
+  float sdCircle = length(p - ringPos) - 0.30 * ringSc;
+  float morph = 0.5 + 0.5 * sin(time * 0.7854);
+  float sd = mix(sdCircle, sdRR, morph);
+  float ring = (1.0 - smoothstep(0.0, 0.030, abs(sd))) + 0.55 * exp(-abs(sd) * 45.0);
+  vec3 ringCol = mix(vec3(0.75, 0.92, 1.0), vec3(1.0, 1.0, 1.0), 0.5 + 0.5 * sin(time * 3.1416));
+  c += ringCol * ring * (0.45 + 0.25 * sin(time * 3.1416)) * amount;
+  // One white flash per loop, over a steady heat-glow floor.
+  float flashF = pow(0.5 + 0.5 * sin(time * 1.5708 - 4.083), 16.0);
   c += vec3(1.0, 0.96, 0.88) * (0.045 + 0.60 * flashF) * amount;
-  c *= 1.0 + 0.35 * flashF;
+  c *= 1.0 + 0.35 * flashF * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -827,25 +903,46 @@ def spec_unstabletv() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How unstable the picture is")
     var body = """vec4 effect(vec2 uv) {
+  float am = amount;
+  // Rounded-rect CRT screen with a lens curve, jitter, rolling glitch bars
+  // tinted desaturated green with red/magenta, and an intensity envelope
+  // swelling to a bright multi-band peak and collapsing to near-black troughs.
+  vec2 p = centred(uv);
+  vec2 aq = abs(p) - vec2(ratio * 0.46, 0.455);
+  float sd = length(max(aq, vec2(0.0))) + min(max(aq.x, aq.y), 0.0) - 0.10;
+  float screen = 1.0 - smoothstep(-0.006, 0.006, sd);
+  // barrel lens curve through the tube
+  float r2 = dot(p, p);
+  vec2 luv = uv + p * r2 * 0.05 * am;
+  // intensity envelope: bright multi-band peak, near-black troughs
+  float env = 0.30 + 0.70 * (0.5 + 0.5 * sin(time * 1.2566 - 1.2));
   float tick = floor(time * 9.0);
-  // A loose picture: jitter, occasional big vertical slips and a rolling bar.
   float jitter = (hash21(vec2(tick, 1.0)) - 0.5) * 0.018;
   float slip = step(0.9, hash21(vec2(tick, 2.0))) * (hash21(vec2(tick, 3.0)) - 0.5) * 0.14;
-  vec2 duv = uv + vec2(jitter, jitter * 0.35 + slip) * amount;
+  vec2 duv = luv + vec2(jitter, jitter * 0.35 + slip) * am * env;
   vec3 c = getColor(fold(duv)).rgb;
-  float bar = exp(-pow((fract(uv.y - time * 0.35) - 0.5) * 5.0, 2.0));
-  c *= 1.0 - bar * 0.4 * amount;
-  c += vec3(0.95) * bar * 0.14 * amount;
-  // Tear lines: a few bright horizontal dislocations.
+  // rolling horizontal glitch bars drifting and wrapping, green/red tinted
+  float bar1 = exp(-pow((fract(uv.y - time * 0.35) - 0.5) * 5.0, 2.0));
+  float bar2 = exp(-pow((fract(uv.y * 1.7 + time * 0.52 + 0.3) - 0.5) * 7.0, 2.0));
+  float bars = max(bar1, bar2 * env);
+  float tint = hash21(vec2(floor(uv.y * 14.0), tick));
+  vec3 barCol = mix(vec3(0.45, 0.90, 0.55), vec3(0.95, 0.25, 0.55), step(0.6, tint));
+  float bl = luma(c);
+  c = mix(c, barCol * (bl * 1.3 + 0.12), bars * env * am * 0.8);
+  // tear lines with channel swaps
   float tear_band = floor(uv.y * 24.0);
-  float tear = step(0.94, hash21(vec2(tear_band, floor(time * 8.0)))) * amount;
-  c = mix(c, c.gbr * 1.2 + 0.1, tear * 0.5);
-  // Noise and tape lines.
-  c += (vnoise(uv * vec2(ratio, 1.0) * 220.0 + tick * 5.0) - 0.5) * 0.14 * amount;
-  c *= 1.0 - 0.06 * amount * (0.5 + 0.5 * sin(uv.y * 380.0));
-  // A loose colour head now and then.
+  float tear = step(0.94, hash21(vec2(tear_band, floor(time * 8.0)))) * am;
+  c = mix(c, c.gbr * 1.2 + 0.1, tear * 0.5 * env);
+  // noise, tape lines and a loose colour head
+  c += (vnoise(uv * vec2(ratio, 1.0) * 220.0 + tick * 5.0) - 0.5) * 0.14 * am * env;
+  c *= 1.0 - 0.06 * am * (0.5 + 0.5 * sin(uv.y * 380.0));
   float head = step(0.85, hash21(vec2(tick, 7.0)));
-  c = mix(c, c.gbr, head * 0.3 * amount);
+  c = mix(c, c.gbr, head * 0.3 * am * env);
+  // envelope brightness: peak lifts the picture, troughs collapse to black
+  c = mix(c, c * mix(0.45, 1.10, env), am);
+  // CRT silhouette: outside the rounded rect is black, edge falls off
+  c = mix(c, c * screen, am);
+  c = mix(c, c * (1.0 - 0.5 * smoothstep(0.30, 0.50, sd + 0.10)), am);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -862,23 +959,46 @@ def spec_tvdisruption() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the disruption is")
     var body = """vec4 effect(vec2 uv) {
-  float tick = floor(time * 5.0);
-  vec3 c = getColor(uv).rgb;
-  // Fewer, fatter disruption bands than a tape glitch: sync loss.
-  float band = floor(uv.y * 7.0);
-  float pick = hash21(vec2(band, tick + 2.0));
-  float hit = step(0.7, pick) * amount;
-  float shift = (hash21(vec2(band, tick + 5.0)) - 0.5) * 0.07 * hit;
-  vec3 shifted = getColor(fold(uv + vec2(shift, 0.0))).rgb;
-  // In some bands a whole channel drops out.
-  float kill = step(0.5, hash21(vec2(band + 3.0, tick)));
-  vec3 dc = mix(shifted, shifted * vec3(0.15, 0.95, 0.95), kill);
-  dc = mix(dc, shifted * vec3(1.1, 0.9, 0.6), step(0.8, hash21(vec2(band + 8.0, tick))));
-  c = mix(c, dc, hit * 0.85);
-  // Bright sync noise along the band edges.
-  float edge = smoothstep(0.06, 0.0, abs(fract(uv.y * 7.0) - 0.5) - 0.44);
-  c += vec3(0.85, 0.9, 1.0) * edge * hit * 0.35;
-  c *= 1.0 - 0.05 * amount * (0.5 + 0.5 * sin(uv.y * 300.0));
+  float lt = fract(time / 3.0);
+  // Fast flickery rate: 15 ticks per second, whole cycles per the 3s loop.
+  float tick = floor(lt * 45.0);
+  // LumiSShake: small fast jitter of the whole picture.
+  vec2 shake = (vec2(hash11(tick * 1.31 + 0.7), hash11(tick * 2.17 + 2.9)) - 0.5) * 0.014 * amount;
+  vec3 c = getColor(fold(uv + shake)).rgb;
+  // Analog static: fine cyan/teal noise jumping to a new field every tick.
+  float noise = hash21(floor(uv * vec2(ratio, 1.0) * vec2(210.0, 170.0)) + tick * 5.13);
+  // Horizontal static bands whose vertical positions roll/tear to new spots every tick.
+  float bandMask = 0.0;
+  for (int b = 0; b < 5; b++) {
+    float fb = float(b);
+    float cy = hash11(fb * 7.13 + tick * 1.137);
+    float hh = 0.05 + 0.11 * hash11(fb * 3.31 + tick * 0.71);
+    bandMask = max(bandMask, smoothstep(hh, hh * 0.35, abs(uv.y - cy)));
+  }
+  // Thin dark wavy tear lines piercing the bands.
+  float tear = 0.0;
+  for (int t = 0; t < 3; t++) {
+    float ft = float(t);
+    float ty = hash11(ft * 5.71 + tick * 0.719);
+    float wave = sin(uv.x * 26.0 + tick * 1.3 + ft * 2.1) * 0.013;
+    tear = max(tear, smoothstep(0.007, 0.0, abs(uv.y - ty - wave)));
+  }
+  vec3 staticCol = mix(vec3(0.18, 0.62, 0.68), vec3(0.62, 0.92, 0.98), noise);
+  // Strobe: near-black off beats alternate with the noise frames.
+  float offBeat = step(0.74, hash11(tick * 1.31 + 5.02));
+  // Full-frame static bursts at the peaks.
+  float burst = step(0.82, hash11(tick * 2.17 + 9.11));
+  float frameOn = 1.0 - offBeat;
+  vec3 tv = staticCol * clamp(bandMask, 0.0, 1.0) * (1.0 - tear * 0.9);
+  tv = mix(tv, staticCol * (0.35 + 0.65 * noise), burst);
+  // The picture is replaced by the static on noise frames, crushed to near-black on off beats.
+  c = mix(c, tv, amount * 0.92 * frameOn * (0.55 + 0.45 * bandMask));
+  c *= mix(0.06, 1.0, frameOn);
+  // LumiGrain: fine grain over everything.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 340.0) + tick * 3.71);
+  c += (grain - 0.5) * 0.10 * amount;
+  // Faint scanlines kept from the old look.
+  c *= 1.0 - 0.04 * amount * (0.5 + 0.5 * sin(uv.y * 300.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1259,15 +1379,39 @@ def spec_cobwebgalaxy() -> String:
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How bright the web is")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // A luminous web of rings and spokes turns over the picture.
   vec2 p = centred(uv);
   float r = length(p);
-  float a = atan(p.y, p.x);
-  float rings = smoothstep(0.025, 0.0, abs(fract(r * 5.0 - time * 0.25) - 0.5) - 0.465);
-  float spokes = smoothstep(0.982, 1.0, abs(sin(a * 9.0 + time * 0.12))) * step(0.04, r);
-  float web = max(rings, spokes) * smoothstep(0.75, 0.2, r);
-  c += vec3(0.65, 0.78, 1.0) * web * (0.35 + 0.65 * (1.0 - r)) * amount;
-  c += vec3(0.9, 0.85, 1.0) * smoothstep(0.3, 0.0, r) * 0.15 * amount;
+  float lt = fract(time / 3.0);
+  // The whole field slowly rotates and drifts: rocking rotation and circular drift, both
+  // whole cycles per the 3s loop.
+  float rot = 0.18 * sin(lt * 6.2831853);
+  vec2 drift = vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 0.10;
+  vec2 w = rot2(p + drift, rot);
+  // Branching filament web: noise isolines read as filaments, two octaves for density.
+  float n1 = vnoise((w + 3.5) * 7.0);
+  float n2 = vnoise((w + 3.5) * 15.0);
+  float fil = smoothstep(0.055, 0.0, abs(n1 - 0.5)) + 0.6 * smoothstep(0.05, 0.0, abs(n2 - 0.5));
+  // Denser at the edges around a dark central void; the void breathes, one cycle per loop.
+  float voidR = 0.16 + 0.05 * sin(lt * 6.2831853);
+  float dens = smoothstep(voidR, voidR + 0.30, r);
+  fil *= dens;
+  c += vec3(0.55, 0.82, 1.0) * fil * amount * (0.30 + 0.55 * dens);
+  // Dark central void.
+  c *= mix(0.30, 1.0, smoothstep(voidR * 0.7, voidR + 0.18, r));
+  // Faint cool nebula wash toward the edges.
+  c += vec3(0.10, 0.16, 0.24) * smoothstep(0.25, 0.75, r) * amount;
+  // Hundreds of star points twinkle, riding along with the rotating field.
+  for (int i = 0; i < 90; i++) {
+    float fi = float(i);
+    float hx = hash11(fi * 5.7 + 1.3);
+    float hy = hash11(fi * 9.1 + 4.7);
+    float hp = hash11(fi * 3.3 + 8.2);
+    float hs = hash11(fi * 7.7 + 2.9);
+    vec2 sp = rot2(vec2((hx - 0.5) * ratio, hy - 0.5) + drift, rot);
+    float tw = 0.5 + 0.5 * sin(lt * 6.2831853 * (2.0 + floor(hs * 5.0)) + hp * 20.0);
+    float star = smoothstep(0.006, 0.0, length(p - sp)) * tw;
+    c += vec3(0.85, 0.92, 1.0) * star * amount;
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1582,14 +1726,17 @@ def spec_shakyzoom() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How shaky the camera is")
     var body = """vec4 effect(vec2 uv) {
-  // Handheld camera: the picture shakes and breathes in and out.
-  vec2 shake = vec2(vnoise(vec2(time * 6.5, 0.0)) - 0.5, vnoise(vec2(time * 6.5, 5.0)) - 0.5) * 0.035 * amount;
-  float zoom = 1.06 + 0.09 * sin(time * 1.1) * amount;
-  vec2 p = (uv + shake - 0.5) / zoom + 0.5;
+  float lt = fract(time / 3.0);
+  // Dominant periodic zoom breathing: wide and tight at plus/minus 25 percent scale, one full
+  // in-out cycle every ~4.5 frames (20 whole cycles per 3s loop).
+  float zoom = 1.0 + 0.25 * sin(lt * 6.2831853 * 20.0);
+  // Small fast irregular handheld shake, random frame-to-frame (90 ticks per loop).
+  float tick = floor(lt * 90.0);
+  vec2 shake = (vec2(hash11(tick * 1.73 + 0.31), hash11(tick * 2.37 + 1.97)) - 0.5) * 0.05 * amount;
+  // Mild low-frequency drift.
+  vec2 drift = vec2(sin(lt * 6.2831853), sin(lt * 6.2831853 * 2.0 + 1.7)) * 0.014 * amount;
+  vec2 p = (uv + shake + drift - 0.5) / zoom + 0.5;
   vec3 c = getColor(fold(p)).rgb;
-  // The shake drags a faint colour echo.
-  c.r = mix(c.r, getColor(fold(p + vec2(0.012, 0.0))).r, 0.5 * amount);
-  c.b = mix(c.b, getColor(fold(p - vec2(0.012, 0.0))).b, 0.5 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1811,15 +1958,27 @@ def spec_binocularview() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "1.0", "0.0", "1.0", "How dark the surround is")
     var body = """vec4 effect(vec2 uv) {
-  // Two overlapping dark circles, as if seen through binoculars.
   vec2 p = centred(uv);
-  float d1 = length(p - vec2(-0.19, 0.0));
-  float d2 = length(p - vec2(0.19, 0.0));
-  float inside = max(smoothstep(0.44, 0.4, d1), smoothstep(0.44, 0.4, d2));
+  // Handheld sway on the mask layer: rotation, breathing scale, position drift
+  // and a vertical shear (xRotation), curve-driven like the package keyframes.
+  // Frequencies are 1-3 Hz so the sway reads frame to frame.
+  float th = 0.06 * sin(time * 4.5) + 0.04 * sin(time * 7.3 + 1.0);
+  float sc = 1.0 + 0.035 * sin(time * 5.6 + 0.5);
+  vec2 off = vec2(0.030 * sin(time * 5.1 + 2.0), 0.025 * sin(time * 6.7)) * amount;
+  float shear = 0.030 * sin(time * 4.1 + 0.7) * amount;
+  vec2 pm = rot2(p - off, -th) / sc;
+  pm.y += pm.x * shear;
+  float d1 = length(pm - vec2(-0.19, 0.0));
+  float d2 = length(pm - vec2(0.19, 0.0));
+  float win = max(smoothstep(0.44, 0.4, d1), smoothstep(0.44, 0.4, d2));
   vec3 c = getColor(uv).rgb;
-  c *= mix(1.0, inside, amount * 0.92);
-  float rim = (1.0 - inside) * smoothstep(0.5, 0.44, min(d1, d2));
+  c *= mix(1.0, win, amount * 0.92);
+  float rim = (1.0 - win) * smoothstep(0.5, 0.44, min(d1, d2));
   c *= 1.0 - rim * 0.4 * amount;
+  // Tone pass: cool shadows, warm highlights inside the window.
+  float l = luma(c);
+  c = mix(c, c * vec3(0.96, 0.99, 1.06), 0.3 * amount * (1.0 - smoothstep(0.0, 0.55, l)));
+  c = mix(c, c * vec3(1.05, 1.01, 0.94), 0.25 * amount * smoothstep(0.5, 1.0, l));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

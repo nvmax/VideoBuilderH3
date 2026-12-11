@@ -9,8 +9,31 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float f = (step(0.5, fract(time * 3.2))) + (0.3);
-  c = mix(c, vec3(1.0, 0.45, 0.15), clamp(f * amount, 0.0, 1.0));
+  float lt = fract(time / 3.0);
+  // Frame shake (the package's SShake pass): small fast jitter, periodic over the loop.
+  float tick = floor(lt * 72.0);
+  vec2 shake = (vec2(hash11(tick * 1.71 + 0.3), hash11(tick * 2.33 + 1.9)) - 0.5) * 0.022 * amount;
+  vec2 suv = fold(uv + shake);
+  vec3 c = getColor(suv).rgb;
+  vec2 p = centred(suv);
+  // About three flash peaks per loop (~1Hz): a diagonal white wedge sweeps in from the
+  // bottom-left over streaked fire grain, then the frame falls to near-black again.
+  float peak = fract(lt * 3.0);
+  float env = smoothstep(0.02, 0.22, peak) * (1.0 - smoothstep(0.45, 0.85, peak));
+  float diag = (p.x + p.y) * 0.7071068;
+  float front = mix(-1.35, 1.35, ease(clamp(peak * 1.5, 0.0, 1.0)));
+  float wedge = 1.0 - smoothstep(front - 0.5, front + 0.04, diag);
+  // Streaked fire grain stretched along the sweep direction and scrolling.
+  float grain = vnoise(vec2(diag * 2.5, (p.x - p.y) * 20.0 - peak * 9.0) + 3.5);
+  grain = grain * grain;
+  // Colour ramp: black -> red-orange -> orange -> brown -> white -> yellow.
+  vec3 fire = mix(vec3(0.55, 0.10, 0.03), vec3(1.0, 0.45, 0.08), grain);
+  fire = mix(fire, vec3(0.45, 0.18, 0.05), smoothstep(0.6, 1.0, grain) * 0.4);
+  fire = mix(fire, vec3(1.0, 0.95, 0.85), wedge * smoothstep(0.45, 0.95, env));
+  fire = mix(fire, vec3(1.0, 0.90, 0.30), wedge * smoothstep(0.7, 1.0, env) * grain * 0.5);
+  // The frame falls to near-black between flashes.
+  c *= mix(0.10, 1.0, env);
+  c = mix(c, fire, wedge * env * amount * 0.9);
+  c += fire * wedge * env * amount * 0.25;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

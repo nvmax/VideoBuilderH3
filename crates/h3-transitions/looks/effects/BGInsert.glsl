@@ -11,14 +11,26 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  float t2 = fract(time * 0.35);
-  float open = ease(clamp(t2 * 2.2, 0.0, 1.0));
-  vec2 hs = vec2(0.62, 0.34) * open;
-  vec2 q = abs(p) - hs;
-  float outside = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
-  float panel = smoothstep(0.012, -0.012, outside);
-  float edge = smoothstep(0.03, 0.0, abs(outside));
-  c = mix(c, c * 1.15, panel * amount * 0.5);
-  c = mix(c, vec3(0.9, 0.95, 1.0), edge * amount);
+  float am = amount;
+  // Progress-driven radial wipe: the inserted panel is revealed by a rotating, feathered wedge.
+  float wipe = ease(clamp(progress * 1.25, 0.0, 1.0));
+  float spin = fract(time / 3.0) * 6.2831853;
+  float ang = atan(p.y, p.x) - spin;
+  float ang01 = fract(ang / 6.2831853 + 1.0);
+  float covered = wipe;
+  // Feathered leading edge, fading out as the panel closes over the whole frame.
+  float wedge = smoothstep(covered, covered - 0.16, ang01);
+  float edge = smoothstep(0.09, 0.0, abs(ang01 - covered)) * step(0.001, covered)
+             * (1.0 - smoothstep(0.92, 1.0, covered));
+  // The inserted background panel: a cool graded plate with the subject ghosted through it,
+  // brightened and saturated like the package's glow and saturation passes.
+  float l = luma(c);
+  vec3 panel = mix(vec3(0.30, 0.42, 0.62), c * vec3(1.15, 1.18, 1.25), 0.45);
+  panel = mix(vec3(luma(panel)), panel, 1.45);
+  c = mix(c, panel, wedge * am);
+  // Glow riding the wipe edge plus a deep glow aura inside the panel.
+  c += vec3(0.75, 0.85, 1.0) * edge * am * 0.55;
+  vec4 bl = blurDisc(uv, 0.04);
+  c += bl.rgb * wedge * am * 0.18;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

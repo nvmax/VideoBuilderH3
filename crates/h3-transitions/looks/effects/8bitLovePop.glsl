@@ -15,8 +15,36 @@ uniform float sway; // = 0.7 (0.0 .. 1.0)
 uniform float size; // = 0.055 (0.02 .. 0.09)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  // Chunky pixel grid: the whole picture gets mosaicked and posterized like the 8-bit package.
+  vec2 grid = vec2(ratio * 24.0, 24.0);
+  vec2 cellUv = (floor(uv * grid) + 0.5) / grid;
+  vec3 c = getColor(cellUv).rgb;
+  c = floor(c * 4.0 + 0.5) / 4.0;
   vec2 p = centred(uv);
+  // One symmetric expand-then-contract pop cycle per seamless 3s loop; brightness tracks scale.
+  float lt = fract(time / 3.0);
+  float pop = sin(lt * PI);
+  // Black at the loop boundary: the seeds pop in, and the last heart fades back to black.
+  float fade = smoothstep(0.0, 0.06, lt) * (1.0 - smoothstep(0.88, 0.99, lt));
+  // Two mirrored hero hearts: fixed positions, scaling up past the frame edges with a slight
+  // upward drift, then contracting and fading back.
+  float heroSz = size * 4.2 * (0.10 + 2.6 * pop);
+  float heroBri = (0.25 + 0.75 * pop) * fade;
+  for (int i = 0; i < 2; i++) {
+    float side = float(i) * 2.0 - 1.0;
+    vec2 ctr = vec2(side * 0.30 * ratio, -0.05 + 0.08 * pop);
+    vec2 q = floor((p - ctr) * grid + 0.5) / grid;
+    vec2 hq = q / (heroSz * 0.32);
+    float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
+    float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
+    float mask = smoothstep(0.08, -0.06, hc);
+    // Bright dash seeds / outlines early in the pop, filling in as the heart scales up.
+    float fill = smoothstep(0.55, 0.85, pop);
+    float outline = mask * (1.0 - smoothstep(-0.02, -0.20, hc));
+    float heart = clamp(mask * fill + outline * (1.0 - fill), 0.0, 1.0);
+    c += vec3(1.0, 0.18, 0.55) * heart * heroBri;
+  }
+  // The hash-scatter field keeps its positions but pops in place instead of rising.
   for (int i = 0; i < 40; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -24,21 +52,21 @@ vec4 effect(vec2 uv) {
     float h2 = hash11(fi * 9.1 + 4.7);
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    float x = (h1 - 0.5) * ratio * 0.92;
+    float y = (h2 - 0.5) * 0.86;
+    // Staggered scale-pop pulses: whole cycles per loop so the field loops seamlessly.
+    float rate = 1.0 + floor(fall * 24.0);
+    float ph = fract(h3 + lt * rate);
+    float env = sin(ph * PI);
+    float sway_x = sin(lt * 6.2831853 * 2.0 + h4 * 20.0) * 0.05 * sway;
+    float sz = size * (0.4 + 1.5 * env) * (0.6 + 0.7 * h4);
+    vec2 q = floor((p - vec2(x + sway_x, y)) * grid + 0.5) / grid;
     vec2 hq = q / (sz * 0.32);
     float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
     float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
     float mask = smoothstep(0.08, -0.06, hc);
-    vec3 col = vec3(1.0, 0.15, 0.6);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float bri = 0.30 + 0.70 * env;
+    c += vec3(1.0, 0.20, 0.55) * clamp(mask, 0.0, 1.0) * bri * alive;
   }
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

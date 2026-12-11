@@ -9,14 +9,26 @@
 uniform float amount; // = 1.0 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Two overlapping dark circles, as if seen through binoculars.
   vec2 p = centred(uv);
-  float d1 = length(p - vec2(-0.19, 0.0));
-  float d2 = length(p - vec2(0.19, 0.0));
-  float inside = max(smoothstep(0.44, 0.4, d1), smoothstep(0.44, 0.4, d2));
+  // Handheld sway on the mask layer: rotation, breathing scale, position drift
+  // and a vertical shear (xRotation), curve-driven like the package keyframes.
+  // Frequencies are 1-3 Hz so the sway reads frame to frame.
+  float th = 0.06 * sin(time * 4.5) + 0.04 * sin(time * 7.3 + 1.0);
+  float sc = 1.0 + 0.035 * sin(time * 5.6 + 0.5);
+  vec2 off = vec2(0.030 * sin(time * 5.1 + 2.0), 0.025 * sin(time * 6.7)) * amount;
+  float shear = 0.030 * sin(time * 4.1 + 0.7) * amount;
+  vec2 pm = rot2(p - off, -th) / sc;
+  pm.y += pm.x * shear;
+  float d1 = length(pm - vec2(-0.19, 0.0));
+  float d2 = length(pm - vec2(0.19, 0.0));
+  float win = max(smoothstep(0.44, 0.4, d1), smoothstep(0.44, 0.4, d2));
   vec3 c = getColor(uv).rgb;
-  c *= mix(1.0, inside, amount * 0.92);
-  float rim = (1.0 - inside) * smoothstep(0.5, 0.44, min(d1, d2));
+  c *= mix(1.0, win, amount * 0.92);
+  float rim = (1.0 - win) * smoothstep(0.5, 0.44, min(d1, d2));
   c *= 1.0 - rim * 0.4 * amount;
+  // Tone pass: cool shadows, warm highlights inside the window.
+  float l = luma(c);
+  c = mix(c, c * vec3(0.96, 0.99, 1.06), 0.3 * amount * (1.0 - smoothstep(0.0, 0.55, l)));
+  c = mix(c, c * vec3(1.05, 1.01, 0.94), 0.25 * amount * smoothstep(0.5, 1.0, l));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

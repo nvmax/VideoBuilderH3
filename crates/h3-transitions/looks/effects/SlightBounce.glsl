@@ -9,17 +9,23 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Bounce beat: wide pulse, clearly visible at t~0.45
-  float beat = 0.5 + 0.5 * sin(time * 3.4);
-  float squash = amount * beat;
-  // Slight scale bounce with a touch of squash-and-stretch
-  float z = 1.0 + 0.07 * squash;
-  float sx = z * (1.0 + 0.02 * squash);
-  float sy = z * (1.0 - 0.02 * squash);
-  // Small vertical hop
+  // Gated bounce bursts: one fast scale-up hop with vertical stretch and a
+  // strong vertical directional motion-blur smear per ~2 s cycle, bracketed
+  // by sharp resting phases at base scale - no rocking, no rotation.
+  float am = amount;
+  float cyc = fract(time / 2.0);
+  float burst = smoothstep(0.0, 0.05, cyc) * (1.0 - smoothstep(0.44, 0.50, cyc));
+  float hop = sin(clamp((cyc - 0.02) / 0.46, 0.0, 1.0) * PI);
+  // scale-up with vertical stretch and a small vertical hop
+  float z = 1.0 + 0.09 * burst * am;
+  float sx = z * (1.0 - 0.015 * burst * am);
+  float sy = z * (1.0 + 0.05 * burst * am);
   vec2 p = centred(uv);
-  p.y -= 0.025 * squash * sin(time * 6.8);
+  p.y -= 0.05 * burst * am * hop;
   vec2 sp = p / vec2(sx, sy);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
+  // strong vertical directional smear while the burst runs
+  vec2 suv = uncentred(sp);
+  float smear = 0.035 * burst * am;
+  vec3 c = motionBlur(suv, vec2(0.0, 1.0), smear).rgb;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

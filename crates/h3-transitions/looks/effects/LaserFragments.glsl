@@ -11,29 +11,64 @@ uniform int count; // = 14 (4 .. 24)
 uniform float amount; // = 1.0 (0.0 .. 2.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  // Bright shards streak across the frame, each on its own loop.
+  float lt = fract(time / 3.0);
+  // SShake: small fast jitter of the whole frame, periodic over the loop.
+  float tick = floor(lt * 72.0);
+  vec2 shake = (vec2(hash11(tick * 1.31 + 0.7), hash11(tick * 2.17 + 2.3)) - 0.5) * 0.016 * amount;
+  vec2 suv = fold(uv + shake);
+  vec3 c = getColor(suv).rgb;
+  vec2 p = centred(suv);
+  // BCC_Prism scale/angle animation: the whole burst field rotates and breathes.
+  float fieldAng = lt * 6.2831853;
+  float fieldScale = 1.0 + 0.15 * sin(lt * 6.2831853 * 3.0);
+  vec2 w = rot2(p / fieldScale, -fieldAng);
+  // The sequence pulses between black and overexposed white.
+  float pulse = 0.5 + 0.5 * sin(lt * 6.2831853 * 3.0);
+  pulse = smoothstep(0.15, 0.9, pulse);
+  c *= mix(0.12, 1.0, pulse);
+  // Coloured shards streak, rotate and flare, each on its own whole-cycle loop.
   for (int i = 0; i < 24; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
-    float ang = hash11(fi * 5.7 + 1.3) * 6.28;
-    float speed = 0.5 + hash11(fi * 9.1 + 4.7) * 1.2;
-    float t2 = fract(time * speed * 0.5 + hash11(fi * 3.3 + 8.2));
-    float len = 0.1 + 0.15 * hash11(fi * 7.7 + 2.9);
+    float hAng = hash11(fi * 5.7 + 1.3);
+    float hSpd = hash11(fi * 9.1 + 4.7);
+    float hPh = hash11(fi * 3.3 + 8.2);
+    float hLen = hash11(fi * 7.7 + 2.9);
+    float dirn = step(0.5, hSpd) * 2.0 - 1.0;
+    float ang = hAng * 6.2831853 + lt * 6.2831853 * (1.0 + floor(hSpd * 2.0)) * dirn;
+    float trips = 1.0 + floor(hSpd * 2.0);
+    float t2 = fract(hPh + lt * trips);
+    float len = 0.12 + 0.16 * hLen;
     vec2 dir = vec2(cos(ang), sin(ang));
-    vec2 start = dir * -0.7;
-    vec2 pos = start + dir * t2 * 1.5;
-    // segment SDF along the travel direction
-    vec2 pa = p - pos;
+    vec2 pos = dir * (-0.7 + t2 * 1.5);
+    // Segment SDF along the travel direction.
+    vec2 pa = w - pos;
     vec2 ba = dir * len;
     float h = clamp(dot(pa, ba) / (dot(ba, ba) + 1e-6), 0.0, 1.0);
     float d = length(pa - ba * h);
     float fade = sin(t2 * PI);
-    float core = smoothstep(0.004, 0.0, d);
-    float glow = exp(-d * d * 4000.0);
+    float core = smoothstep(0.005, 0.0, d);
+    float glow = exp(-d * d * 3500.0);
     vec3 col = mix(vec3(1.0, 0.4, 0.9), vec3(0.4, 0.95, 1.0), hash11(fi * 2.2));
-    c += col * (core * 2.0 + glow * 0.7) * fade * alive * amount;
+    // Prism flare at the shard head: three colour-fringed copies fanning out.
+    vec2 head = pos + dir * len * 0.5;
+    float e0 = 0.0;
+    float e1 = 0.0;
+    float e2 = 0.0;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float fa = (fk - 1.0) * 0.4 + lt * 6.2831853 * 2.0 + ang;
+      vec2 fv = vec2(cos(fa), sin(fa));
+      vec2 fp = w - head;
+      float fh = clamp(dot(fp, fv) / (len * 0.6 + 1e-6), 0.0, 1.0);
+      float fd = length(fp - fv * len * 0.6 * fh);
+      float fe = exp(-fd * fd * 900.0);
+      if (k == 0) e0 = fe;
+      if (k == 1) e1 = fe;
+      if (k == 2) e2 = fe;
+    }
+    vec3 fc = vec3(e0, e1, e2);
+    c += (col * (core * 2.0 + glow * 0.7) + fc * 0.9) * fade * alive * amount * (0.4 + 0.6 * pulse);
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

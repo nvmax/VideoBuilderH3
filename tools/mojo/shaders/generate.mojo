@@ -350,37 +350,54 @@ def spec_blood_drip() -> String:
     uniforms += param_line("amount", "float", "0.95", "0.0", "1.0", "How opaque the blood is")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t = mod(time * speed, 4.0) / 4.0;
-  float blood = 0.0;
-  float glossy = 0.0;
+  // Collective cycle over one loop: the black paint mass hangs from the top,
+  // drip fingers grow down and thin into stalactites, the black recedes to
+  // reveal a static white|red split field, then black re-grows from the top.
+  float cyc = fract(time * speed * 0.25);
+  float drain = ease(clamp(cyc / 0.45, 0.0, 1.0));
+  float regrow = ease(clamp((cyc - 0.62) / 0.38, 0.0, 1.0));
+  float blackTop = mix(mix(-0.15, 1.15, drain), mix(1.15, -0.15, regrow), step(0.62, cyc));
+  // The static split field the black recedes to reveal: white left, red right.
+  float split = smoothstep(0.496, 0.504, uv.x);
+  vec3 field = mix(vec3(0.93, 0.92, 0.89), vec3(0.60, 0.05, 0.08), split);
+  field *= 0.90 + 0.10 * uv.y;
+  c = mix(c, field, amount);
+  // Black paint mass with a wobbling edge as it moves.
+  float wob = sin(uv.x * 26.0 + cyc * 18.85) * 0.008 + sin(uv.x * 53.0 - cyc * 12.57) * 0.005;
+  float edge = blackTop + wob;
+  float black = smoothstep(edge - 0.012, edge + 0.012, uv.y);
+  // Drip fingers: thinning stalactites hanging below the moving edge.
+  float fingerAmp = 0.35 + 0.65 * (smoothstep(0.0, 0.08, cyc) * (1.0 - smoothstep(0.40, 0.50, cyc))
+                     + smoothstep(0.62, 0.70, cyc) * (1.0 - smoothstep(0.94, 1.0, cyc)));
+  float fingers = 0.0;
+  float gloss = 0.0;
   for (int i = 0; i < 12; i++) {
     float alive = step(float(i) + 0.5, float(drips));
     float fi = float(i);
     float x = 0.08 + hash11(fi * 17.31 + 3.7) * 0.84;
-    float drip_speed = 0.6 + hash11(fi * 31.7) * 1.2;
-    float phase = hash11(fi * 7.13);
-    float width = 0.007 + hash11(fi * 5.7) * 0.013;
-    float reach = 0.45 + hash11(fi * 11.3) * 0.5;
-    float prog = fract(t * drip_speed + phase);
-    float head = 1.0 - prog * reach;
-    float wobble = sin(uv.y * (24.0 + hash11(fi * 9.1) * 22.0) + phase * 21.0) * width * 0.35;
-    float dx = abs(uv.x - x + wobble) * ratio;
-    float wcol = width * (0.55 + 0.65 * uv.y);
-    float col = smoothstep(wcol * 1.7, wcol * 0.35, dx) * step(head, uv.y);
-    vec2 d = vec2((uv.x - x) * ratio, uv.y - head);
-    float bulb = smoothstep(width * 2.4, width * 0.7, length(d));
-    blood = max(blood, max(col * 0.9, bulb) * alive);
-    glossy = max(glossy, smoothstep(wcol * 0.6, 0.0, abs(dx - wcol * 0.4)) * col * alive);
+    float w = 0.008 + hash11(fi * 5.7) * 0.014;
+    float len = (0.10 + 0.24 * hash11(fi * 11.3)) * fingerAmp;
+    float tipY = blackTop - len;
+    float yy = clamp((uv.y - tipY) / max(len, 0.001), 0.0, 1.0);
+    float wcol = w * (0.22 + 0.78 * yy);
+    float sway = sin(uv.y * (22.0 + hash11(fi * 9.1) * 20.0) + cyc * 12.57 + fi) * w * 0.35;
+    float dx = abs((uv.x - x) * ratio + sway);
+    float seg = smoothstep(wcol * 1.6, wcol * 0.4, dx) * step(tipY, uv.y) * step(uv.y, edge + 0.02);
+    float bulb = smoothstep(w * 2.2, w * 0.8, length(vec2((uv.x - x) * ratio, uv.y - tipY - w * 0.5)));
+    float fm = max(seg, bulb) * alive;
+    fingers = max(fingers, fm);
+    gloss = max(gloss, smoothstep(wcol * 0.6, 0.0, abs(dx - wcol * 0.45)) * seg);
   }
-  float band = smoothstep(0.962, 0.99, uv.y);
-  band = max(band, step(0.988, uv.y));
-  blood = max(blood, band * 0.85);
-  vec3 dark = vec3(0.42, 0.015, 0.04);
-  vec3 bright = vec3(0.75, 0.08, 0.12);
-  vec3 blood_col = mix(dark, bright, glossy * 0.8 + band * 0.15);
-  c = mix(c, blood_col, blood * amount);
-  c *= 1.0 - blood * amount * 0.25;
-  return vec4(c, 1.0);
+  black = max(black, fingers);
+  // Paint colour: near-black with a dark red sheen on the finger edges.
+  vec3 paint = mix(vec3(0.030, 0.012, 0.016), vec3(0.34, 0.03, 0.05), gloss * 0.7);
+  // A paint lip stays along the very top edge through the whole cycle.
+  float band = smoothstep(0.965, 0.995, uv.y);
+  black = max(black, band * 0.9);
+  paint = mix(paint, vec3(0.10, 0.02, 0.03), band * 0.4);
+  c = mix(c, paint, black * amount);
+  c *= 1.0 - black * amount * 0.15;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "BloodDrip",
@@ -718,6 +735,11 @@ def spec_gold_confetti() -> String:
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  // Burst-and-dissipate cycle: pieces launch up and out from the bottom
+  // centre, expand to a dense full-frame field, then scatter and fade back
+  // to empty, and the loop restarts clean.
+  float cyc = fract(time * (0.10 + fall * 2.0));
+  float env = smoothstep(0.0, 0.12, cyc) * (1.0 - smoothstep(0.62, 1.0, cyc));
   for (int i = 0; i < 80; i++) {
     float alive = step(float(i) + 0.5, float(confetti));
     float fi = float(i);
@@ -726,12 +748,14 @@ def spec_gold_confetti() -> String:
     float h3 = hash11(fi * 8.3 + 1.7);
     float h4 = hash11(fi * 3.7 + 5.3);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.45 + depth * 1.1));
-    float sway_x = sin(time * (0.8 + h4 * 1.6) + h3 * 25.0) * (0.03 + 0.08 * h2);
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
+    float age = fract(cyc + h2);
+    // Launch fan from the bottom centre, then gravity pulls the field down.
+    float vx = (h1 * 2.0 - 1.0) * (0.55 + 0.5 * depth);
+    float vy = 0.75 + 0.85 * h3;
+    float x = vx * age * 1.15 + sin(age * 12.5664 + h3 * 25.0) * 0.03;
+    float y = -0.52 + vy * age * 1.05 - 0.95 * age * age;
     float sz = 0.014 + 0.016 * depth;
-    float spin = time * (1.5 + h3 * 3.5) * tumble + h2 * 6.28;
+    float spin = age * (4.0 + h3 * 6.0) * tumble + h2 * 6.28;
     float flip = abs(cos(spin));
     vec2 q = rot2(p - vec2(x, y), spin * 0.8);
     // The piece flips over like a coin: its width squeezes to an edge.
@@ -740,11 +764,12 @@ def spec_gold_confetti() -> String:
     // Gold foil, with the occasional silver fleck.
     vec3 gold = mix(vec3(1.0, 0.82, 0.25), vec3(1.0, 0.68, 0.18), h3);
     gold = mix(gold, vec3(0.92, 0.9, 0.82), step(0.86, h2));
-    // A glint runs along the middle of a piece when it faces the light,
-    // not a whole white rectangle.
+    // A glint runs along the middle of a piece when it faces the light.
     float glint = pow(flip, 16.0) * glitter * step(0.5, h3) * smoothstep(0.9, 0.15, abs(q.y) / (sz * 0.45));
     vec3 col = gold * (0.75 + 0.5 * flip) + vec3(1.0, 0.98, 0.9) * glint;
-    float alpha = piece * (0.7 + 0.3 * depth);
+    // Pieces fade as they scatter at the end of their flight.
+    float fade = 1.0 - smoothstep(0.55, 0.95, age);
+    float alpha = piece * (0.7 + 0.3 * depth) * fade * env;
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);

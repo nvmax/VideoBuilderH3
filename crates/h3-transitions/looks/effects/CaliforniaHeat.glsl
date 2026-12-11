@@ -10,8 +10,8 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   // Heat shimmer: the air wavers, strongest near the ground.
-  float heat = vnoise(vec2(uv.y * 26.0 - time * 2.4, uv.x * 7.0)) - 0.5;
-  float heat2 = vnoise(vec2(uv.y * 60.0 - time * 3.6, uv.x * 14.0 + 5.0)) - 0.5;
+  float heat = vnoise(vec2(uv.y * 26.0 - time * 2.5, uv.x * 7.0)) - 0.5;
+  float heat2 = vnoise(vec2(uv.y * 60.0 - time * 3.75, uv.x * 14.0 + 5.0)) - 0.5;
   vec2 duv = uv + vec2((heat * 0.7 + heat2 * 0.3) * 0.03 * amount * (1.0 - uv.y), 0.0);
   vec3 c = getColor(fold(duv)).rgb;
   // Sun-bleached: desaturate, then push the whole picture warm.
@@ -21,29 +21,28 @@ vec4 effect(vec2 uv) {
   c += vec3(0.12, 0.06, 0.02) * amount;
   // A hot haze glows near the ground and breathes.
   c += vec3(1.0, 0.62, 0.3) * 0.22 * amount * smoothstep(0.5, 0.0, uv.y);
-  c += vec3(1.0, 0.8, 0.55) * 0.08 * amount * (0.6 + 0.4 * sin(time * 0.9));
-  // The warm grade pulses, swelling once per loop.
-  float warmPulse = 0.5 + 0.5 * sin(time * 1.5 - 1.0);
+  // The warm field pulses toward black and back, once per loop.
+  float dimPulse = 0.5 + 0.5 * sin(time * 1.5708 + 2.0);
+  c = mix(c, c * mix(0.30, 1.0, dimPulse), amount);
+  float warmPulse = 0.5 + 0.5 * sin(time * 3.1416 - 1.0);
   c = mix(c, c * vec3(1.14, 0.96, 0.78) + vec3(0.05, 0.02, 0.0), (0.20 + 0.45 * warmPulse) * amount);
-  // A glowing rounded-rectangle frame ring, sliding and scaling over the subject,
-  // its colour cycling white -> orange -> yellow -> pink.
+  // A glowing mask ring that MORPHS between a circle and a rounded rect while
+  // it slides and scales, white-cyan like the package's ring edge.
   vec2 p = centred(uv);
-  vec2 ringPos = vec2(0.16 * sin(time * 0.7), 0.20 * cos(time * 0.55));
-  float ringSc = 0.55 + 0.5 * (0.5 + 0.5 * sin(time * 0.72));
-  vec2 ringHalf = vec2(0.26, 0.34) * ringSc;
-  vec2 rr = abs(p - ringPos) - ringHalf;
-  float rsd = length(max(rr, vec2(0.0))) + min(max(rr.x, rr.y), 0.0) - 0.05 * ringSc;
-  float ring = (1.0 - smoothstep(0.0, 0.030, abs(rsd))) + 0.55 * exp(-abs(rsd) * 45.0);
-  float cw = fract(time * 0.31);
-  vec3 ringCol = vec3(1.0, 0.97, 0.92);
-  ringCol = mix(ringCol, vec3(1.0, 0.55, 0.12), smoothstep(0.10, 0.35, cw));
-  ringCol = mix(ringCol, vec3(1.0, 0.88, 0.25), smoothstep(0.35, 0.60, cw));
-  ringCol = mix(ringCol, vec3(1.0, 0.35, 0.65), smoothstep(0.60, 0.85, cw));
-  ringCol = mix(ringCol, vec3(1.0, 0.97, 0.92), smoothstep(0.85, 1.00, cw));
-  c += ringCol * ring * (0.35 + 0.25 * sin(time * 2.1)) * amount;
-  // One white flash per ~4.2 s loop, over a steady heat-glow floor.
-  float flashF = pow(0.5 + 0.5 * sin(time * 1.4958 - 4.083), 16.0);
+  vec2 ringPos = vec2(0.16 * sin(time * 1.5708), 0.20 * cos(time * 0.7854));
+  float ringSc = 0.55 + 0.5 * (0.5 + 0.5 * sin(time * 1.5708));
+  vec2 half2 = vec2(0.26, 0.34) * ringSc;
+  vec2 rr = abs(p - ringPos) - half2;
+  float sdRR = length(max(rr, vec2(0.0))) + min(max(rr.x, rr.y), 0.0) - 0.05 * ringSc;
+  float sdCircle = length(p - ringPos) - 0.30 * ringSc;
+  float morph = 0.5 + 0.5 * sin(time * 0.7854);
+  float sd = mix(sdCircle, sdRR, morph);
+  float ring = (1.0 - smoothstep(0.0, 0.030, abs(sd))) + 0.55 * exp(-abs(sd) * 45.0);
+  vec3 ringCol = mix(vec3(0.75, 0.92, 1.0), vec3(1.0, 1.0, 1.0), 0.5 + 0.5 * sin(time * 3.1416));
+  c += ringCol * ring * (0.45 + 0.25 * sin(time * 3.1416)) * amount;
+  // One white flash per loop, over a steady heat-glow floor.
+  float flashF = pow(0.5 + 0.5 * sin(time * 1.5708 - 4.083), 16.0);
   c += vec3(1.0, 0.96, 0.88) * (0.045 + 0.60 * flashF) * amount;
-  c *= 1.0 + 0.35 * flashF;
+  c *= 1.0 + 0.35 * flashF * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

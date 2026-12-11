@@ -17,6 +17,9 @@ uniform float size; // = 0.032 (0.008 .. 0.035)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // The flock drifts upward with whole trips per loop so it loops seamlessly.
+  float trips = 1.0 + floor(fall * 12.0);
   for (int i = 0; i < 40; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -25,19 +28,48 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float cr = smoothstep(sz * 0.06, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(sz * 0.5, 0.0, r);
-    float mask = clamp(cr + exp(-r * r / (sz * sz * 0.25)) * 0.6, 0.0, 1.0);
-    vec3 col = vec3(0.35, 0.9, 1.0);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * pow(max(0.0, sin(time * (6.0 + h3 * 6.0) + h1 * 20.0)), 2.0)) * (0.6 + 0.4 * depth);
+    float phase = fract(h2 + lt * trips);
+    float y = -0.56 + phase * 1.12;
+    float sway_x = sin(lt * 6.2831853 * 2.0 + h3 * 20.0) * (0.05 + 0.09 * h2) * sway;
+    float bob = sin(lt * 6.2831853 * 3.0 + h1 * 20.0) * 0.02;
+    float x = (h1 - 0.5) * ratio * 0.94 + sway_x;
+    float sz = size * (0.8 + 0.9 * depth);
+    // Wing flap: whole cycles per loop; the wings fold and open instead of the body spinning.
+    float flap = sin(lt * 6.2831853 * (6.0 + floor(h3 * 6.0)) + h4 * 6.2831853);
+    float wingW = sz * (0.75 + 0.55 * abs(flap));
+    float wingH = sz * (0.95 - 0.30 * abs(flap));
+    // The body axis tilts gently instead of spinning.
+    float tilt = 0.5 * sin(lt * 6.2831853 * 2.0 + h1 * 6.2831853) + (h3 - 0.5) * 0.8;
+    vec2 q = rot2(p - vec2(x, y + bob), tilt);
+    // Two translucent wing lobes on either side of the body axis.
+    float wingL = smoothstep(1.0, 0.5, length((q - vec2(wingW * 0.85, 0.0)) / vec2(wingW * 1.05, wingH * 1.05)));
+    float wingR = smoothstep(1.0, 0.5, length((q - vec2(-wingW * 0.85, 0.0)) / vec2(wingW * 1.05, wingH * 1.05)));
+    float wings = clamp(wingL + wingR, 0.0, 1.0);
+    // Flaring body core.
+    float body = exp(-q.x * q.x / (sz * sz * 0.02) - q.y * q.y / (sz * sz * 0.18));
+    // Multi-colour flaring bodies: orange/amber, cyan/teal, magenta, yellow-green.
+    float pick = floor(h1 * 4.0);
+    vec3 col = vec3(1.0, 0.62, 0.15);
+    if (pick > 0.5) col = vec3(0.30, 0.95, 0.90);
+    if (pick > 1.5) col = vec3(1.0, 0.30, 0.80);
+    if (pick > 2.5) col = vec3(0.72, 1.0, 0.30);
+    float flare = 0.6 + 0.4 * sin(lt * 6.2831853 * (4.0 + floor(h4 * 4.0)) + h2 * 20.0);
+    float alpha = (wings * 0.6 + body * 0.95) * flare * (0.55 + 0.45 * depth);
     c += col * clamp(alpha, 0.0, 1.0) * alive;
+  }
+  // Dozens of tiny twinkling sparkle points riding along with the flock.
+  for (int i = 0; i < 20; i++) {
+    float fi = float(i);
+    float hx = hash11(fi * 4.3 + 6.1);
+    float hy = hash11(fi * 8.9 + 2.4);
+    float hp = hash11(fi * 2.7 + 9.3);
+    float phase = fract(hy + lt * trips);
+    float y = -0.56 + phase * 1.12;
+    float x = (hx - 0.5) * ratio * 0.96 + sin(lt * 6.2831853 * 2.0 + hp * 20.0) * 0.06 * sway;
+    float tw = pow(0.5 + 0.5 * sin(lt * 6.2831853 * (5.0 + floor(hp * 5.0)) + hx * 20.0), 2.0);
+    float r = length(p - vec2(x, y));
+    float pt = smoothstep(0.008, 0.0, r) + exp(-r * r * 9000.0) * 0.5;
+    c += vec3(0.9, 0.95, 1.0) * pt * tw * 0.8;
   }
   return vec4(c, 1.0);
 }

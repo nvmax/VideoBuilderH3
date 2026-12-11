@@ -9,13 +9,16 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Handheld camera: the picture shakes and breathes in and out.
-  vec2 shake = vec2(vnoise(vec2(time * 6.5, 0.0)) - 0.5, vnoise(vec2(time * 6.5, 5.0)) - 0.5) * 0.035 * amount;
-  float zoom = 1.06 + 0.09 * sin(time * 1.1) * amount;
-  vec2 p = (uv + shake - 0.5) / zoom + 0.5;
+  float lt = fract(time / 3.0);
+  // Dominant periodic zoom breathing: wide and tight at plus/minus 25 percent scale, one full
+  // in-out cycle every ~4.5 frames (20 whole cycles per 3s loop).
+  float zoom = 1.0 + 0.25 * sin(lt * 6.2831853 * 20.0);
+  // Small fast irregular handheld shake, random frame-to-frame (90 ticks per loop).
+  float tick = floor(lt * 90.0);
+  vec2 shake = (vec2(hash11(tick * 1.73 + 0.31), hash11(tick * 2.37 + 1.97)) - 0.5) * 0.05 * amount;
+  // Mild low-frequency drift.
+  vec2 drift = vec2(sin(lt * 6.2831853), sin(lt * 6.2831853 * 2.0 + 1.7)) * 0.014 * amount;
+  vec2 p = (uv + shake + drift - 0.5) / zoom + 0.5;
   vec3 c = getColor(fold(p)).rgb;
-  // The shake drags a faint colour echo.
-  c.r = mix(c.r, getColor(fold(p + vec2(0.012, 0.0))).r, 0.5 * amount);
-  c.b = mix(c.b, getColor(fold(p - vec2(0.012, 0.0))).b, 0.5 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
