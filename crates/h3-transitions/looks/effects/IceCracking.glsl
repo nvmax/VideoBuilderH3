@@ -10,16 +10,29 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // Frost cracks spread inward from the edges on a slow loop.
-  float grow = fract(time * 0.12 + 0.4);
-  vec2 pp = centred(uv) * 3.0;
-  float ridge = 1.0 - abs(vnoise(pp * 2.2 + 1.0) * 2.0 - 1.0);
-  float ridge2 = 1.0 - abs(vnoise(pp * 5.5 + 3.0) * 2.0 - 1.0);
-  float cracks = smoothstep(0.78, 0.95, ridge * 0.62 + ridge2 * 0.38);
+  vec2 p = centred(uv);
+  c = mix(c, c * vec3(0.72, 0.84, 1.05) + vec3(0.10, 0.16, 0.24), 0.6 * amount);
+  vec2 fp = uv * vec2(ratio, 1.0) * 34.0;
+  float frost = vnoise(fp + 3.7) * 0.6 + vnoise(fp * 2.7 - 1.3) * 0.4;
   float edge_d = min(min(uv.x, 1.0 - uv.x) * ratio, min(uv.y, 1.0 - uv.y));
-  float revealed = smoothstep(grow * 0.72 + 0.14, grow * 0.72, edge_d);
-  float frost = smoothstep(0.5, 0.9, cracks * revealed) * amount;
-  c = mix(c, vec3(0.82, 0.9, 1.0), frost * 0.95);
-  c = mix(c, c * vec3(0.75, 0.85, 1.05), revealed * cracks * 0.3 * amount);
+  float edge_frost = 1.0 - smoothstep(0.0, 0.34, edge_d);
+  c += vec3(0.80, 0.90, 1.0) * frost * (0.18 + 0.55 * edge_frost) * amount;
+  float rn = vnoise(uv * vec2(ratio, 1.0) * 9.0 + vec2(time * 0.05, 0.0));
+  float crack = 1.0 - abs(rn * 2.0 - 1.0);
+  crack = smoothstep(0.86, 0.99, crack);
+  float pane = 1.0 - smoothstep(0.12, 0.5, length(p));
+  c = mix(c, vec3(0.95, 0.98, 1.0), crack * (0.35 + 0.65 * pane) * amount);
+  // Bold icicles hanging from the top edge.
+  float icN = 12.0;
+  float icx = uv.x * ratio * icN;
+  float cell = floor(icx);
+  float fx = fract(icx) - 0.5;
+  float len = 0.12 + 0.20 * hash11(cell * 7.31 + 2.0);
+  float top_d = 1.0 - uv.y;
+  float taper = clamp(1.0 - top_d / len, 0.0, 1.0);
+  float w = taper * 0.50;
+  float icicle = (1.0 - smoothstep(w - 0.04, w + 0.04, abs(fx))) * (1.0 - smoothstep(len - 0.04, len + 0.04, top_d));
+  icicle *= step(0.20, hash11(cell * 3.7 + 9.0));
+  c = mix(c, vec3(0.92, 0.97, 1.0), icicle * (0.5 + 0.5 * amount));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

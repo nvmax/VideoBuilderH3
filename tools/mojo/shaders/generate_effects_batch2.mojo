@@ -1007,17 +1007,30 @@ def spec_icecracking() -> String:
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the frost is")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // Frost cracks spread inward from the edges on a slow loop.
-  float grow = fract(time * 0.12 + 0.4);
-  vec2 pp = centred(uv) * 3.0;
-  float ridge = 1.0 - abs(vnoise(pp * 2.2 + 1.0) * 2.0 - 1.0);
-  float ridge2 = 1.0 - abs(vnoise(pp * 5.5 + 3.0) * 2.0 - 1.0);
-  float cracks = smoothstep(0.78, 0.95, ridge * 0.62 + ridge2 * 0.38);
+  vec2 p = centred(uv);
+  c = mix(c, c * vec3(0.72, 0.84, 1.05) + vec3(0.10, 0.16, 0.24), 0.6 * amount);
+  vec2 fp = uv * vec2(ratio, 1.0) * 34.0;
+  float frost = vnoise(fp + 3.7) * 0.6 + vnoise(fp * 2.7 - 1.3) * 0.4;
   float edge_d = min(min(uv.x, 1.0 - uv.x) * ratio, min(uv.y, 1.0 - uv.y));
-  float revealed = smoothstep(grow * 0.72 + 0.14, grow * 0.72, edge_d);
-  float frost = smoothstep(0.5, 0.9, cracks * revealed) * amount;
-  c = mix(c, vec3(0.82, 0.9, 1.0), frost * 0.95);
-  c = mix(c, c * vec3(0.75, 0.85, 1.05), revealed * cracks * 0.3 * amount);
+  float edge_frost = 1.0 - smoothstep(0.0, 0.34, edge_d);
+  c += vec3(0.80, 0.90, 1.0) * frost * (0.18 + 0.55 * edge_frost) * amount;
+  float rn = vnoise(uv * vec2(ratio, 1.0) * 9.0 + vec2(time * 0.05, 0.0));
+  float crack = 1.0 - abs(rn * 2.0 - 1.0);
+  crack = smoothstep(0.86, 0.99, crack);
+  float pane = 1.0 - smoothstep(0.12, 0.5, length(p));
+  c = mix(c, vec3(0.95, 0.98, 1.0), crack * (0.35 + 0.65 * pane) * amount);
+  // Bold icicles hanging from the top edge.
+  float icN = 12.0;
+  float icx = uv.x * ratio * icN;
+  float cell = floor(icx);
+  float fx = fract(icx) - 0.5;
+  float len = 0.12 + 0.20 * hash11(cell * 7.31 + 2.0);
+  float top_d = 1.0 - uv.y;
+  float taper = clamp(1.0 - top_d / len, 0.0, 1.0);
+  float w = taper * 0.50;
+  float icicle = (1.0 - smoothstep(w - 0.04, w + 0.04, abs(fx))) * (1.0 - smoothstep(len - 0.04, len + 0.04, top_d));
+  icicle *= step(0.20, hash11(cell * 3.7 + 9.0));
+  c = mix(c, vec3(0.92, 0.97, 1.0), icicle * (0.5 + 0.5 * amount));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1094,21 +1107,31 @@ def spec_rubikgalaxy() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the galaxy tint is")
     var body = """vec4 effect(vec2 uv) {
-  // The picture breaks into glowing blocks, each tinted like a galaxy arm.
-  vec2 block = floor(uv * vec2(ratio * 22.0, 22.0));
-  vec2 buv = (block + 0.5) / vec2(ratio * 22.0, 22.0);
-  vec3 c = getColor(buv).rgb;
-  vec2 p = centred(buv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float hue = fract(a / 6.28 + r * 1.6 - time * 0.15);
-  vec3 gal = hsv2rgb(vec3(hue, 0.75, 1.0));
-  float l = luma(c);
-  c = mix(c, gal * l * 2.4 + gal * 0.12, 0.65 * amount);
-  // Block edges stay dark, like tiles.
-  vec2 fp = fract(uv * vec2(ratio * 22.0, 22.0));
-  float edge = smoothstep(0.08, 0.0, min(min(fp.x, 1.0 - fp.x), min(fp.y, 1.0 - fp.y)));
-  c *= 1.0 - edge * 0.4 * amount;
+  vec2 p = centred(uv);
+  float t = time * 0.5;
+  vec2 q = p;
+  q.x += q.y * 0.5 * sin(t * 0.7);
+  q = rot2(q, 0.2 * cos(t * 0.5));
+  vec2 hs = vec2(0.30 * ratio, 0.33);
+  vec2 nd = q / hs;
+  float persp = 1.0 + nd.y * 0.40;
+  nd.x /= persp;
+  float m = max(abs(nd.x), abs(nd.y));
+  float mask = 1.0 - smoothstep(0.985, 1.0, m);
+  // The face is glitched: one half is pushed sideways.
+  float side = step(0.0, q.x);
+  vec2 glitch = vec2(side * (0.05 + 0.04 * sin(t * 1.7)), 0.0);
+  vec2 sn = nd + glitch / hs;
+  vec3 c = getColor(fold(uncentred(sn * hs * 0.9))).rgb;
+  // A faint animated galaxy tint, not a full rainbow.
+  float hue = fract(0.62 + 0.08 * sin(t * 0.9) + length(nd) * 0.15);
+  vec3 gal = hsv2rgb(vec3(hue, 0.5, 1.0));
+  c = mix(c, c * gal * 1.5 + gal * 0.04, 0.28 * amount);
+  float seam = 1.0 - smoothstep(0.0, 0.02, abs(nd.x));
+  c *= 1.0 - seam * 0.6;
+  float border = smoothstep(0.94, 1.0, m) * mask;
+  c += vec3(0.5, 0.55, 1.0) * border * 0.5;
+  c *= mask;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1332,22 +1355,23 @@ def spec_foggedlens() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How fogged the lens is")
     var body = """vec4 effect(vec2 uv) {
+  // Breath-fogged lens: heavy blur, a warm pink/violet haze and a soft glow.
+  vec3 c = blurDisc(uv, 0.045 * amount + 0.012).rgb;
+  float g = clamp(uv.y * 0.7 + uv.x * 0.2, 0.0, 1.0);
+  vec3 haze = mix(vec3(0.90, 0.74, 0.82), vec3(0.74, 0.70, 0.90), g);
+  c = mix(c, haze, 0.45 * amount);
+  float l = luma(c);
+  c = mix(c, vec3(l), 0.28);
+  c = c * 0.86 + vec3(0.12, 0.09, 0.12) + vec3(0.05) * (1.0 - l);
   vec2 p = centred(uv);
-  // Condensation: the picture behind is blurred, droplets act as lenses.
-  vec3 c = blurDisc(uv, 0.025 * amount).rgb;
-  c = mix(c, c * 0.9 + vec3(0.06), 0.4 * amount);
-  for (int i = 0; i < 26; i++) {
+  for (int i = 0; i < 8; i++) {
     float fi = float(i);
-    float x = (hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio;
-    float y = (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5;
-    float dsz = 0.008 + 0.02 * hash11(fi * 3.3 + 8.2);
-    vec2 q = p - vec2(x, y);
-    float d = length(q);
-    float inside = smoothstep(dsz, dsz * 0.82, d);
-    vec3 refr = getColor(fold(uv + q * 0.4 / vec2(ratio, 1.0))).rgb;
-    float rim = smoothstep(dsz, dsz * 0.92, d) * (1.0 - smoothstep(dsz * 0.92, dsz * 0.72, d));
-    c = mix(c, refr * 1.12 + vec3(0.04), inside * amount);
-    c += vec3(1.0) * rim * 0.2 * amount;
+    vec2 dp = vec2((hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio,
+                   (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5);
+    float dsz = 0.02 + 0.03 * hash11(fi * 3.3 + 8.2);
+    float d = length(p - dp);
+    float bloom = 1.0 - smoothstep(dsz * 0.4, dsz, d);
+    c += vec3(0.9, 0.8, 0.9) * bloom * 0.10 * amount;
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
@@ -1441,13 +1465,14 @@ def spec_vertigo() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the vertigo is")
     var body = """vec4 effect(vec2 uv) {
-  // Dolly vertigo: the picture rotates while the zoom counter-breathes.
-  float ang = sin(time * 0.7) * 0.5 * amount;
-  float zoom = 1.0 + 0.22 * cos(time * 0.7) * amount;
-  vec2 p = centred(uv);
-  vec2 sp = rot2(p * zoom, -ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  // Dolly-zoom vertigo: a strong radial smear surges from the centre while a
+  // warm magenta wash floods the frame.
+  float breathe = 0.5 + 0.5 * sin(time * 1.2);
+  float amt = 0.42 * amount * (0.35 + 0.65 * breathe);
+  vec4 c = radialBlur(uv, vec2(0.5), amt);
+  vec3 col = c.rgb;
+  col = mix(col, col * vec3(1.30, 0.70, 0.95) + vec3(0.08, 0.0, 0.05), 0.55 * amount);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "Vertigo",

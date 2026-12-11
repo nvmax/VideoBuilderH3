@@ -9,22 +9,23 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  // Breath-fogged lens: heavy blur, a warm pink/violet haze and a soft glow.
+  vec3 c = blurDisc(uv, 0.045 * amount + 0.012).rgb;
+  float g = clamp(uv.y * 0.7 + uv.x * 0.2, 0.0, 1.0);
+  vec3 haze = mix(vec3(0.90, 0.74, 0.82), vec3(0.74, 0.70, 0.90), g);
+  c = mix(c, haze, 0.45 * amount);
+  float l = luma(c);
+  c = mix(c, vec3(l), 0.28);
+  c = c * 0.86 + vec3(0.12, 0.09, 0.12) + vec3(0.05) * (1.0 - l);
   vec2 p = centred(uv);
-  // Condensation: the picture behind is blurred, droplets act as lenses.
-  vec3 c = blurDisc(uv, 0.025 * amount).rgb;
-  c = mix(c, c * 0.9 + vec3(0.06), 0.4 * amount);
-  for (int i = 0; i < 26; i++) {
+  for (int i = 0; i < 8; i++) {
     float fi = float(i);
-    float x = (hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio;
-    float y = (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5;
-    float dsz = 0.008 + 0.02 * hash11(fi * 3.3 + 8.2);
-    vec2 q = p - vec2(x, y);
-    float d = length(q);
-    float inside = smoothstep(dsz, dsz * 0.82, d);
-    vec3 refr = getColor(fold(uv + q * 0.4 / vec2(ratio, 1.0))).rgb;
-    float rim = smoothstep(dsz, dsz * 0.92, d) * (1.0 - smoothstep(dsz * 0.92, dsz * 0.72, d));
-    c = mix(c, refr * 1.12 + vec3(0.04), inside * amount);
-    c += vec3(1.0) * rim * 0.2 * amount;
+    vec2 dp = vec2((hash11(fi * 5.7 + 1.3) * 2.0 - 1.0) * 0.5 * ratio,
+                   (hash11(fi * 9.1 + 4.7) * 2.0 - 1.0) * 0.5);
+    float dsz = 0.02 + 0.03 * hash11(fi * 3.3 + 8.2);
+    float d = length(p - dp);
+    float bloom = 1.0 - smoothstep(dsz * 0.4, dsz, d);
+    c += vec3(0.9, 0.8, 0.9) * bloom * 0.10 * amount;
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

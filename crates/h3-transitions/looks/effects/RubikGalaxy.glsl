@@ -9,20 +9,30 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // The picture breaks into glowing blocks, each tinted like a galaxy arm.
-  vec2 block = floor(uv * vec2(ratio * 22.0, 22.0));
-  vec2 buv = (block + 0.5) / vec2(ratio * 22.0, 22.0);
-  vec3 c = getColor(buv).rgb;
-  vec2 p = centred(buv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float hue = fract(a / 6.28 + r * 1.6 - time * 0.15);
-  vec3 gal = hsv2rgb(vec3(hue, 0.75, 1.0));
-  float l = luma(c);
-  c = mix(c, gal * l * 2.4 + gal * 0.12, 0.65 * amount);
-  // Block edges stay dark, like tiles.
-  vec2 fp = fract(uv * vec2(ratio * 22.0, 22.0));
-  float edge = smoothstep(0.08, 0.0, min(min(fp.x, 1.0 - fp.x), min(fp.y, 1.0 - fp.y)));
-  c *= 1.0 - edge * 0.4 * amount;
+  vec2 p = centred(uv);
+  float t = time * 0.5;
+  vec2 q = p;
+  q.x += q.y * 0.5 * sin(t * 0.7);
+  q = rot2(q, 0.2 * cos(t * 0.5));
+  vec2 hs = vec2(0.30 * ratio, 0.33);
+  vec2 nd = q / hs;
+  float persp = 1.0 + nd.y * 0.40;
+  nd.x /= persp;
+  float m = max(abs(nd.x), abs(nd.y));
+  float mask = 1.0 - smoothstep(0.985, 1.0, m);
+  // The face is glitched: one half is pushed sideways.
+  float side = step(0.0, q.x);
+  vec2 glitch = vec2(side * (0.05 + 0.04 * sin(t * 1.7)), 0.0);
+  vec2 sn = nd + glitch / hs;
+  vec3 c = getColor(fold(uncentred(sn * hs * 0.9))).rgb;
+  // A faint animated galaxy tint, not a full rainbow.
+  float hue = fract(0.62 + 0.08 * sin(t * 0.9) + length(nd) * 0.15);
+  vec3 gal = hsv2rgb(vec3(hue, 0.5, 1.0));
+  c = mix(c, c * gal * 1.5 + gal * 0.04, 0.28 * amount);
+  float seam = 1.0 - smoothstep(0.0, 0.02, abs(nd.x));
+  c *= 1.0 - seam * 0.6;
+  float border = smoothstep(0.94, 1.0, m) * mask;
+  c += vec3(0.5, 0.55, 1.0) * border * 0.5;
+  c *= mask;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,11 +9,12 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Dolly vertigo: the picture rotates while the zoom counter-breathes.
-  float ang = sin(time * 0.7) * 0.5 * amount;
-  float zoom = 1.0 + 0.22 * cos(time * 0.7) * amount;
-  vec2 p = centred(uv);
-  vec2 sp = rot2(p * zoom, -ang);
-  vec3 c = getColor(fold(uncentred(sp))).rgb;
-  return vec4(c, 1.0);
+  // Dolly-zoom vertigo: a strong radial smear surges from the centre while a
+  // warm magenta wash floods the frame.
+  float breathe = 0.5 + 0.5 * sin(time * 1.2);
+  float amt = 0.42 * amount * (0.35 + 0.65 * breathe);
+  vec4 c = radialBlur(uv, vec2(0.5), amt);
+  vec3 col = c.rgb;
+  col = mix(col, col * vec3(1.30, 0.70, 0.95) + vec3(0.08, 0.0, 0.05), 0.55 * amount);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }
