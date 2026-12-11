@@ -9,28 +9,38 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Four rounded, white-bordered copies of the picture cascade diagonally over
-  // a hazy sky; the whole reel rocks sideways like film passing the gate, with
-  // horizontal smear streaks trailing on the left.
-  vec3 c = mix(vec3(0.79, 0.87, 0.91), vec3(0.94, 0.93, 0.90), smoothstep(0.0, 1.0, uv.y));
-  float A = amount;
+  // Four landscape Polaroid cards flung into a dramatic diagonal scatter -
+  // cascading from the upper right down to the lower left, heavily overlapping
+  // and tilted at strongly varied angles - over a sky-to-snow gradient with
+  // horizontal smear, like film whipping past the gate.
+  float A = clamp(amount, 0.0, 1.0);
   float t = time;
-  float streak = vnoise(vec2(uv.x * 2.5 - t * 0.4 + 3.5, uv.y * 26.0));
-  c = mix(c, vec3(0.87, 0.90, 0.93), streak * (1.0 - smoothstep(0.0, 0.6, uv.x)) * 0.55);
-  float slide = 0.11 * sin(t * 0.9);
+  vec3 c = mix(vec3(0.93, 0.94, 0.95), vec3(0.26, 0.43, 0.66), smoothstep(0.0, 1.0, uv.y));
+  float s1 = vnoise(vec2(uv.x * 2.2 - t * 0.6 + 3.5, uv.y * 20.0));
+  float s2 = vnoise(vec2(uv.x * 5.5 - t * 1.0 + 9.1, uv.y * 44.0));
+  c = mix(c, vec3(0.80, 0.85, 0.91), clamp(s1 * 0.5 + s2 * 0.3, 0.0, 1.0));
+  float rock = 0.035 * sin(t * 0.9);
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    vec2 tc = vec2(0.26 + fi * 0.17 + slide,
-                   0.64 - fi * 0.155 + 0.012 * sin(t * 1.3 + fi * 1.9));
-    vec2 hw = vec2(0.155, 0.105);
-    float r = 0.03;
-    vec2 q = abs(uv - tc) - (hw - vec2(r));
+    // dramatic diagonal cascade: upper-right -> lower-left, deep overlaps,
+    // loose per-card jitter so the pile reads as haphazardly flung
+    vec2 tc = vec2(0.56 - fi * 0.072 + (hash21(vec2(fi, 1.3)) - 0.5) * 0.22 + rock,
+                   0.640 - fi * 0.128 + (hash21(vec2(fi, 4.9)) - 0.5) * 0.12
+                              + 0.012 * sin(t * 1.2 + fi * 1.7));
+    // strongly varied tilt per card (roughly +/- 15 degrees)
+    float ti = (hash21(vec2(fi, 2.7)) - 0.5) * 0.52;
+    vec2 hw = vec2(0.185, 0.128);
+    float r = 0.035;
+    vec2 d = uv - tc;
+    float ca = cos(ti), sa = sin(ti);
+    vec2 dr = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+    vec2 q = abs(dr) - (hw - vec2(r));
     float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    float bw = 0.014;
+    float bw = 0.016;
     float tileMask = 1.0 - smoothstep(-0.003, 0.003, sd);
     float photo = 1.0 - smoothstep(-bw - 0.003, -bw + 0.003, sd);
     float bandM = max(tileMask - photo, 0.0);
-    vec2 loc = (uv - tc) / (hw - vec2(bw));
+    vec2 loc = dr / (hw - vec2(bw));
     vec2 off = (vec2(hash21(vec2(fi, 5.7)), hash21(vec2(fi + 7.3, 2.9))) - 0.5) * 0.3;
     vec2 suv = clamp(loc * 0.42 + 0.5 + off, 0.0, 1.0);
     vec3 photoC = getColor(suv).rgb;

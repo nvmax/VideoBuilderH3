@@ -9,18 +9,41 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 g = floor(uv * vec2(5.0, 4.0));
-  float cell = hash21(g);
-  float tick = floor(time * 2.5);
-  float on = step(0.55, hash21(g + tick));
-  vec2 q = fract(uv * vec2(5.0, 4.0)) - 0.5;
-  float r = length(q);
-  float t2 = fract(time * 2.5 + cell);
-  float pop = ease(clamp(t2 * 3.0, 0.0, 1.0));
-  float icon = smoothstep(0.3 * pop, 0.3 * pop - 0.05, r);
-  float hue = hash21(g + 7.0);
-  vec3 col = hsv2rgb(vec3(hue, 0.7, 1.0));
-  c = mix(c, col, icon * on * amount * 0.6);
+  float amt = amount;
+  vec2 p = centred(uv);
+
+  // The icon breathes: the frame pulses in scale and its halo flares —
+  // clearly alive at t ~ 0.45.
+  float pulse = 0.5 + 0.5 * sin(time * 3.1);
+  float hs = 0.215 * (1.0 + 0.055 * pulse);
+  float rad = 0.075 * (1.0 + 0.055 * pulse);
+  vec2 d2 = abs(p) - (vec2(hs) - vec2(rad));
+  float sd = length(max(d2, vec2(0.0))) + min(max(d2.x, d2.y), 0.0) - rad;
+
+  // Near-black stage with a faint ghost of the picture.
+  vec3 c = mix(getColor(uv).rgb * 0.18, vec3(0.016, 0.016, 0.020), 0.70 * amt);
+
+  // Inside the frame: the picture, soft-focus and bright, like an app icon.
+  vec3 inner = blurDisc(uv, 0.020).rgb;
+  inner = inner * 1.14 + vec3(0.035);
+  inner = mix(vec3(luma(inner)), inner, 1.30);
+  float upM = smoothstep(0.0, 0.22, p.y);
+  float dnM = 1.0 - smoothstep(-0.22, 0.0, p.y);
+  inner += vec3(0.09, 0.14, 0.17) * upM * 0.55;
+  inner += vec3(0.15, 0.12, 0.07) * dnM * 0.45;
+
+  float inM = 1.0 - smoothstep(-0.003, 0.003, sd);
+  c = mix(c, inner, inM);
+
+  // Glowing white border, soft halo, and a glint travelling around the frame.
+  float ring = 1.0 - smoothstep(0.005, 0.019, abs(sd));
+  float halo = exp(-max(sd, 0.0) * 9.0) * (1.0 - inM);
+  float da = abs(mod(atan(p.y, p.x) - time * 2.2 + PI, 2.0 * PI) - PI);
+  float glint = exp(-da * da * 30.0) * ring;
+  vec3 glow = vec3(1.0, 0.99, 0.97);
+  c += glow * ring * (0.50 + 0.45 * pulse) * amt;
+  c += glow * halo * (0.26 + 0.24 * pulse) * amt;
+  c += glow * glint * 0.85 * amt;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

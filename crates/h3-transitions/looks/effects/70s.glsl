@@ -10,8 +10,38 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, -0.25, 0.55, 0.0, 0.0, 0.0, 0.28, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.45, 0.35);
+
+  // Faded 70s film grade: milky lifted blacks, dusty desaturated midtones,
+  // cool shadows with warm amber skin, flat contrast, fine grain, soft vignette.
+  vec3 graded = applyLook(c, uv,
+      0.06,                          // exposure
+     -0.20,                          // contrast (flat, print-like)
+     -0.34,                          // saturation (dusty)
+      0.30,                          // temperature (warm bias)
+     -0.04,                          // tint
+     -0.10,                          // highlights (tamed)
+      0.24,                          // shadows (lifted, milky)
+      0.34,                          // fade
+      1.07,                          // gamma
+      vec3(0.10, 0.14, 0.17),        // cool shadow tone
+      vec3(1.00, 0.84, 0.66),        // warm amber highlight tone
+      0.34,                          // tone amount
+      0.0,                           // mono
+      vec3(0.33, 0.33, 0.33),
+      0.30,                          // vignette
+      0.36);                         // grain
   c = mix(c, graded, amount);
+
+  // Old-projector flicker.
+  c *= 1.0 + 0.022 * amount * sin(time * 7.3) * sin(time * 3.1);
+
+  // A breath of warm leak breathing in from one side.
+  float leak = exp(-pow((uv.x - (0.10 + 0.05 * sin(time * 0.55))) * 3.2, 2.0));
+  c += vec3(0.95, 0.55, 0.28) * leak * 0.10 * amount * (0.65 + 0.35 * sin(time * 0.8));
+
+  // Extra lifted blacks so the print never reaches true black.
+  float l = luma(c);
+  c = mix(c, vec3(0.165, 0.160, 0.152), 0.22 * amount * (1.0 - smoothstep(0.0, 0.45, l)));
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

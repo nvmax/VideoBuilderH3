@@ -169,9 +169,39 @@ def spec_70s() -> String:
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the grade is")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.0, -0.25, 0.55, 0.0, 0.0, 0.0, 0.28, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.45, 0.35);
+
+  // Faded 70s film grade: milky lifted blacks, dusty desaturated midtones,
+  // cool shadows with warm amber skin, flat contrast, fine grain, soft vignette.
+  vec3 graded = applyLook(c, uv,
+      0.06,                          // exposure
+     -0.20,                          // contrast (flat, print-like)
+     -0.34,                          // saturation (dusty)
+      0.30,                          // temperature (warm bias)
+     -0.04,                          // tint
+     -0.10,                          // highlights (tamed)
+      0.24,                          // shadows (lifted, milky)
+      0.34,                          // fade
+      1.07,                          // gamma
+      vec3(0.10, 0.14, 0.17),        // cool shadow tone
+      vec3(1.00, 0.84, 0.66),        // warm amber highlight tone
+      0.34,                          // tone amount
+      0.0,                           // mono
+      vec3(0.33, 0.33, 0.33),
+      0.30,                          // vignette
+      0.36);                         // grain
   c = mix(c, graded, amount);
+
+  // Old-projector flicker.
+  c *= 1.0 + 0.022 * amount * sin(time * 7.3) * sin(time * 3.1);
+
+  // A breath of warm leak breathing in from one side.
+  float leak = exp(-pow((uv.x - (0.10 + 0.05 * sin(time * 0.55))) * 3.2, 2.0));
+  c += vec3(0.95, 0.55, 0.28) * leak * 0.10 * amount * (0.65 + 0.35 * sin(time * 0.8));
+
+  // Extra lifted blacks so the print never reaches true black.
+  float l = luma(c);
+  c = mix(c, vec3(0.165, 0.160, 0.152), 0.22 * amount * (1.0 - smoothstep(0.0, 0.45, l)));
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -1101,14 +1131,33 @@ def spec_cloneshuffle() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the echoes are")
     var body = """vec4 effect(vec2 uv) {
+  float amt = amount;
+  float t = time;
+
   vec3 c = getColor(uv).rgb;
-  for (int e = 1; e <= 5; e++) {
-    float fe = float(e);
-    vec2 off = vec2(sin(time * 1.5 + fe), cos(time * 1.2 + fe * 1.7)) * 0.05 * fe * amount;
-    vec3 gc = getColor(fold(uv + off)).rgb;
-    c = max(c, gc * (0.6 / fe));
+
+  // Neutral, slightly greyed base so the tinted clones pop (the reference's
+  // flat grey stage).
+  float l0 = luma(c);
+  c = mix(c, vec3(l0) * 0.90 + 0.05, 0.30 * amt);
+
+  // Diagonal shuffle: three cut-out clones slide between opposite corners,
+  // each with its own cyan-family tint and a bright cut-out rim.
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    vec2 corner = (k == 0) ? vec2(-0.150, 0.108)
+                  : ((k == 1) ? vec2(0.150, -0.108) : vec2(0.060, 0.140));
+    float drift = 0.68 + 0.32 * sin(t * (1.05 + 0.22 * fk) + fk * 2.1);
+    vec2 suv = fold(uv + corner * drift * amt);
+    vec3 gc = getColor(suv).rgb;
+    vec3 tint = (k == 0) ? vec3(0.34, 0.74, 0.98)
+              : ((k == 1) ? vec3(0.44, 0.86, 0.80) : vec3(0.64, 0.58, 0.98));
+    float rim = clamp(edgeAt(suv, 0.004) * 1.8, 0.0, 1.0);
+    vec3 lay = clamp(gc * tint * 1.18 + rim * vec3(0.85, 0.92, 1.0) * 0.55, 0.0, 1.0);
+    c = mix(c, lay, (0.52 - 0.09 * fk) * amt);
+    c += vec3(1.0) * rim * 0.09 * amt;
   }
-  c += vec3(1.0, 1.0, 1.0) * 0.0;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -2550,28 +2599,38 @@ def spec_horizontalreel() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the reel smear is")
     var body = """vec4 effect(vec2 uv) {
-  // Four rounded, white-bordered copies of the picture cascade diagonally over
-  // a hazy sky; the whole reel rocks sideways like film passing the gate, with
-  // horizontal smear streaks trailing on the left.
-  vec3 c = mix(vec3(0.79, 0.87, 0.91), vec3(0.94, 0.93, 0.90), smoothstep(0.0, 1.0, uv.y));
-  float A = amount;
+  // Four landscape Polaroid cards flung into a dramatic diagonal scatter -
+  // cascading from the upper right down to the lower left, heavily overlapping
+  // and tilted at strongly varied angles - over a sky-to-snow gradient with
+  // horizontal smear, like film whipping past the gate.
+  float A = clamp(amount, 0.0, 1.0);
   float t = time;
-  float streak = vnoise(vec2(uv.x * 2.5 - t * 0.4 + 3.5, uv.y * 26.0));
-  c = mix(c, vec3(0.87, 0.90, 0.93), streak * (1.0 - smoothstep(0.0, 0.6, uv.x)) * 0.55);
-  float slide = 0.11 * sin(t * 0.9);
+  vec3 c = mix(vec3(0.93, 0.94, 0.95), vec3(0.26, 0.43, 0.66), smoothstep(0.0, 1.0, uv.y));
+  float s1 = vnoise(vec2(uv.x * 2.2 - t * 0.6 + 3.5, uv.y * 20.0));
+  float s2 = vnoise(vec2(uv.x * 5.5 - t * 1.0 + 9.1, uv.y * 44.0));
+  c = mix(c, vec3(0.80, 0.85, 0.91), clamp(s1 * 0.5 + s2 * 0.3, 0.0, 1.0));
+  float rock = 0.035 * sin(t * 0.9);
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    vec2 tc = vec2(0.26 + fi * 0.17 + slide,
-                   0.64 - fi * 0.155 + 0.012 * sin(t * 1.3 + fi * 1.9));
-    vec2 hw = vec2(0.155, 0.105);
-    float r = 0.03;
-    vec2 q = abs(uv - tc) - (hw - vec2(r));
+    // dramatic diagonal cascade: upper-right -> lower-left, deep overlaps,
+    // loose per-card jitter so the pile reads as haphazardly flung
+    vec2 tc = vec2(0.56 - fi * 0.072 + (hash21(vec2(fi, 1.3)) - 0.5) * 0.22 + rock,
+                   0.640 - fi * 0.128 + (hash21(vec2(fi, 4.9)) - 0.5) * 0.12
+                              + 0.012 * sin(t * 1.2 + fi * 1.7));
+    // strongly varied tilt per card (roughly +/- 15 degrees)
+    float ti = (hash21(vec2(fi, 2.7)) - 0.5) * 0.52;
+    vec2 hw = vec2(0.185, 0.128);
+    float r = 0.035;
+    vec2 d = uv - tc;
+    float ca = cos(ti), sa = sin(ti);
+    vec2 dr = vec2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y);
+    vec2 q = abs(dr) - (hw - vec2(r));
     float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-    float bw = 0.014;
+    float bw = 0.016;
     float tileMask = 1.0 - smoothstep(-0.003, 0.003, sd);
     float photo = 1.0 - smoothstep(-bw - 0.003, -bw + 0.003, sd);
     float bandM = max(tileMask - photo, 0.0);
-    vec2 loc = (uv - tc) / (hw - vec2(bw));
+    vec2 loc = dr / (hw - vec2(bw));
     vec2 off = (vec2(hash21(vec2(fi, 5.7)), hash21(vec2(fi + 7.3, 2.9))) - 0.5) * 0.3;
     vec2 suv = clamp(loc * 0.42 + 0.5 + off, 0.0, 1.0);
     vec3 photoC = getColor(suv).rgb;
@@ -2688,19 +2747,42 @@ def spec_iconpop() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the icons are")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 g = floor(uv * vec2(5.0, 4.0));
-  float cell = hash21(g);
-  float tick = floor(time * 2.5);
-  float on = step(0.55, hash21(g + tick));
-  vec2 q = fract(uv * vec2(5.0, 4.0)) - 0.5;
-  float r = length(q);
-  float t2 = fract(time * 2.5 + cell);
-  float pop = ease(clamp(t2 * 3.0, 0.0, 1.0));
-  float icon = smoothstep(0.3 * pop, 0.3 * pop - 0.05, r);
-  float hue = hash21(g + 7.0);
-  vec3 col = hsv2rgb(vec3(hue, 0.7, 1.0));
-  c = mix(c, col, icon * on * amount * 0.6);
+  float amt = amount;
+  vec2 p = centred(uv);
+
+  // The icon breathes: the frame pulses in scale and its halo flares —
+  // clearly alive at t ~ 0.45.
+  float pulse = 0.5 + 0.5 * sin(time * 3.1);
+  float hs = 0.215 * (1.0 + 0.055 * pulse);
+  float rad = 0.075 * (1.0 + 0.055 * pulse);
+  vec2 d2 = abs(p) - (vec2(hs) - vec2(rad));
+  float sd = length(max(d2, vec2(0.0))) + min(max(d2.x, d2.y), 0.0) - rad;
+
+  // Near-black stage with a faint ghost of the picture.
+  vec3 c = mix(getColor(uv).rgb * 0.18, vec3(0.016, 0.016, 0.020), 0.70 * amt);
+
+  // Inside the frame: the picture, soft-focus and bright, like an app icon.
+  vec3 inner = blurDisc(uv, 0.020).rgb;
+  inner = inner * 1.14 + vec3(0.035);
+  inner = mix(vec3(luma(inner)), inner, 1.30);
+  float upM = smoothstep(0.0, 0.22, p.y);
+  float dnM = 1.0 - smoothstep(-0.22, 0.0, p.y);
+  inner += vec3(0.09, 0.14, 0.17) * upM * 0.55;
+  inner += vec3(0.15, 0.12, 0.07) * dnM * 0.45;
+
+  float inM = 1.0 - smoothstep(-0.003, 0.003, sd);
+  c = mix(c, inner, inM);
+
+  // Glowing white border, soft halo, and a glint travelling around the frame.
+  float ring = 1.0 - smoothstep(0.005, 0.019, abs(sd));
+  float halo = exp(-max(sd, 0.0) * 9.0) * (1.0 - inM);
+  float da = abs(mod(atan(p.y, p.x) - time * 2.2 + PI, 2.0 * PI) - PI);
+  float glint = exp(-da * da * 30.0) * ring;
+  vec3 glow = vec3(1.0, 0.99, 0.97);
+  c += glow * ring * (0.50 + 0.45 * pulse) * amt;
+  c += glow * halo * (0.26 + 0.24 * pulse) * amt;
+  c += glow * glint * 0.85 * amt;
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -2898,9 +2980,101 @@ def spec_knockout() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How shaky the camera is")
     var body = """vec4 effect(vec2 uv) {
-  vec2 off = (vec2(hash21(vec2(floor(time * 14.0), 1.0)), hash21(vec2(floor(time * 14.0), 2.0))) - 0.5) * 0.07 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float amt = amount;
+  float tick = floor(time * 13.0);
+
+  // Impact shake rattles the backdrop only.
+  vec2 shake = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.05 * amt
+             * (0.35 + 0.65 * abs(sin(time * 8.5)));
+  vec3 c = getColor(fold(uv + shake)).rgb;
+
+  // Grayscale, high-contrast city backdrop.
+  float l = luma(c);
+  c = mix(vec3(l), c, 1.0 - 0.88 * amt);
+  c = clamp((c - 0.5) * (1.0 + 0.40 * amt) + 0.5, 0.0, 1.0);
+
+  vec2 p = centred(uv);
+  float r = length(p);
+
+  // Bright impact glow behind the title, breathing.
+  float pulse = 0.5 + 0.5 * sin(time * 5.5);
+  c += vec3(1.0, 0.97, 0.90) * exp(-r * r * 7.0) * (0.28 + 0.30 * pulse) * amt;
+
+  // Corner vignette.
+  c *= 1.0 - 0.42 * amt * smoothstep(0.30, 0.90, r);
+
+  // Explosion: black shards and slivers bursting outward from behind the title.
+  float shard = 0.0;
+  for (int k = 0; k < 16; k++) {
+    float fk = float(k);
+    float ang = fk * 0.3927 + 0.30 * (hash11(fk * 7.31) - 0.5);
+    vec2 dir = vec2(cos(ang), sin(ang));
+    float along = dot(p, dir);
+    float perp = abs(dot(p, vec2(-dir.y, dir.x)));
+    float r0 = 0.235 + 0.085 * (0.5 + 0.5 * sin(time * 2.6 + fk * 0.9));
+    float len = 0.13 + 0.11 * hash11(fk * 3.77);
+    float wdt = (0.026 + 0.028 * hash11(fk * 9.13))
+              * (1.0 - 0.75 * clamp((along - r0) / len, 0.0, 1.0));
+    float m = (1.0 - smoothstep(wdt * 0.35, wdt, perp))
+            * smoothstep(r0 - 0.012, r0 + 0.020, along)
+            * (1.0 - smoothstep(r0 + len - 0.012, r0 + len + 0.020, along));
+    shard = max(shard, m);
+  }
+  c = mix(c, vec3(0.05, 0.04, 0.05), shard * 0.92 * amt);
+
+  // Expanding shockwave ring.
+  float rw = fract(time * 0.8);
+  float ring = (1.0 - smoothstep(0.0, 0.022, abs(r - (0.26 + 0.30 * rw)))) * (1.0 - rw);
+  c += vec3(1.0) * ring * 0.45 * amt;
+
+  // ---- K.O. title card: italic, tilted, red gradient fill, black outline, drop shadow ----
+  float ts = clamp(ratio * 0.95, 0.55, 1.0);
+  vec2 q = rot2(p, -0.10);
+  q.x += q.y * 0.22;
+  q /= ts;
+
+  float W = 0.088;
+  float HH = 0.44;
+  float xK = -0.300;
+  float xO = 0.200;
+  float OW = 0.030;
+
+  float dFill = 0.0;
+  float dShad = 0.0;
+  for (int L = 0; L < 2; L++) {
+    vec2 q2 = q - vec2(0.026, -0.030) * float(L);
+    // K stem
+    float dStem = max(abs(q2.x - (xK - 0.095)) - W * 0.5, abs(q2.y) - HH * 0.5);
+    // K upper arm
+    vec2 pa = q2 - vec2(xK - 0.095, 0.0);
+    vec2 ba = vec2(0.210, HH * 0.5);
+    float h1 = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float dArm1 = length(pa - ba * h1) - W * 0.5;
+    // K lower arm
+    vec2 pb = q2 - vec2(xK - 0.095, 0.0);
+    vec2 bb = vec2(0.210, -HH * 0.5);
+    float h2 = clamp(dot(pb, bb) / dot(bb, bb), 0.0, 1.0);
+    float dArm2 = length(pb - bb * h2) - W * 0.5;
+    // the two periods
+    float dDot1 = max(abs(q2.x + 0.030) - 0.046, abs(q2.y + HH * 0.5 - 0.046) - 0.046);
+    float dDot2 = max(abs(q2.x - 0.470) - 0.046, abs(q2.y + HH * 0.5 - 0.046) - 0.046);
+    // O ring
+    float dO = abs(length(q2 - vec2(xO, 0.0)) - 0.168) - W * 0.5;
+    float dL = min(min(dStem, dArm1), min(dArm2, min(min(dDot1, dDot2), dO)));
+    if (L == 0) dFill = dL; else dShad = dL;
+  }
+
+  // Drop shadow, then the black outline, then the red gradient fill.
+  float shM = 1.0 - smoothstep(-0.006, 0.006, dShad);
+  float outM = 1.0 - smoothstep(OW - 0.006, OW + 0.006, dFill);
+  float fillM = 1.0 - smoothstep(-0.006, 0.006, dFill);
+  c = mix(c, vec3(0.11, 0.03, 0.05), shM * 0.85 * amt);
+  c = mix(c, vec3(0.05, 0.04, 0.05), outM * amt);
+  float gt = clamp(q.y / (HH * 0.5) * 0.5 + 0.5, 0.0, 1.0);
+  vec3 fillCol = mix(vec3(0.55, 0.03, 0.10), vec3(0.98, 0.32, 0.07), gt);
+  c = mix(c, fillCol, fillM * amt);
+
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "KnockOut",
@@ -4143,10 +4317,119 @@ def spec_proedit() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the grade is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.15, 0.1, 0.0, 0.0, 0.1, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.0);
-  c = mix(c, graded, amount);
+  vec3 base = getColor(uv).rgb;
+  float amt = amount;
+
+  // Dim charcoal workspace; the picture ghosts through behind the panels.
+  vec3 c = mix(base, vec3(0.150, 0.150, 0.168), 0.74 * amt);
+  c = mix(c, vec3(luma(c)), 0.30 * amt);
+
+  vec2 p = centred(uv);
+  float sx = ratio * 0.5;
+  float px = clamp(sx * 0.60, 0.27, 0.80);
+
+  // Every panel floats on a slow bob.
+  float bobC = 0.009 * sin(time * 1.35 + 0.4);
+  float bobA = 0.010 * sin(time * 1.20 + 2.3);
+  float bobB = 0.010 * sin(time * 1.50 + 4.1);
+  float bobD = 0.010 * sin(time * 1.10 + 5.3);
+
+  vec3 ink = vec3(0.075, 0.075, 0.085);
+
+  // ---- Centre card: the picture as a pencil sketch on white paper ----
+  vec2 ac = abs(p - vec2(0.0, bobC)) - vec2(0.147);
+  float sdC = length(max(ac, vec2(0.0))) + min(max(ac.x, ac.y), 0.0) - 0.028;
+  vec2 acs = abs(p - vec2(0.016, -0.018 + bobC)) - vec2(0.147);
+  float sdCs = length(max(acs, vec2(0.0))) + min(max(acs.x, acs.y), 0.0) - 0.028;
+  float shC = (1.0 - smoothstep(-0.004, 0.004, sdCs)) * (1.0 - smoothstep(-0.004, 0.004, sdC));
+  c = mix(c, vec3(0.03), shC * 0.60 * amt);
+  float cardM = 1.0 - smoothstep(-0.004, 0.004, sdC);
+  float pl = luma(base);
+  float edge = clamp(edgeAt(uv, 0.0035) * 2.1, 0.0, 1.0);
+  float tone = 0.90 + 0.09 * pl;
+  vec3 sketch = vec3(tone) - vec3(edge * 0.70);
+  sketch = mix(sketch, sketch * vec3(1.02, 1.00, 0.96), 0.5);
+  c = mix(c, sketch, cardM * amt);
+  c = mix(c, vec3(0.92, 0.90, 0.94), (1.0 - smoothstep(0.004, 0.016, abs(sdC))) * amt * 0.9);
+
+  // ---- Top-left panel: colour-grading swatch grid ----
+  vec2 cA = vec2(-px, 0.270 + bobA);
+  vec2 aA = abs(p - cA) - vec2(0.125);
+  float sdA = length(max(aA, vec2(0.0))) + min(max(aA.x, aA.y), 0.0) - 0.020;
+  vec2 aAs = abs(p - cA - vec2(0.014, -0.016)) - vec2(0.125);
+  float sdAs = length(max(aAs, vec2(0.0))) + min(max(aAs.x, aAs.y), 0.0) - 0.020;
+  float shA = (1.0 - smoothstep(-0.004, 0.004, sdAs)) * (1.0 - smoothstep(-0.004, 0.004, sdA));
+  c = mix(c, vec3(0.03), shA * 0.60 * amt);
+  float pA = 1.0 - smoothstep(-0.004, 0.004, sdA);
+  vec3 colA = ink;
+  for (int r = 0; r < 2; r++) {
+    for (int k = 0; k < 4; k++) {
+      vec2 sc = cA + vec2((float(k) - 1.5) * 0.066, (float(r) - 0.5) * 0.088);
+      vec2 d = abs(p - sc) - vec2(0.026, 0.032);
+      float m = 1.0 - smoothstep(-0.003, 0.003, max(d.x, d.y));
+      vec3 scol = hsv2rgb(vec3(0.012 + 0.055 * float(k) + 0.03 * float(r), 0.85, 0.96));
+      if (k == 3 && r == 1) scol = vec3(0.95, 0.94, 0.92);
+      if (k == 0 && r == 0) scol = vec3(0.05, 0.05, 0.06);
+      colA = mix(colA, scol, m);
+    }
+  }
+  c = mix(c, colA, pA * amt);
+
+  // ---- Bottom-left panel: preset thumbnail library ----
+  vec2 cB = vec2(-px, -0.270 + bobB);
+  vec2 aB = abs(p - cB) - vec2(0.125);
+  float sdB = length(max(aB, vec2(0.0))) + min(max(aB.x, aB.y), 0.0) - 0.020;
+  vec2 aBs = abs(p - cB - vec2(0.014, -0.016)) - vec2(0.125);
+  float sdBs = length(max(aBs, vec2(0.0))) + min(max(aBs.x, aBs.y), 0.0) - 0.020;
+  float shB = (1.0 - smoothstep(-0.004, 0.004, sdBs)) * (1.0 - smoothstep(-0.004, 0.004, sdB));
+  c = mix(c, vec3(0.03), shB * 0.60 * amt);
+  float pB = 1.0 - smoothstep(-0.004, 0.004, sdB);
+  vec3 colB = ink;
+  float actIdx = floor(fract(time * 0.45) * 10.0);
+  for (int r = 0; r < 2; r++) {
+    for (int k = 0; k < 5; k++) {
+      float fi = float(r) * 5.0 + float(k);
+      vec2 sc = cB + vec2((float(k) - 2.0) * 0.056, (float(r) - 0.5) * 0.086);
+      vec2 d = abs(p - sc) - vec2(0.022, 0.030);
+      float m = 1.0 - smoothstep(-0.003, 0.003, max(d.x, d.y));
+      float br = 0.52 + 0.38 * hash21(vec2(fi, 7.0) + 3.1);
+      if (fi == actIdx) br = min(br + 0.30, 1.0);
+      colB = mix(colB, vec3(br) + vec3(0.03, 0.02, 0.01), m);
+    }
+  }
+  c = mix(c, colB, pB * amt);
+
+  // ---- Bottom-right panel: adjustment sliders with a red accent ----
+  vec2 cD = vec2(px, -0.270 + bobD);
+  vec2 aD = abs(p - cD) - vec2(0.125);
+  float sdD = length(max(aD, vec2(0.0))) + min(max(aD.x, aD.y), 0.0) - 0.020;
+  vec2 aDs = abs(p - cD - vec2(0.014, -0.016)) - vec2(0.125);
+  float sdDs = length(max(aDs, vec2(0.0))) + min(max(aDs.x, aDs.y), 0.0) - 0.020;
+  float shD = (1.0 - smoothstep(-0.004, 0.004, sdDs)) * (1.0 - smoothstep(-0.004, 0.004, sdD));
+  c = mix(c, vec3(0.03), shD * 0.60 * amt);
+  float pD = 1.0 - smoothstep(-0.004, 0.004, sdD);
+  vec3 colD = ink;
+  for (int i = 0; i < 3; i++) {
+    float ty = cD.y + (1.0 - float(i)) * 0.062 - 0.062;
+    vec2 d = abs(p - vec2(cD.x, ty)) - vec2(0.105, 0.005);
+    float m = 1.0 - smoothstep(-0.003, 0.003, max(d.x, d.y));
+    colD = mix(colD, vec3(0.42), m);
+  }
+  // The red slider: the knob rides its track continuously.
+  float kx = -0.098 + 0.196 * (0.5 + 0.5 * sin(time * 1.5 + 0.6));
+  float fillCx = (kx - 0.105) * 0.5;
+  float fillHw = (kx + 0.105) * 0.5;
+  vec2 dr = abs(p - vec2(cD.x + fillCx, cD.y)) - vec2(fillHw, 0.012);
+  float redM = 1.0 - smoothstep(-0.003, 0.003, max(dr.x, dr.y));
+  colD = mix(colD, vec3(0.92, 0.16, 0.20), redM);
+  float knobM = 1.0 - smoothstep(0.016, 0.021, length(p - vec2(cD.x + kx, cD.y)));
+  colD = mix(colD, vec3(0.97), knobM);
+  float kn1 = 1.0 - smoothstep(0.012, 0.016, length(p - vec2(cD.x + 0.030, cD.y + 0.062)));
+  float kn2 = 1.0 - smoothstep(0.012, 0.016, length(p - vec2(cD.x - 0.052, cD.y - 0.062)));
+  colD = mix(colD, vec3(0.85), kn1);
+  colD = mix(colD, vec3(0.85), kn2);
+  c = mix(c, colD, pD * amt);
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -5189,31 +5472,134 @@ def spec_y2kdressup() -> String:
     uniforms += param_line("size", "float", "0.04", "0.015", "0.08", "How big they are")
     var body = """vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+
+  // ---- layout (uv space; uv.y = 1 is the top) ----
+  float bw = 0.030;              // outer border width
+  float tb = 0.095;              // title bar height
+  float bb = 0.082;              // bottom toolbar height
+  float sw = 0.210;              // right sidebar width
+  float e = 0.0035;              // edge softness
+
+  vec3 pink  = vec3(0.94, 0.30, 0.58);
+  vec3 pinkL = vec3(1.00, 0.62, 0.80);
+  vec3 pinkD = vec3(0.68, 0.10, 0.40);
+  vec3 wht   = vec3(1.00, 0.97, 0.99);
+
+  // Region masks.
+  float mTop = smoothstep(1.0 - bw - tb - e, 1.0 - bw - tb + e, uv.y);
+  float mBot = 1.0 - smoothstep(bb - e, bb + e, uv.y);
+  float mSide = smoothstep(1.0 - bw - sw - e, 1.0 - bw - sw + e, uv.x)
+              * smoothstep(bb - e, bb + e, uv.y) * (1.0 - mTop);
+  float mLeft = (1.0 - smoothstep(bw - e, bw + e, uv.x))
+              * smoothstep(bb - e, bb + e, uv.y) * (1.0 - mTop);
+  float chrome = clamp(mTop + mBot + mSide + mLeft, 0.0, 1.0);
+
+  // Glossy candy-pink chrome with a vertical sheen.
+  vec3 chromeCol = mix(pinkD, pink, smoothstep(0.0, 0.6, uv.y));
+  chromeCol += pinkL * 0.16 * smoothstep(0.6, 1.0, uv.y);
+
+  // ---- title bar: preset tabs + glyph dots ----
+  float tabY = 1.0 - bw - tb * 0.5;
+  float tabM = 0.0;
+  float tabAct = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 d = abs(uv - vec2(0.085 + fi * 0.168, tabY)) - vec2(0.062, tb * 0.27);
+    float m = 1.0 - smoothstep(-e, e, max(d.x, d.y));
+    float act = mix(step(0.55, hash11(fi * 5.3 + 0.7)),
+                    0.5 + 0.5 * sin(time * 2.2 + fi * 1.7), 0.45);
+    tabM = max(tabM, m);
+    tabAct = max(tabAct, m * act);
+  }
+  float dotM = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    dotM = max(dotM, 1.0 - smoothstep(0.008, 0.012, length(uv - vec2(0.169 + fi * 0.168, tabY))));
+  }
+  chromeCol = mix(chromeCol, pinkL, tabM * 0.80);
+  chromeCol = mix(chromeCol, wht, clamp(tabAct, 0.0, 1.0) * tabM * 0.55);
+  chromeCol = mix(chromeCol, wht, dotM * 0.85);
+  chromeCol += wht * 0.16 * smoothstep(0.985, 1.0, uv.y);
+
+  // ---- sidebar: metadata form rows + preset button grid ----
+  float formM = 0.0;
+  float inputM = 0.0;
+  for (int j = 0; j < 3; j++) {
+    float fj = float(j);
+    float ry = 1.0 - bw - tb - 0.042 - fj * 0.052;
+    vec2 dl = abs(uv - vec2(0.797, ry)) - vec2(0.023, 0.008);
+    formM = max(formM, 1.0 - smoothstep(-e, e, max(dl.x, dl.y)));
+    vec2 di = abs(uv - vec2(0.897, ry)) - vec2(0.058, 0.011);
+    inputM = max(inputM, 1.0 - smoothstep(-e, e, max(di.x, di.y)));
+  }
+  float btnM = 0.0;
+  float btnHot = 0.0;
+  for (int r = 0; r < 3; r++) {
+    for (int k = 0; k < 4; k++) {
+      float fi = float(r) * 4.0 + float(k);
+      vec2 bc = vec2(0.795 + float(k) * 0.050, 0.375 + float(r) * 0.078);
+      vec2 d = abs(uv - bc) - vec2(0.018, 0.026);
+      float m = 1.0 - smoothstep(-e, e, max(d.x, d.y));
+      float hot = step(0.62, hash11(fi * 7.7 + floor(time * 2.0) * 0.61));
+      btnM = max(btnM, m);
+      btnHot = max(btnHot, m * hot);
+    }
+  }
+  chromeCol = mix(chromeCol, pinkL, formM * 0.75);
+  chromeCol = mix(chromeCol, wht, inputM * 0.92);
+  chromeCol = mix(chromeCol, pinkD * 0.85, btnM * 0.55);
+  chromeCol = mix(chromeCol, pinkL, btnHot * 0.75);
+  chromeCol += wht * 0.10 * smoothstep(0.760, 0.775, uv.x) * (1.0 - smoothstep(0.775, 0.790, uv.x));
+
+  // ---- bottom toolbar: transport icons + wide action button ----
+  float iconM = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    iconM = max(iconM, 1.0 - smoothstep(0.013, 0.017, length(uv - vec2(0.055 + fi * 0.052, bw + bb * 0.5))));
+  }
+  vec2 dA = abs(uv - vec2(0.845, bw + bb * 0.5)) - vec2(0.105, bb * 0.30);
+  float actM = 1.0 - smoothstep(-e, e, max(dA.x, dA.y));
+  vec2 dL2 = abs(uv - vec2(0.845, bw + bb * 0.5)) - vec2(0.060, 0.009);
+  float labM = 1.0 - smoothstep(-e, e, max(dL2.x, dL2.y));
+  chromeCol = mix(chromeCol, wht, iconM * 0.85);
+  chromeCol = mix(chromeCol, pinkL, actM * 0.80);
+  chromeCol = mix(chromeCol, wht, labM * actM * 0.9);
+
+  // Apply the window chrome over the picture.
+  c = mix(c, chromeCol, chrome);
+
+  // Cool Y2K wash inside the video viewport.
+  float vp = 1.0 - chrome;
+  c = mix(c, c * vec3(0.95, 1.03, 1.06) + vec3(0.008, 0.016, 0.024), 0.40 * vp);
+
+  // ---- falling Y2K sparkles (count / fall / sway / size) ----
   vec2 p = centred(uv);
   for (int i = 0; i < 34; i++) {
-    float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
+    float alive = step(fi + 0.5, float(count));
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
     float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
+    float swayX = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.10 * h2) * sway;
+    float x = (h1 * 2.0 - 1.0) * 0.50 * ratio + swayX;
+    float y = 0.52 - phase * 1.04;
+    float sz = size * (0.55 + 0.90 * depth);
+    float spin = time * (1.5 + 2.0 * h3) + h4 * 6.2831;
     vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float a = atan(q.y, q.x);
-    float sr = sz * (0.5 + 0.5 * cos(a * 5.0));
-    float mask = smoothstep(sr, sr * 0.55, r);
-    vec3 col = hsv2rgb(vec3(fract(h1 * 5.0 + time * 0.4), 0.7, 1.0));
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float rr = length(q);
+    float aa = atan(q.y, q.x);
+    float sr = sz * max(0.10, 0.5 + 0.5 * cos(aa * 5.0));
+    float tw = 0.55 + 0.45 * sin(time * 7.0 + h1 * 40.0);
+    float hue = (h3 < 0.34) ? 0.92 : ((h3 < 0.67) ? 0.52 : 0.14);
+    vec3 col = hsv2rgb(vec3(hue, 0.55, 1.0));
+    float alpha = (1.0 - smoothstep(sr * 0.50, sr, rr)) * (0.55 + 0.45 * depth) * alive * tw;
+    c += col * clamp(alpha, 0.0, 1.0) * 0.85;
   }
-  return vec4(c, 1.0);
+
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "Y2KDressUp",

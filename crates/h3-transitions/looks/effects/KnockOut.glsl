@@ -9,7 +9,99 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 off = (vec2(hash21(vec2(floor(time * 14.0), 1.0)), hash21(vec2(floor(time * 14.0), 2.0))) - 0.5) * 0.07 * amount;
-  vec3 c = getColor(fold(uv + off)).rgb;
-  return vec4(c, 1.0);
+  float amt = amount;
+  float tick = floor(time * 13.0);
+
+  // Impact shake rattles the backdrop only.
+  vec2 shake = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.05 * amt
+             * (0.35 + 0.65 * abs(sin(time * 8.5)));
+  vec3 c = getColor(fold(uv + shake)).rgb;
+
+  // Grayscale, high-contrast city backdrop.
+  float l = luma(c);
+  c = mix(vec3(l), c, 1.0 - 0.88 * amt);
+  c = clamp((c - 0.5) * (1.0 + 0.40 * amt) + 0.5, 0.0, 1.0);
+
+  vec2 p = centred(uv);
+  float r = length(p);
+
+  // Bright impact glow behind the title, breathing.
+  float pulse = 0.5 + 0.5 * sin(time * 5.5);
+  c += vec3(1.0, 0.97, 0.90) * exp(-r * r * 7.0) * (0.28 + 0.30 * pulse) * amt;
+
+  // Corner vignette.
+  c *= 1.0 - 0.42 * amt * smoothstep(0.30, 0.90, r);
+
+  // Explosion: black shards and slivers bursting outward from behind the title.
+  float shard = 0.0;
+  for (int k = 0; k < 16; k++) {
+    float fk = float(k);
+    float ang = fk * 0.3927 + 0.30 * (hash11(fk * 7.31) - 0.5);
+    vec2 dir = vec2(cos(ang), sin(ang));
+    float along = dot(p, dir);
+    float perp = abs(dot(p, vec2(-dir.y, dir.x)));
+    float r0 = 0.235 + 0.085 * (0.5 + 0.5 * sin(time * 2.6 + fk * 0.9));
+    float len = 0.13 + 0.11 * hash11(fk * 3.77);
+    float wdt = (0.026 + 0.028 * hash11(fk * 9.13))
+              * (1.0 - 0.75 * clamp((along - r0) / len, 0.0, 1.0));
+    float m = (1.0 - smoothstep(wdt * 0.35, wdt, perp))
+            * smoothstep(r0 - 0.012, r0 + 0.020, along)
+            * (1.0 - smoothstep(r0 + len - 0.012, r0 + len + 0.020, along));
+    shard = max(shard, m);
+  }
+  c = mix(c, vec3(0.05, 0.04, 0.05), shard * 0.92 * amt);
+
+  // Expanding shockwave ring.
+  float rw = fract(time * 0.8);
+  float ring = (1.0 - smoothstep(0.0, 0.022, abs(r - (0.26 + 0.30 * rw)))) * (1.0 - rw);
+  c += vec3(1.0) * ring * 0.45 * amt;
+
+  // ---- K.O. title card: italic, tilted, red gradient fill, black outline, drop shadow ----
+  float ts = clamp(ratio * 0.95, 0.55, 1.0);
+  vec2 q = rot2(p, -0.10);
+  q.x += q.y * 0.22;
+  q /= ts;
+
+  float W = 0.088;
+  float HH = 0.44;
+  float xK = -0.300;
+  float xO = 0.200;
+  float OW = 0.030;
+
+  float dFill = 0.0;
+  float dShad = 0.0;
+  for (int L = 0; L < 2; L++) {
+    vec2 q2 = q - vec2(0.026, -0.030) * float(L);
+    // K stem
+    float dStem = max(abs(q2.x - (xK - 0.095)) - W * 0.5, abs(q2.y) - HH * 0.5);
+    // K upper arm
+    vec2 pa = q2 - vec2(xK - 0.095, 0.0);
+    vec2 ba = vec2(0.210, HH * 0.5);
+    float h1 = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float dArm1 = length(pa - ba * h1) - W * 0.5;
+    // K lower arm
+    vec2 pb = q2 - vec2(xK - 0.095, 0.0);
+    vec2 bb = vec2(0.210, -HH * 0.5);
+    float h2 = clamp(dot(pb, bb) / dot(bb, bb), 0.0, 1.0);
+    float dArm2 = length(pb - bb * h2) - W * 0.5;
+    // the two periods
+    float dDot1 = max(abs(q2.x + 0.030) - 0.046, abs(q2.y + HH * 0.5 - 0.046) - 0.046);
+    float dDot2 = max(abs(q2.x - 0.470) - 0.046, abs(q2.y + HH * 0.5 - 0.046) - 0.046);
+    // O ring
+    float dO = abs(length(q2 - vec2(xO, 0.0)) - 0.168) - W * 0.5;
+    float dL = min(min(dStem, dArm1), min(dArm2, min(min(dDot1, dDot2), dO)));
+    if (L == 0) dFill = dL; else dShad = dL;
+  }
+
+  // Drop shadow, then the black outline, then the red gradient fill.
+  float shM = 1.0 - smoothstep(-0.006, 0.006, dShad);
+  float outM = 1.0 - smoothstep(OW - 0.006, OW + 0.006, dFill);
+  float fillM = 1.0 - smoothstep(-0.006, 0.006, dFill);
+  c = mix(c, vec3(0.11, 0.03, 0.05), shM * 0.85 * amt);
+  c = mix(c, vec3(0.05, 0.04, 0.05), outM * amt);
+  float gt = clamp(q.y / (HH * 0.5) * 0.5 + 0.5, 0.0, 1.0);
+  vec3 fillCol = mix(vec3(0.55, 0.03, 0.10), vec3(0.98, 0.32, 0.07), gt);
+  c = mix(c, fillCol, fillM * amt);
+
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
