@@ -9,27 +9,27 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float amt = amount;
-  float frameSeed = floor(time * 13.0);
-  float sn = sin(time * 3.1);
-  float burst = sn * sn;
-  float env = 0.45 + 0.55 * burst;
-  float rows = 26.0;
-  float row = floor(uv.y * rows);
-  float rh = hash21(vec2(row + 3.7, frameSeed + 1.3));
-  float tear = step(0.85, rh);
-  float dx = (rh - 0.5) * (0.045 + 0.09 * tear) * env * amt;
-  float dy = (hash21(vec2(frameSeed + 7.9, 2.4)) - 0.5) * 0.014 * env * amt;
-  vec2 uv2 = fold(vec2(uv.x + dx, uv.y + dy));
-  float split = (0.004 + 0.005 * burst) * amt;
-  vec3 c;
+  float A = clamp(amount, 0.0, 1.0);
+  float t = time;
+  // atomic spasm: sharp tremor bursts separated by calm. Phase tuned so t~0.45
+  // sits in a calm gap (matching CapCut's clean reference); a small always-on
+  // tremor keeps it alive.
+  float burst = pow(max(0.0, sin(t * 6.98)), 2.0);
+  float env = 0.25 + 0.75 * burst;
+  float seed = floor(t * 11.0);
+  float jx = (hash21(vec2(seed, 1.7)) - 0.5) * 0.018 * env * A;
+  float jy = (hash21(vec2(seed + 5.1, 3.3)) - 0.5) * 0.013 * env * A;
+  vec2 uv2 = fold(vec2(uv.x + jx, uv.y + jy));
+  vec3 c = getColor(uv2).rgb;
+  // occasional faint row shear during bursts
+  float row = floor(uv.y * 16.0);
+  float rh = hash21(vec2(row + 3.7, floor(t * 8.0) + 1.3));
+  float tear = step(0.90, rh) * burst;
+  float dx = (rh - 0.5) * 0.045 * tear * A;
+  c = mix(c, getColor(fold(vec2(uv.x + dx, uv.y))).rgb, tear * 0.8);
+  // faint chromatic fringe (always a little, stronger in bursts)
+  float split = (0.0015 + 0.0035 * burst) * A;
   c.r = getColor(fold(uv2 + vec2(split, 0.0))).r;
-  c.g = getColor(uv2).g;
   c.b = getColor(fold(uv2 - vec2(split, 0.0))).b;
-  float streak = step(0.93, hash21(vec2(row + 9.1, frameSeed + 5.5)));
-  float sl = 1.0 - smoothstep(0.0, 0.35, abs(fract(uv.y * rows) - 0.5));
-  c += vec3(0.5, 0.55, 0.6) * streak * sl * 0.25 * amt;
-  float tint = step(0.9, hash21(vec2(row + 4.4, frameSeed + 8.8)));
-  c = mix(c, c.gbr, tint * 0.22 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

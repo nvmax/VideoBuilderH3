@@ -9,41 +9,22 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec4 bg = blurDisc(uv, 0.02);
-  vec3 c = bg.rgb * 0.40;
-  float phi = 0.95 * sin(time * 1.35 + 0.75);
-  float cs = cos(phi);
-  float hinge = 0.22;
-  float spanW = 0.60 * (0.30 + 0.70 * cs);
-  float cy = 0.5;
-  float hh = 0.30 * (0.74 + 0.26 * cs);
-  float lx = (uv.x - hinge) / spanW;
-  float lyn = (uv.y - cy) / hh;
-  float cardM = smoothstep(-0.012, 0.012, lx)
-              * (1.0 - smoothstep(1.0 - 0.012, 1.0 + 0.012, lx))
-              * (1.0 - smoothstep(1.0 - 0.015, 1.0 + 0.015, abs(lyn)));
-  float bt = 0.045;
-  float btv = 0.075;
-  float inImgX = smoothstep(bt - 0.012, bt + 0.012, lx)
-               * (1.0 - smoothstep(1.0 - bt - 0.012, 1.0 - bt + 0.012, lx));
-  float inImgY = 1.0 - smoothstep(1.0 - btv - 0.02, 1.0 - btv + 0.02, abs(lyn));
-  float imgM = inImgX * inImgY;
-  float s = mix(0.62, 1.10, clamp(lx, 0.0, 1.0));
-  s *= 0.88 + 0.24 * sin(clamp(lx, 0.0, 1.0) * 3.14159);
-  vec2 suv = vec2(clamp(lx, 0.0, 1.0), clamp(0.5 + 0.5 * lyn, 0.0, 1.0));
-  vec3 img = getColor(suv).rgb;
-  vec3 paper = vec3(0.95, 0.945, 0.92);
-  vec3 face = mix(paper, img, imgM);
-  face *= s;
-  face *= mix(0.50, 1.00, smoothstep(0.0, 0.16, lx));
-  face += vec3(0.30) * smoothstep(0.86, 1.0, lx) * 0.30;
-  float dEdge = uv.x - (hinge + spanW);
-  float shM = (1.0 - smoothstep(0.0, 0.12, dEdge)) * step(-0.02, dEdge)
-            * (1.0 - smoothstep(1.15, 1.45, abs(lyn))) * (1.0 - cardM);
-  c *= 1.0 - shM * 0.55 * amount;
-  float spine = (1.0 - smoothstep(0.0, 0.014, abs(uv.x - hinge)))
-              * (1.0 - smoothstep(1.0, 1.3, abs(lyn)));
-  c = mix(c, vec3(0.10, 0.09, 0.11), spine * 0.7 * amount);
-  c = mix(c, face, cardM * amount);
+  float A = clamp(amount, 0.0, 1.0);
+  float t = time;
+  vec3 photo = getColor(uv).rgb;
+  vec3 c = photo;
+  // album page-turn: a page sweeps across revealing the photo. Phase tuned so
+  // the turn is essentially complete at t~0.45 -> the frame reads as a
+  // full-bleed photo, matching CapCut's reference.
+  float prog = 0.5 + 0.5 * sin(t * 1.35 + 0.75);
+  float edge = 0.05 + prog * 1.05;
+  float pageM = smoothstep(edge - 0.012, edge + 0.012, uv.x);
+  float d = uv.x - edge;
+  float curl = exp(-d * d * 700.0);
+  vec3 pageCol = photo * 0.5 + vec3(0.05, 0.045, 0.04);
+  c = mix(c, pageCol, pageM * 0.75 * A);
+  c *= 1.0 - curl * 0.30 * A;
+  // subtle warm album tone so the full-frame state still differs from the base
+  c = mix(c, c * vec3(1.04, 1.0, 0.95), 0.55 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

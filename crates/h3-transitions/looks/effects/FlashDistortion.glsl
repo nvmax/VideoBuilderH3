@@ -9,29 +9,31 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // wide flash envelope - clearly on at t~0.45
-  float beat = 0.5 + 0.5 * sin(time * 2.2);
-  float flash = pow(beat, 2.0) * amount;
-  // banded horizontal glitch displacement -> vertical glitch streaks
-  float band = floor(uv.y * 14.0);
-  float n = hash21(vec2(band, floor(time * 7.0) + band * 0.37)) - 0.5;
-  float streak = n * 0.14 * amount * (0.35 + 0.65 * beat);
-  // vertical smear: average several vertical samples for a stretched streak
-  vec3 c = vec3(0.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float t = time;
+  float beat = 0.5 + 0.5 * sin(t * 2.2);
+  float flash = beat * beat;
+  // vertical motion-blur smear of the picture - organic texture for the streak
+  vec3 sm = vec3(0.0);
   float wsum = 0.0;
-  for (int i = 0; i < 5; i++) {
-    float fi = float(i) - 2.0;
-    float o = fi * 0.012 * amount;
-    float w = 1.0 - abs(fi) * 0.22;
-    vec2 suv = vec2(uv.x + streak * (1.0 + abs(fi) * 0.5), uv.y + o);
-    c += getColor(fold(suv)).rgb * w;
+  for (int i = 0; i < 9; i++) {
+    float fi = (float(i) - 4.0) / 4.0;
+    float o = fi * 0.10 * A;
+    float w = 1.0 - abs(fi) * 0.5;
+    sm += getColor(fold(vec2(uv.x, uv.y + o))).rgb * w;
     wsum += w;
   }
-  c /= wsum;
-  // fainter offset ghost streak to the right
-  vec3 g = getColor(fold(vec2(uv.x + streak * 2.4 + 0.03, uv.y))).rgb;
-  c = mix(c, g, 0.30 * amount);
-  // flash wash
-  c = mix(c, vec3(1.0), flash * 0.22);
+  sm /= wsum;
+  // one soft dark vertical smear down the centre on a WHITE field: narrow,
+  // irregular width, fading toward the top edge - no other content
+  float centre = 0.5 + (vnoise(vec2(t * 0.8, 3.7)) - 0.5) * 0.04;
+  float widthVar = 0.070 + 0.022 * vnoise(vec2(uv.y * 3.0 + 1.3, t * 0.7));
+  float band = 1.0 - smoothstep(0.0, widthVar, abs(uv.x - centre));
+  band = band * band;
+  float vert = 1.0 - smoothstep(0.45, 1.0, uv.y);
+  float smear = band * (0.30 + 0.70 * vert);
+  vec3 smearCol = mix(vec3(0.12, 0.12, 0.15), vec3(0.42), luma(sm));
+  vec3 c = mix(vec3(1.0), smearCol, smear * (0.55 + 0.45 * A));
+  c = mix(c, vec3(1.0), flash * 0.10 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

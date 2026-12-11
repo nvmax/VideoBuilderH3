@@ -9,22 +9,25 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
   vec2 q = uv * vec2(ratio, 1.0);
   vec2 drift = vec2(time * 0.10, -time * 0.03);
   float f = 0.0;
-  float amp = 0.55;
+  float amp = 0.62;
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    f += amp * vnoise(q * (2.2 + fi * 1.9) + drift * (1.0 + fi * 0.6) + vec2(3.5 + fi * 1.7, 2.3 - fi));
+    f += amp * vnoise(q * (2.0 + fi * 1.7) + drift * (1.0 + fi * 0.6) + vec2(3.5 + fi * 1.7, 2.3 - fi));
     amp *= 0.55;
   }
-  float side = smoothstep(0.15, 0.85, uv.x);
-  float fog = clamp(f * 1.6 - 0.35, 0.0, 1.0) * side;
-  vec4 soft = blurDisc(uv, 0.012);
-  vec3 hazy = mix(c, soft.rgb, fog * 0.8);
-  vec3 col = mix(hazy, vec3(0.93, 0.96, 1.00), fog * (0.55 + 0.35 * f));
-  col = mix(col, col * vec3(0.94, 0.99, 1.05), 0.50);
-  col = mix(c, col, amount);
+  // denser vapour weighted to one side, drifting over the subject
+  float side = 0.30 + 0.70 * smoothstep(0.05, 0.70, uv.x);
+  float fog = clamp(f * 2.2 - 0.28, 0.0, 1.0) * side;
+  // soft cloudy dissolve toward a bright vapour white
+  vec4 soft = blurDisc(uv, 0.016);
+  vec3 hazy = mix(c, soft.rgb, fog * 0.65);
+  vec3 col = mix(hazy, vec3(0.97, 0.985, 1.0), fog * (0.70 + 0.25 * f));
+  col = mix(col, col * vec3(0.95, 0.99, 1.06), 0.45);
+  col = mix(c, col, A);
   return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

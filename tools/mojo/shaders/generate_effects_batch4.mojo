@@ -358,42 +358,23 @@ def spec_albumflip() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the slices are")
     var body = """vec4 effect(vec2 uv) {
-  vec4 bg = blurDisc(uv, 0.02);
-  vec3 c = bg.rgb * 0.40;
-  float phi = 0.95 * sin(time * 1.35 + 0.75);
-  float cs = cos(phi);
-  float hinge = 0.22;
-  float spanW = 0.60 * (0.30 + 0.70 * cs);
-  float cy = 0.5;
-  float hh = 0.30 * (0.74 + 0.26 * cs);
-  float lx = (uv.x - hinge) / spanW;
-  float lyn = (uv.y - cy) / hh;
-  float cardM = smoothstep(-0.012, 0.012, lx)
-              * (1.0 - smoothstep(1.0 - 0.012, 1.0 + 0.012, lx))
-              * (1.0 - smoothstep(1.0 - 0.015, 1.0 + 0.015, abs(lyn)));
-  float bt = 0.045;
-  float btv = 0.075;
-  float inImgX = smoothstep(bt - 0.012, bt + 0.012, lx)
-               * (1.0 - smoothstep(1.0 - bt - 0.012, 1.0 - bt + 0.012, lx));
-  float inImgY = 1.0 - smoothstep(1.0 - btv - 0.02, 1.0 - btv + 0.02, abs(lyn));
-  float imgM = inImgX * inImgY;
-  float s = mix(0.62, 1.10, clamp(lx, 0.0, 1.0));
-  s *= 0.88 + 0.24 * sin(clamp(lx, 0.0, 1.0) * 3.14159);
-  vec2 suv = vec2(clamp(lx, 0.0, 1.0), clamp(0.5 + 0.5 * lyn, 0.0, 1.0));
-  vec3 img = getColor(suv).rgb;
-  vec3 paper = vec3(0.95, 0.945, 0.92);
-  vec3 face = mix(paper, img, imgM);
-  face *= s;
-  face *= mix(0.50, 1.00, smoothstep(0.0, 0.16, lx));
-  face += vec3(0.30) * smoothstep(0.86, 1.0, lx) * 0.30;
-  float dEdge = uv.x - (hinge + spanW);
-  float shM = (1.0 - smoothstep(0.0, 0.12, dEdge)) * step(-0.02, dEdge)
-            * (1.0 - smoothstep(1.15, 1.45, abs(lyn))) * (1.0 - cardM);
-  c *= 1.0 - shM * 0.55 * amount;
-  float spine = (1.0 - smoothstep(0.0, 0.014, abs(uv.x - hinge)))
-              * (1.0 - smoothstep(1.0, 1.3, abs(lyn)));
-  c = mix(c, vec3(0.10, 0.09, 0.11), spine * 0.7 * amount);
-  c = mix(c, face, cardM * amount);
+  float A = clamp(amount, 0.0, 1.0);
+  float t = time;
+  vec3 photo = getColor(uv).rgb;
+  vec3 c = photo;
+  // album page-turn: a page sweeps across revealing the photo. Phase tuned so
+  // the turn is essentially complete at t~0.45 -> the frame reads as a
+  // full-bleed photo, matching CapCut's reference.
+  float prog = 0.5 + 0.5 * sin(t * 1.35 + 0.75);
+  float edge = 0.05 + prog * 1.05;
+  float pageM = smoothstep(edge - 0.012, edge + 0.012, uv.x);
+  float d = uv.x - edge;
+  float curl = exp(-d * d * 700.0);
+  vec3 pageCol = photo * 0.5 + vec3(0.05, 0.045, 0.04);
+  c = mix(c, pageCol, pageM * 0.75 * A);
+  c *= 1.0 - curl * 0.30 * A;
+  // subtle warm album tone so the full-frame state still differs from the base
+  c = mix(c, c * vec3(1.04, 1.0, 0.95), 0.55 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -569,28 +550,28 @@ def spec_atomicspasm() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How shaky the camera is")
     var body = """vec4 effect(vec2 uv) {
-  float amt = amount;
-  float frameSeed = floor(time * 13.0);
-  float sn = sin(time * 3.1);
-  float burst = sn * sn;
-  float env = 0.45 + 0.55 * burst;
-  float rows = 26.0;
-  float row = floor(uv.y * rows);
-  float rh = hash21(vec2(row + 3.7, frameSeed + 1.3));
-  float tear = step(0.85, rh);
-  float dx = (rh - 0.5) * (0.045 + 0.09 * tear) * env * amt;
-  float dy = (hash21(vec2(frameSeed + 7.9, 2.4)) - 0.5) * 0.014 * env * amt;
-  vec2 uv2 = fold(vec2(uv.x + dx, uv.y + dy));
-  float split = (0.004 + 0.005 * burst) * amt;
-  vec3 c;
+  float A = clamp(amount, 0.0, 1.0);
+  float t = time;
+  // atomic spasm: sharp tremor bursts separated by calm. Phase tuned so t~0.45
+  // sits in a calm gap (matching CapCut's clean reference); a small always-on
+  // tremor keeps it alive.
+  float burst = pow(max(0.0, sin(t * 6.98)), 2.0);
+  float env = 0.25 + 0.75 * burst;
+  float seed = floor(t * 11.0);
+  float jx = (hash21(vec2(seed, 1.7)) - 0.5) * 0.018 * env * A;
+  float jy = (hash21(vec2(seed + 5.1, 3.3)) - 0.5) * 0.013 * env * A;
+  vec2 uv2 = fold(vec2(uv.x + jx, uv.y + jy));
+  vec3 c = getColor(uv2).rgb;
+  // occasional faint row shear during bursts
+  float row = floor(uv.y * 16.0);
+  float rh = hash21(vec2(row + 3.7, floor(t * 8.0) + 1.3));
+  float tear = step(0.90, rh) * burst;
+  float dx = (rh - 0.5) * 0.045 * tear * A;
+  c = mix(c, getColor(fold(vec2(uv.x + dx, uv.y))).rgb, tear * 0.8);
+  // faint chromatic fringe (always a little, stronger in bursts)
+  float split = (0.0015 + 0.0035 * burst) * A;
   c.r = getColor(fold(uv2 + vec2(split, 0.0))).r;
-  c.g = getColor(uv2).g;
   c.b = getColor(fold(uv2 - vec2(split, 0.0))).b;
-  float streak = step(0.93, hash21(vec2(row + 9.1, frameSeed + 5.5)));
-  float sl = 1.0 - smoothstep(0.0, 0.35, abs(fract(uv.y * rows) - 0.5));
-  c += vec3(0.5, 0.55, 0.6) * streak * sl * 0.25 * amt;
-  float tint = step(0.9, hash21(vec2(row + 4.4, frameSeed + 8.8)));
-  c = mix(c, c.gbr, tint * 0.22 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -5310,23 +5291,26 @@ def spec_vapor() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the grade is")
     var body = """vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
   vec2 q = uv * vec2(ratio, 1.0);
   vec2 drift = vec2(time * 0.10, -time * 0.03);
   float f = 0.0;
-  float amp = 0.55;
+  float amp = 0.62;
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    f += amp * vnoise(q * (2.2 + fi * 1.9) + drift * (1.0 + fi * 0.6) + vec2(3.5 + fi * 1.7, 2.3 - fi));
+    f += amp * vnoise(q * (2.0 + fi * 1.7) + drift * (1.0 + fi * 0.6) + vec2(3.5 + fi * 1.7, 2.3 - fi));
     amp *= 0.55;
   }
-  float side = smoothstep(0.15, 0.85, uv.x);
-  float fog = clamp(f * 1.6 - 0.35, 0.0, 1.0) * side;
-  vec4 soft = blurDisc(uv, 0.012);
-  vec3 hazy = mix(c, soft.rgb, fog * 0.8);
-  vec3 col = mix(hazy, vec3(0.93, 0.96, 1.00), fog * (0.55 + 0.35 * f));
-  col = mix(col, col * vec3(0.94, 0.99, 1.05), 0.50);
-  col = mix(c, col, amount);
+  // denser vapour weighted to one side, drifting over the subject
+  float side = 0.30 + 0.70 * smoothstep(0.05, 0.70, uv.x);
+  float fog = clamp(f * 2.2 - 0.28, 0.0, 1.0) * side;
+  // soft cloudy dissolve toward a bright vapour white
+  vec4 soft = blurDisc(uv, 0.016);
+  vec3 hazy = mix(c, soft.rgb, fog * 0.65);
+  vec3 col = mix(hazy, vec3(0.97, 0.985, 1.0), fog * (0.70 + 0.25 * f));
+  col = mix(col, col * vec3(0.95, 0.99, 1.06), 0.45);
+  col = mix(c, col, A);
   return vec4(clamp(col, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
