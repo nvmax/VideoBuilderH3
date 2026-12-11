@@ -9,23 +9,56 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 base = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  float w = 0.5 + 0.5 * sin(time * 1.3 + 0.4);
-  // animated zoom, clearly magnified (~1.4x) at time ~0.45
-  float z = 1.12 + 0.38 * w * amount;
-  // rounded-rect frame, size breathes with the zoom
-  vec2 hsz = vec2(ratio, 1.0) * 0.5 * (0.62 + 0.06 * w);
-  float rad = 0.06;
-  vec2 dd = abs(p) - hsz + vec2(rad);
-  float dist = length(max(dd, vec2(0.0))) + min(max(dd.x, dd.y), 0.0) - rad;
-  float insideMask = 1.0 - smoothstep(-0.006, 0.006, dist);
-  // inside the frame: magnified copy of the photo
-  vec3 zoomed = getColor(fold(uncentred(p / z))).rgb;
-  vec3 c = mix(base, zoomed, insideMask);
-  // white border ring along the frame edge
-  float bw = 0.03;
-  float ring = 1.0 - smoothstep(bw * 0.6, bw, abs(dist));
-  c = mix(c, vec3(1.0), clamp(ring * amount, 0.0, 1.0));
+  float amt = clamp(amount, 0.0, 1.0);
+  // 3000ms timeline: move+rotate over 1500ms, then scale over 1500ms.
+  float loopT = fract(time / 3.0);
+  float t1 = clamp(loopT / 0.5, 0.0, 1.0);
+  // Exponential.InOut easing.
+  float e1 = t1 < 0.5 ? pow(2.0, 20.0 * t1 - 10.0) * 0.5
+                      : (2.0 - pow(2.0, -20.0 * t1 + 10.0)) * 0.5;
+  float t2 = clamp((loopT - 0.5) / 0.5, 0.0, 1.0);
+  float e2 = ease(t2);
+  // Card pose: start (-15,0,0) tilted (30,10,-10)deg scale 0.5 -> centre.
+  float worldX = mix(-15.0, 0.0, e1);
+  float cardX = worldX / 12.0;
+  float cardY = 0.0;
+  float tiltX = mix(30.0, 0.0, e1) * PI / 180.0;
+  float tiltY = mix(10.0, 0.0, e1) * PI / 180.0;
+  float tiltZ = mix(-10.0, 0.0, e1) * PI / 180.0;
+  float cardScale = mix(0.5, 1.0, e2);
+  // Ambient drift so the composition is never frozen.
+  cardY += sin(time * 1.4) * 0.006 * amt;
+  tiltZ += sin(time * 1.1) * 0.02 * amt;
+  // Backdrop: the image over dark 0x333333, slowly drifting and darkened.
+  vec2 bgUv = uv + vec2(sin(time * 0.5) * 0.01, cos(time * 0.4) * 0.008);
+  vec3 backdrop = getColor(fold(bgUv)).rgb;
+  backdrop = backdrop * 0.45 + vec3(0.2) * 0.55;
+  backdrop *= 1.0 - 0.45 * smoothstep(0.3, 0.9, length(centred(uv)));
+  // Ambient scanline shimmer + grain re-roll on the backdrop.
+  backdrop *= 0.97 + 0.03 * sin(uv.y * 180.0 + time * 3.0);
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(time * 16.0) * 3.7);
+  backdrop += (grain - 0.5) * 0.03 * amt;
+  vec3 c = backdrop;
+  // Card: white border plane 11x10 with content plane 10x10.
+  vec2 pc = centred(uv) - vec2(cardX * ratio, cardY);
+  vec2 l = rot2(pc, -tiltZ);
+  l.x /= max(cos(tiltY), 0.2);
+  l.y /= max(cos(tiltX), 0.2);
+  // Perspective hint: top of the card slightly narrower.
+  l.x *= 1.0 + 0.08 * (l.y / 0.5) * sin(tiltX);
+  l /= cardScale;
+  vec2 borderHalf = vec2(5.5 / 12.0 * ratio, 5.5 / 10.0);
+  vec2 contentHalf = vec2(5.0 / 12.0 * ratio, 5.0 / 10.0);
+  vec2 bl = l / borderHalf;
+  vec2 cl = l / contentHalf;
+  float mB = max(abs(bl.x), abs(bl.y));
+  float mC = max(abs(cl.x), abs(cl.y));
+  float inBorder = 1.0 - smoothstep(0.98, 1.0, mB);
+  float inContent = 1.0 - smoothstep(0.98, 1.0, mC);
+  // Content plane shows the photo.
+  vec2 photoUv = cl * 0.5 + 0.5;
+  vec3 photo = getColor(fold(photoUv)).rgb;
+  vec3 cardCol = mix(vec3(0.95), photo, inContent);
+  c = mix(c, cardCol, inBorder * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

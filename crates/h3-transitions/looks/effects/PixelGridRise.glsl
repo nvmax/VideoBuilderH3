@@ -9,13 +9,40 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 g = floor(uv * vec2(10.0, 8.0));
-  float cell = hash21(g);
-  float rise = fract(time * 0.5 + cell);
-  float on = step(0.6, rise);
-  vec2 q = fract(uv * vec2(10.0, 8.0));
-  float pixel = step(max(abs(q.x - 0.5), abs(q.y - 0.5)), 0.4);
-  c = mix(c, c * 1.3 + vec3(0.1, 0.15, 0.05), pixel * on * amount * 0.5);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // progress-driven rising front sweeping up the frame.
+  float front = progress;
+  float depth = front - uv.y;
+  float processed = smoothstep(0.0, 0.02, depth);
+  // block-pixelate into ~160-cell blocks with hashed jitter displacement.
+  float cnt = 160.0;
+  vec2 grid = vec2(ratio * cnt, cnt);
+  vec2 cell = floor(uv * grid);
+  vec2 cellUv = (cell + 0.5) / grid;
+  float jx = hash21(cell + 1.7) - 0.5;
+  float jy = hash21(cell + 9.3) - 0.5;
+  cellUv += vec2(jx, jy) * (1.0 / grid) * 0.9 * A;
+  vec3 c = getColor(fold(cellUv)).rgb;
+  // scrolling horizontal scan bars (~140 lines, phase scrolling with the front).
+  float bar = step(0.5, fract(uv.y * 140.0 - progress * 6.0));
+  // hashed glitch noise mixed toward a cyan glow accent on the bars.
+  float gn = hash21(cell + floor(lt * 24.0) * 3.1);
+  vec3 barCol = mix(vec3(0.0, 0.85, 1.0), vec3(gn), 0.45);
+  c = mix(c, c * 0.6 + barCol * 0.8, bar * 0.55 * A);
+  // rare error cells in pink / purple.
+  float errGate = step(0.985, hash21(cell + 5.5));
+  float errPick = step(0.5, hash21(cell + 11.1));
+  vec3 errCol = mix(vec3(1.0, 0.0, 0.35), vec3(0.5, 0.0, 0.8), errPick);
+  c = mix(c, errCol, errGate * A);
+  // column flicker.
+  float colId = floor(uv.x * ratio * 60.0);
+  float flick = step(0.8, hash21(vec2(colId, floor(lt * 30.0))));
+  c *= 1.0 - flick * 0.35 * A;
+  // fade the region well behind the front toward black.
+  float blacken = smoothstep(0.02, 0.20, depth);
+  c = mix(c, vec3(0.0), blacken * A);
+  // gate everything below the front.
+  vec3 outCol = mix(getColor(uv).rgb, c, processed * A);
+  return vec4(clamp(outCol, 0.0, 1.0), 1.0);
 }

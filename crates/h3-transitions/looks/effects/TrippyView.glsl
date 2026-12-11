@@ -9,24 +9,27 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  // Fixed-offset-vector chromatic aberration: R at uv+off*(1-uv)*uv, B at uv-off.
+  vec2 off = vec2(0.005, 0.0035) * amt;
+  vec2 uvR = uv + off * (1.0 - uv) * uv;
+  vec2 uvB = uv - off;
+  vec3 c;
+  c.r = getColor(fold(uvR)).r;
+  c.g = getColor(fold(uv)).g;
+  c.b = getColor(fold(uvB)).b;
+  // Circular iris wipe from the centre, radius driven by progress with feather.
   vec2 p = centred(uv);
-  float r = length(p);
-  float swirl = 0.6 * amount * sin(r * 5.0 - time * 1.8);
-  vec2 w = rot2(p, swirl * 0.35);
-  w += vec2(sin(w.y * 9.0 + time * 2.0), cos(w.x * 8.0 - time * 1.6)) * 0.020 * amount;
-  float ca = 0.020 * amount * (0.30 + r);
-  vec2 dir = normalize(p + vec2(1e-4));
-  float cr = getColor(fold(uncentred(w + dir * ca))).r;
-  float cg = getColor(fold(uncentred(w))).g;
-  float cb = getColor(fold(uncentred(w - dir * ca))).b;
-  vec3 c = vec3(cr, cg, cb);
-  vec3 hsv = rgb2hsv(c);
-  hsv.x = fract(hsv.x + r * 0.18 * amount + time * 0.02);
-  hsv.y = clamp(hsv.y * (1.0 - 0.25 * amount) + 0.08 * amount, 0.0, 1.0);
-  hsv.z = clamp(hsv.z * (1.0 + 0.12 * amount) + 0.05 * amount, 0.0, 1.0);
-  c = hsv2rgb(hsv);
-  vec4 bl = blurDisc(uv, 0.02);
-  c = mix(c, max(c, bl.rgb), 0.35 * amount);
-  c = mix(c, c * vec3(1.03, 1.00, 1.06), 0.60);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float d = length(p);
+  float maxR = length(vec2(ratio * 0.5, 0.5));
+  float feather = 0.03;
+  float radius = (maxR + feather) * clamp(progress, 0.0, 1.0);
+  // Ambient breathing (three cycles per loop, odd count so half-loop-spaced
+  // samples never land on the same phase) keeps the iris alive at the boundary.
+  radius *= 1.0 + 0.03 * sin(loopT * 18.8495559) * amt;
+  float mask = 1.0 - smoothstep(radius - feather, radius + feather, d);
+  vec3 bg = vec3(0.02);
+  vec3 outc = mix(bg, c, mask * amt);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

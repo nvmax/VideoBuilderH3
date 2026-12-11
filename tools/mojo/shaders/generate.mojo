@@ -458,25 +458,46 @@ def spec_light_streak() -> String:
     uniforms += param_line("speed", "float", "1", "0.2", "2", "How fast the beams sweep")
     uniforms += param_line("brightness", "float", "1.4", "0.0", "3.0", "How bright the beams are")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  vec3 add = vec3(0.0);
-  for (int i = 0; i < 6; i++) {
-    float alive = step(float(i) + 0.5, float(streaks));
-    float fi = float(i);
-    float angle = hash11(fi * 13.7 + 1.1) * PI;
-    float beam_speed = (0.25 + hash11(fi * 7.9) * 0.55) * speed;
-    float phase = fract(fi / float(streaks) + hash11(fi * 3.3) * 0.25);
-    float pos = fract(time * beam_speed + phase) * 2.4 - 1.2;
-    vec2 dir = vec2(cos(angle), sin(angle));
-    vec2 nrm = vec2(-dir.y, dir.x);
-    float d = dot(p, nrm) - pos;
-    float core = exp(-d * d * 12000.0);
-    float halo = exp(-d * d * 400.0);
-    float along = exp(-pow(dot(p, dir) * 0.75, 2.0));
-    add += alive * along * (vec3(1.0, 0.97, 0.88) * core * 2.2 + vec3(0.35, 0.55, 1.0) * halo * 0.9);
-  }
-  return vec4(c + add * brightness, 1.0);
+  vec2 pc = centred(uv);
+  vec2 dir = vec2(0.70710678, 0.70710678);     // (1,1)/sqrt2
+  vec2 perp = vec2(-dir.y, dir.x);
+  // Single diagonal beam sweeping bottom-left to top-right.
+  // Phase offset puts the head mid-frame at the density instant; period 2s/speed loops cleanly.
+  float ph = fract(time * speed * 0.5 + 0.35);
+  float headS = mix(-1.27, 1.33, ph);          // beamRange 2.6 from sweepStart
+  float s = dot(pc, dir);
+  float q = dot(pc, perp);
+  // Beam segment: bright head at headS, tail trailing behind.
+  float beamLen = 1.7;
+  float along = smoothstep(headS - beamLen, headS - beamLen + 0.35, s)
+              * (1.0 - smoothstep(headS - 0.1, headS + 0.06, s));
+  // Core and halo across the beam, sweepWidth 0.25, sweepSharpness 0.35.
+  float x = abs(q) / 0.25;
+  float core = pow(max(0.0, 1.0 - x), 1.0 / 0.35) * 0.9 + exp(-x * x * 6.0) * 0.6;
+  float halo = exp(-x * x * 1.2);
+  vec3 coreCol = vec3(1.0, 0.97, 0.88);
+  vec3 haloCol = vec3(0.35, 0.55, 1.0);
+  // Two-stage background reveal behind the beam head: shadow -> blur -> image.
+  // Everything the beam has already passed (s < headS) is revealed in stages.
+  float behind = 1.0 - smoothstep(headS - 0.5, headS + 0.1, s);
+  vec3 sharp = getColor(uv).rgb;
+  vec3 shadowed = sharp * 0.25;
+  vec3 blurred = blurDisc(uv, 0.02).rgb;
+  float stage2 = smoothstep(headS - 1.6, headS - 0.5, s);
+  vec3 revealed = mix(shadowed, mix(blurred, sharp, stage2), behind);
+  vec3 c = mix(sharp, revealed, behind * 0.9);
+  // Beam-lift brightening + glow.
+  c += (coreCol * core + haloCol * halo) * along * brightness;
+  // Sparkle flare along the beam: cell noise, warm flareColor.
+  vec2 cell = floor(vec2(s * 26.0, q * 26.0));
+  float tick = floor(time * 10.0);
+  float flareRnd = hash21(cell + tick * 3.7);
+  float flare = step(0.82 - 0.01 * float(streaks), flareRnd) * along * core;
+  c += vec3(1.0, 0.9, 0.6) * flare * brightness;
+  // Ambient grain re-roll so the frame never sits perfectly still.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 240.0) + tick * 5.3);
+  c += (grain - 0.5) * 0.035;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "LightStreak",

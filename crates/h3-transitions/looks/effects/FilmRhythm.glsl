@@ -9,30 +9,62 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float beat = floor(time * 4.0);
-  float jump = (hash21(vec2(beat, 3.0)) - 0.5) * 0.014 * amount;
-  vec3 c = getColor(fold(uv + vec2(0.0, jump))).rgb;
-  vec2 p = centred(uv);
-  float ex = ratio * 0.5 - abs(p.x);
-  float ey = 0.5 - abs(p.y);
-  float dist = min(ex, ey);
-  float bw = 0.085;
-  float photo = smoothstep(bw - 0.004, bw + 0.012, dist);
-  float flash = amount * (0.24 + 0.10 * (0.5 + 0.5 * sin(time * 5.3 + 1.2)));
-  c = mix(c, vec3(1.0), flash * photo);
-  float g = luma(c);
-  c = mix(c, vec3(g), 0.14 * amount * photo);
-  c = 0.5 + (c - 0.5) * (1.0 - 0.16 * amount * photo);
-  float key = smoothstep(bw - 0.002, bw + 0.006, dist) * (1.0 - smoothstep(bw + 0.014, bw + 0.024, dist));
-  c = mix(c, vec3(0.40, 0.15, 0.11), key * amount);
-  float border = 1.0 - photo;
-  float colX = ratio * 0.5 - bw * 0.5;
-  float hx = abs(abs(p.x) - colX);
-  float hyU = abs(fract(uv.y * 7.0 + 0.5) - 0.5) / 7.0;
-  float hw = bw * 0.30;
-  float hh = 0.030;
-  float hole = (1.0 - smoothstep(hw * 0.72, hw, hx)) * (1.0 - smoothstep(hh * 0.72, hh, hyU));
-  c = mix(c, vec3(0.90, 0.89, 0.85), hole * border * min(1.0, amount * 1.2));
-  c = mix(c, vec3(0.045), border * (1.0 - hole));
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  // enterFactor and fade windows from progress.
+  float enter = smoothstep(0.0, 0.2, progress);
+  float fade = smoothstep(0.0, 0.1, progress) * (1.0 - smoothstep(0.9, 1.0, progress));
+  // Progress-bucket shake replaces the beat jump.
+  float bucket = floor(progress * 20.0);
+  vec2 shake = (vec2(hash11(bucket * 1.7 + 0.3), hash11(bucket * 3.1 + 5.7)) - 0.5) * 0.10 * amt;
+  shake += vec2(0.006 * sin(loopT * 18.8495559), 0.006 * cos(loopT * 12.5663706)) * amt; // ambient life
+  // Centred rounded-rect viewport, half-size 0.2, corner radius 0.02.
+  vec2 p = centred(uv) - shake;
+  vec2 hs = vec2(0.20 * ratio, 0.20) * enter;
+  vec2 q = abs(p) - (hs - 0.02);
+  float rdist = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.02;
+  float photo = 1.0 - smoothstep(-0.004, 0.004, rdist);
+  // Photo sampling with edge chromatic dispersion near the viewport border.
+  float edgeBand = smoothstep(0.012, 0.0, abs(rdist));
+  vec2 disp = normalize(p + vec2(1e-5)) * 0.008 * edgeBand * amt;
+  vec3 c;
+  c.r = getColor(fold(uv + disp)).r;
+  c.g = getColor(fold(uv)).g;
+  c.b = getColor(fold(uv - disp)).b;
+  // Near-black film body with scratches and grain.
+  float scratch = step(0.998, hash21(floor(uv * vec2(1.0, 200.0)) + floor(loopT * 30.0) * 0.13)) * 0.3;
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 320.0) + floor(loopT * 72.0) * 7.0) - 0.5) * 0.05;
+  vec3 body = vec3(0.02) + scratch * vec3(0.9, 0.88, 0.8) + grain;
+  // Sprocket holes on all four edge strips at frequency 15, with tooth dropouts
+  // and occasional warm-yellow holes.
+  float hx = fract(uv.x * 15.0);
+  float hxBand = step(0.90, hx) * step(hx, 0.99);
+  float hy = fract(uv.y * 15.0);
+  float hyBand = step(0.90, hy) * step(hy, 0.99);
+  float ay = abs(p.y);
+  float axr = abs(p.x);
+  float hStrip = smoothstep(0.40, 0.44, ay) * (1.0 - smoothstep(0.47, 0.49, ay));
+  float vStrip = smoothstep(0.40 * ratio, 0.44 * ratio, axr) * (1.0 - smoothstep(0.47 * ratio, 0.49 * ratio, axr));
+  float toothX = floor(uv.x * 15.0);
+  float toothY = floor(uv.y * 15.0);
+  float dropX = step(hash11(toothX * 2.3 + 1.0), 0.98);
+  float dropY = step(hash11(toothY * 4.1 + 2.0), 0.98);
+  float warmX = step(0.90, hash11(toothX * 5.7 + 3.0));
+  float warmY = step(0.90, hash11(toothY * 6.3 + 4.0));
+  float holeH = hxBand * hStrip * dropX;
+  float holeV = hyBand * vStrip * dropY;
+  vec3 hColH = mix(vec3(0.90, 0.89, 0.85), vec3(1.0, 0.9, 0.7), warmX);
+  vec3 hColV = mix(vec3(0.90, 0.89, 0.85), vec3(1.0, 0.9, 0.7), warmY);
+  // Orange edge light leak hugging the viewport edge, flickering with time.
+  float leakRand = hash11(floor(loopT * 36.0) * 1.31);
+  float leak = smoothstep(0.05, -0.01, rdist) * (0.8 + 0.2 * leakRand) * 0.3 * amt;
+  vec3 leakCol = vec3(1.0, 0.3, 0.1) * leak;
+  // Composite: film body outside the viewport, photo inside, holes over body.
+  vec3 film = body;
+  film = mix(film, hColH, holeH * (1.0 - photo));
+  film = mix(film, hColV, holeV * (1.0 - photo));
+  vec3 base = mix(getColor(uv).rgb, film, 0.95 * fade * amt);
+  vec3 outc = mix(base, c, photo * fade);
+  outc += leakCol * fade * amt; // leak over everything near the viewport edge
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

@@ -9,22 +9,178 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 14.0);
-  vec2 p = uv;
-  vec3 c = getColor(uv).rgb;
-  // Displaced blocks: horizontal bands shoved sideways on the beat.
-  for (int b = 0; b < 40; b++) {
-    float fb = float(b);
-    float y0 = hash11(fb * 3.1 + tick);
-    float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
-    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.08;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // eight glitch-mode segments cycle over the loop, each with a short clean
+  // window between them.
+  float segF = lt * 8.0;
+  int mode = int(floor(segF));
+  float mp = fract(segF);
+  float modeOn = smoothstep(0.0, 0.06, mp) * (1.0 - smoothstep(0.72, 0.80, mp));
+  float tick = floor(lt * 90.0);
+  // jump-roll vertical holds at segment edges.
+  float jumpSeed = floor(lt * 24.0);
+  float jump = step(0.88, hash11(jumpSeed * 1.31)) * (hash11(jumpSeed * 2.17) - 0.5) * 0.12;
+  vec2 suv = vec2(uv.x, fract(uv.y + jump * modeOn));
+  vec3 c = getColor(suv).rgb;
+  // base VHS grade on every moment: exposure, desat, contrast, cool-green lift.
+  c *= 0.9;
+  float bl = luma(c);
+  c = mix(vec3(bl), c, 0.9);
+  c = (c - 0.5) * 1.06 + 0.5;
+  c += vec3(0.0, 0.020, 0.014) * (1.0 - smoothstep(0.0, 0.5, bl));
+  if (mode == 0) {
+    // BAND: noise-warped horizontal band displacement (bandN 4).
+    for (int b = 0; b < 4; b++) {
+      float fb = float(b);
+      float cy = hash11(fb * 7.13 + tick * 0.37);
+      float hh = 0.05 + 0.09 * hash11(fb * 3.31 + tick * 0.71);
+      float band = smoothstep(hh, hh * 0.3, abs(uv.y - cy));
+      float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.10;
+      c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * modeOn);
+      c *= 1.0 - band * modeOn * 0.25;
+    }
+  } else if (mode == 1) {
+    // VNOISE: left vertical noise band with per-row jitter and misread rows.
+    float bandW = 0.085;
+    float inBand = smoothstep(bandW, bandW - 0.01, uv.x);
+    float row = floor(uv.y * 160.0);
+    float rj = hash21(vec2(row, tick)) - 0.5;
+    float misread = step(0.7, hash21(vec2(row * 1.7, tick * 0.5)));
+    vec3 noiseCol = vec3(hash21(vec2(row, tick * 3.0)));
+    vec3 rowSrc = getColor(fold(vec2(uv.x + rj * 0.06 + misread * 0.3, uv.y))).rgb;
+    vec3 bandCol = mix(noiseCol, rowSrc, 0.5 + 0.5 * misread);
+    float glint = step(0.93, hash21(vec2(row, tick * 7.0)));
+    bandCol += vec3(glint) * 0.6;
+    c = mix(c, bandCol, inBand * modeOn * A);
+  } else if (mode == 2) {
+    // COLLAPSE: vertical squash with black bars and overdrive edges.
+    float clS = 0.55 + 0.25 * modeOn;
+    float sy = 0.5 + (uv.y - 0.5) / clS;
+    vec3 sq = getColor(fold(vec2(uv.x, sy))).rgb;
+    sq = 1.0 - exp(-sq * 2.2);
+    float bars = smoothstep(0.5, 0.5 - 0.5 * clS, abs(uv.y - 0.5));
+    c = mix(c, sq, bars * modeOn * A);
+    c *= 1.0 - (1.0 - bars) * modeOn * A;
+  } else if (mode == 3) {
+    // RED: blood-red flash as the only colour.
+    float rl = luma(c);
+    vec3 red = vec3(1.0, 0.22, 0.15) * (0.06 + 0.96 * rl);
+    c = mix(c, red, modeOn * A);
+  } else if (mode == 4) {
+    // GHOST: outline-difference ghost of a shifted frame.
+    vec3 g = getColor(fold(uv + vec2(0.02, 0.0))).rgb;
+    vec3 ghost = abs(c - g);
+    c = mix(c, ghost, modeOn * 0.7 * A);
+  } else if (mode == 5) {
+    // ERASE: magnetic-dropout hole at (0.72,0.62) radius 0.22 with fbm edge.
+    float dd = length((uv - vec2(0.72, 0.62)) * vec2(ratio, 1.0));
+    float fbm = vnoise(uv * 14.0 + vec2(tick * 0.13)) * 0.06;
+    float hole = smoothstep(0.22 + fbm, 0.22 - fbm, dd);
+    float noiseFill = hash21(floor(uv * vec2(ratio, 1.0) * 200.0) + tick * 2.11);
+    float rim = smoothstep(0.03, 0.0, abs(dd - 0.22));
+    vec3 holeCol = vec3(noiseFill) * 0.5 + vec3(0.1);
+    c = mix(c, holeCol, hole * modeOn * A);
+    c += vec3(0.8) * rim * modeOn * A * 0.5;
+  } else if (mode == 6) {
+    // SQUEEZE: square-wave row squeeze with black sides and blanking edges.
+    float rowQ = floor(uv.y * 40.0);
+    float sqw = step(0.5, fract(rowQ * 0.5 + lt * 4.0));
+    float squeeze = mix(1.0, 0.55, sqw * modeOn);
+    float sx = 0.5 + (uv.x - 0.5) / squeeze;
+    vec3 sqc = getColor(fold(vec2(sx, uv.y))).rgb;
+    float sides = smoothstep(0.5, 0.5 * squeeze, abs(uv.x - 0.5));
+    c = mix(c, sqc, sides * modeOn * A);
+    c *= 1.0 - (1.0 - sides) * modeOn * A * 0.8;
+  } else {
+    // LOST: near-black signal loss with TAPE / ERR dot-matrix glyphs.
+    c *= 0.08;
+    float glyphOn = modeOn * A;
+    // 3x5 dot-matrix letters; each row is a 3-bit mask, top row first.
+    float rowT0 = 7.0; float rowT1 = 2.0; float rowT2 = 2.0; float rowT3 = 2.0; float rowT4 = 2.0;
+    float rowA0 = 2.0; float rowA1 = 5.0; float rowA2 = 7.0; float rowA3 = 5.0; float rowA4 = 5.0;
+    float rowP0 = 7.0; float rowP1 = 5.0; float rowP2 = 7.0; float rowP3 = 4.0; float rowP4 = 4.0;
+    float rowE0 = 7.0; float rowE1 = 4.0; float rowE2 = 6.0; float rowE3 = 4.0; float rowE4 = 7.0;
+    float rowR0 = 6.0; float rowR1 = 5.0; float rowR2 = 6.0; float rowR3 = 5.0; float rowR4 = 5.0;
+    for (int w = 0; w < 2; w++) {
+      float wordY = w == 0 ? 0.80 : 0.68;
+      float nLet = w == 0 ? 4.0 : 3.0;
+      for (int li = 0; li < 4; li++) {
+        float liOn = step(float(li), nLet - 1.0);
+        float lx = 0.06 + float(li) * 0.075;
+        for (int rr = 0; rr < 5; rr++) {
+          float fr = float(rr);
+          float m;
+          if (w == 0) {
+            m = li == 0 ? (rr == 0 ? rowT0 : rr == 1 ? rowT1 : rr == 2 ? rowT2 : rr == 3 ? rowT3 : rowT4)
+              : li == 1 ? (rr == 0 ? rowA0 : rr == 1 ? rowA1 : rr == 2 ? rowA2 : rr == 3 ? rowA3 : rowA4)
+              : li == 2 ? (rr == 0 ? rowP0 : rr == 1 ? rowP1 : rr == 2 ? rowP2 : rr == 3 ? rowP3 : rowP4)
+                        : (rr == 0 ? rowE0 : rr == 1 ? rowE1 : rr == 2 ? rowE2 : rr == 3 ? rowE3 : rowE4);
+          } else {
+            m = li == 0 ? (rr == 0 ? rowE0 : rr == 1 ? rowE1 : rr == 2 ? rowE2 : rr == 3 ? rowE3 : rowE4)
+              : (rr == 0 ? rowR0 : rr == 1 ? rowR1 : rr == 2 ? rowR2 : rr == 3 ? rowR3 : rowR4);
+          }
+          for (int cc = 0; cc < 3; cc++) {
+            float bit = float((int(m) >> (2 - cc)) & 1);
+            vec2 gp = vec2(lx + float(cc) * 0.018, wordY - fr * 0.024);
+            float dotm = smoothstep(0.009, 0.004, length((uv - gp) * vec2(ratio, 1.0)));
+            c += vec3(0.9) * dotm * bit * liOn * glyphOn;
+          }
+        }
+      }
+    }
   }
-  // RGB split on the whole frame.
-  float sp = 0.03 * (0.5 + 0.5 * sin(time * 9.0));
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
-  c *= 1.0 - 0.6 * step(0.5, fract(uv.y * 240.0));
+  // snow, low-frequency tape stripes, grain, vignette over everything.
+  float snow = step(0.90, hash21(floor(uv * vec2(ratio, 1.0) * vec2(180.0, 110.0)) + tick * 4.13));
+  c += vec3(snow) * 0.14 * A;
+  float stripes = 0.5 + 0.5 * sin(uv.y * 40.0 + lt * 6.2831853 * 2.0);
+  c *= 1.0 - stripes * 0.06 * A;
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 340.0) + tick * 7.77);
+  c += (grain - 0.5) * 0.10 * A;
+  float vig = 1.0 - 0.8 * smoothstep(0.3, 0.95, length(centred(uv)));
+  c *= mix(1.0, vig, A);
+  // white flash bursts at segment edges.
+  float edgeFlash = smoothstep(0.0, 0.03, mp) * (1.0 - smoothstep(0.03, 0.10, mp));
+  c += vec3(1.0) * edgeFlash * A * 0.5;
+  // seven-segment timecode readout top-right during BAND and SQUEEZE.
+  if (mode == 0 || mode == 6) {
+    float tcOn = modeOn * A;
+    float dw = 0.016; float dh = 0.036; float gap = 0.006;
+    for (int dgi = 0; dgi < 6; dgi++) {
+      float fd = float(dgi);
+      float dx = 0.960 - fd * (dw + gap);
+      float tcY = 0.930;
+      float baseD = 3.0;
+      if (dgi == 1) baseD = 4.0;
+      if (dgi == 2) baseD = 7.0;
+      if (dgi == 3) baseD = 1.0;
+      if (dgi == 4) baseD = 1.0;
+      if (dgi == 5) baseD = 2.0;
+      float dv = baseD;
+      if (dgi >= 4) dv = mod(baseD + floor(lt * 12.0) + fd, 10.0);
+      int di = int(dv);
+      // seven-segment masks, bit0=a(top) .. bit6=g(middle).
+      int segMask = 0x3F;
+      if (di == 1) segMask = 0x06;
+      if (di == 2) segMask = 0x5B;
+      if (di == 3) segMask = 0x4F;
+      if (di == 4) segMask = 0x66;
+      if (di == 5) segMask = 0x6D;
+      if (di == 6) segMask = 0x7D;
+      if (di == 7) segMask = 0x07;
+      if (di == 8) segMask = 0x7F;
+      if (di == 9) segMask = 0x6F;
+      vec2 lp = (uv - vec2(dx, tcY)) / vec2(dw, dh);
+      float seg = 0.0;
+      if ((segMask & 1) != 0) seg = max(seg, step(abs(lp.x - 0.5), 0.36) * step(abs(lp.y - 0.94), 0.10));
+      if ((segMask & 2) != 0) seg = max(seg, step(abs(lp.x - 0.88), 0.14) * step(abs(lp.y - 0.72), 0.24));
+      if ((segMask & 4) != 0) seg = max(seg, step(abs(lp.x - 0.88), 0.14) * step(abs(lp.y - 0.28), 0.24));
+      if ((segMask & 8) != 0) seg = max(seg, step(abs(lp.x - 0.5), 0.36) * step(abs(lp.y - 0.06), 0.10));
+      if ((segMask & 16) != 0) seg = max(seg, step(abs(lp.x - 0.12), 0.14) * step(abs(lp.y - 0.28), 0.24));
+      if ((segMask & 32) != 0) seg = max(seg, step(abs(lp.x - 0.12), 0.14) * step(abs(lp.y - 0.72), 0.24));
+      if ((segMask & 64) != 0) seg = max(seg, step(abs(lp.x - 0.5), 0.36) * step(abs(lp.y - 0.50), 0.10));
+      c = mix(c, vec3(0.9, 0.95, 0.85), clamp(seg, 0.0, 1.0) * tcOn);
+    }
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

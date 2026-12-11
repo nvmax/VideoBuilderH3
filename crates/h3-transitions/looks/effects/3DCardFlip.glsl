@@ -9,36 +9,57 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float hx = 0.435;
-  float hy = 0.415;
-  float lx = (uv.x - 0.5) / hx;
-  float ly = (uv.y - 0.5) / hy;
-  float ang = time * (1.15 + 1.55 * amount) + 0.35;
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = clamp(progress, 0.0, 1.0);
+  // Fade in 0.1 / out 0.9 like the package.
+  float fade = smoothstep(0.0, 0.1, p) * (1.0 - smoothstep(0.9, 1.0, p));
+  // Phase 1: scale 0.18 -> 1.0, rotate 1.2pi -> 0 about the vertical axis,
+  // easeOutCubic over progress/0.45, with flipDepth perspective.
+  float t1 = clamp(p / 0.45, 0.0, 1.0);
+  float e1 = 1.0 - pow(1.0 - t1, 3.0);
+  float scale = mix(0.18, 1.0, e1);
+  float rot1 = 1.2 * PI * (1.0 - e1);
+  // Phase 2: 7 vertical strips each flipping pi -> 0 with staggered delay.
+  float t2 = clamp((p - 0.45) / 0.55, 0.0, 1.0);
+  float hx = 0.435 * scale;
+  float hy = 0.415 * scale;
+  vec2 pc = uv - 0.5;
+  float stripF = clamp((pc.x + hx) / (2.0 * hx), 0.0, 0.999) * 7.0;
+  float sidx = clamp(stripF, 0.0, 6.0);
+  float delay = sidx / 6.0 * 0.55;
+  float lp = clamp((t2 - delay) / 0.45, 0.0, 1.0);
+  float e2 = ease(lp);
+  float rot2a = PI * (1.0 - e2);
+  // Before phase 2 the whole card uses rot1; during phase 2 the strips use rot2a.
+  float ang = mix(rot1, rot2a, step(0.001, t2));
   float ca = cos(ang);
   float sa = sin(ang);
-  float caC = (ca < 0.0 ? -1.0 : 1.0) * max(abs(ca), 0.045);
+  float caC = (ca < 0.0 ? -1.0 : 1.0) * max(abs(ca), 0.06);
+  float depth = 1.0 + 0.35 * abs(sa);
+  float lx = pc.x / hx;
+  float ly = pc.y / hy;
+  // Width boost on the flipping strips in phase 2.
+  float wBoost = 1.0 + 0.25 * abs(sa) * step(0.001, t2);
+  float mlx = (lx / caC) * wBoost + sa * (ly / caC) * 0.18 * depth;
   float mly = ly / caC;
-  float mlx = lx + sa * mly * 0.16;
   float insideCard = step(abs(mlx), 1.0) * step(abs(mly), 1.0);
   vec2 sp = clamp(vec2((mlx + 1.0) * 0.5, (mly + 1.0) * 0.5), 0.002, 0.998);
+  // Single-texture flip: the back face mirrors the source (no darkened tint).
   vec3 face = getColor(sp).rgb;
-  float front = smoothstep(-0.04, 0.04, ca);
-  vec3 back = face * vec3(0.45, 0.47, 0.58) + vec3(0.03, 0.035, 0.05);
-  vec3 cardC = mix(back, face, front);
-  float edge = (1.0 - smoothstep(0.0, 0.045, abs(abs(mlx) - 1.0)))
-             + (1.0 - smoothstep(0.0, 0.045, abs(abs(mly) - 1.0)));
+  vec3 backC = getColor(vec2(1.0 - sp.x, sp.y)).rgb;
+  float front = smoothstep(-0.05, 0.05, ca);
+  vec3 cardC = mix(backC, face, front);
+  // Cool-white rim glow along the card border.
+  float edge = (1.0 - smoothstep(0.0, 0.05, abs(abs(mlx) - 1.0)))
+             + (1.0 - smoothstep(0.0, 0.05, abs(abs(mly) - 1.0)));
   edge = clamp(edge, 0.0, 1.0) * insideCard;
-  cardC = mix(cardC, vec3(0.95, 0.93, 0.90), edge * 0.55);
-  vec3 bg = getColor(uv).rgb;
-  float bl = luma(bg);
-  bg = vec3(bl) * 0.16 + vec3(0.012, 0.014, 0.028);
-  float shY = 0.5 - hy * ca;
-  float below = 1.0 - smoothstep(shY - 0.075, shY + 0.015, uv.y);
-  float shX = 1.0 - smoothstep(0.30, 0.46, abs(uv.x - 0.5));
-  float shadowAmt = below * shX * (0.45 + 0.40 * abs(sa)) * amount;
-  bg *= 1.0 - 0.75 * clamp(shadowAmt, 0.0, 1.0);
-  float dC = length((uv - vec2(0.5, 0.5)) * vec2(1.0, 1.4));
-  bg *= 1.0 - 0.25 * (1.0 - smoothstep(0.30, 0.55, dC)) * amount;
-  vec3 c = mix(bg, cardC, insideCard);
+  cardC = mix(cardC, vec3(0.88, 0.94, 1.0), edge * (0.35 + 0.45 * amt));
+  // Moving diagonal shine line sweeping the card face.
+  float diag = (sp.x + sp.y) * 0.5 - time * 0.9;
+  float shine = smoothstep(0.14, 0.0, abs(fract(diag) - 0.5));
+  cardC += vec3(0.9, 0.95, 1.0) * shine * 0.5 * amt * insideCard;
+  // Black stage behind the card.
+  vec3 bg = vec3(0.0);
+  vec3 c = mix(bg, cardC, insideCard * fade);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

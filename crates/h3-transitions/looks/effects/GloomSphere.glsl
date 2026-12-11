@@ -9,21 +9,25 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec2 p = centred(uv);
-  float d = length(p);
-  // Sphere breathes: radius wobble, clearly animated at t~0.45
-  float breath = 0.5 + 0.5 * sin(time * 1.6);
-  float R = 0.38 + 0.05 * breath * amount;
-  float soft = 0.02;
-  // Hard-ish circular crop: everything outside the sphere becomes a white field
-  float mask = 1.0 - smoothstep(R - soft, R + soft, d);
-  // Soft inner vignette: dark blurred rim fading to a bright clear centre
-  float vig = smoothstep(R * 0.35, R, d);
-  vec3 c = getColor(uv).rgb;
-  c *= 1.0 - 0.55 * vig * amount * (0.75 + 0.25 * breath);
-  // Slightly cool, gloomy tint on the rim
-  c = mix(c, c * vec3(0.90, 0.92, 0.98), vig * amount);
-  // Flat near-white field outside the sphere
-  c = mix(vec3(0.965, 0.965, 0.97), c, mask);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float fade = smoothstep(0.0, 0.1, progress) * (1.0 - smoothstep(0.9, 1.0, progress));
+  float loopT = fract(time / 3.0);
+  // Mask scale driven by progress (mix(minScale,1.6,progress)), not time breathing.
+  float scale = mix(0.4, 1.6, progress);
+  // Small sinusoidal centre drift from progress plus a slow time drift floor.
+  vec2 drift = vec2(sin(progress * PI) * 0.02, cos(progress * 2.0 * PI) * 0.01);
+  drift += vec2(0.004 * sin(loopT * 6.2831853 * 2.0), 0.004 * cos(loopT * 6.2831853)) * amt;
+  vec2 cuv = (centred(uv) - drift) / scale;
+  float dist = length(cuv);
+  // edgeSoftness 0.05 circular mask.
+  float mask = 1.0 - smoothstep(0.5 - 0.05, 0.5, dist);
+  // Vignette in scale-divided centred-uv space.
+  float vig = 1.0 - 0.5 * smoothstep(0.2, 0.5, dist);
+  vec3 c = getColor(uv).rgb * vig;
+  // Grain re-roll keeps the frame alive between samples.
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 260.0) + floor(loopT * 72.0) * 11.0) - 0.5) * 0.02;
+  vec3 white = vec3(1.0) + grain;
+  vec3 sph = mix(white, c, mask * fade);
+  vec3 outc = mix(getColor(uv).rgb, sph, amt);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

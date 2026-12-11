@@ -9,11 +9,30 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  float cyc = 0.5 + 0.5 * sin(time * 3.0 + uv.y * 1.5 + uv.x * 0.6);
-  float flash = 0.35 + 0.65 * cyc;
-  vec3 cyan = vec3(0.4, 0.95, 1.0);
-  c = mix(c, cyan, flash * amount * 0.55);
-  c = mix(c, vec3(1.0), flash * amount * 0.2 * smoothstep(0.45, 0.95, luma(c)));
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  // 3s loop phase; four white-flash strobe bursts at p ~= 0.017, 0.083,
+  // 0.25, 0.317 (50/250/750/950 ms). Each ramps brightness 2.2 -> 0.85 and
+  // additive white flash 1 -> 0.15 with exponential decay; between bursts the
+  // frame rests at brightness 0.85 / flash 0.15. No hue cycling anywhere.
+  float p = fract(time / 3.0);
+  float brightness = 0.85;
+  float flash = 0.15;
+  float s0 = 0.017; float d0 = 0.067;
+  float s1 = 0.083; float d1 = 0.100;
+  float s2 = 0.250; float d2 = 0.100;
+  float s3 = 0.317; float d3 = 0.083;
+  float dp;
+  dp = p - s0; dp = dp - floor(dp);
+  if (dp < d0) { float e = exp(-3.0 * dp / d0); brightness += (2.2 - 0.85) * e; flash += (1.0 - 0.15) * e; }
+  dp = p - s1; dp = dp - floor(dp);
+  if (dp < d1) { float e = exp(-3.0 * dp / d1); brightness += (2.2 - 0.85) * e; flash += (1.0 - 0.15) * e; }
+  dp = p - s2; dp = dp - floor(dp);
+  if (dp < d2) { float e = exp(-3.0 * dp / d2); brightness += (2.2 - 0.85) * e; flash += (1.0 - 0.15) * e; }
+  dp = p - s3; dp = dp - floor(dp);
+  if (dp < d3) { float e = exp(-3.0 * dp / d3); brightness += (2.2 - 0.85) * e; flash += (1.0 - 0.15) * e; }
+  brightness = mix(1.0, brightness, A);
+  flash *= A;
+  c = clamp(c * brightness + flash, 0.0, 1.0);
+  return vec4(c, 1.0);
 }

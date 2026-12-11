@@ -12,23 +12,71 @@ vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
   vec2 p = uv - 0.5;
   float r2 = dot(p, p);
-  // Barrel warp of a curved monitor glass.
-  vec2 wp = p * (1.0 + amt * 0.55 * r2) + 0.5;
+  // Barrel warp of the curved monitor glass.
+  vec2 wp = p * (1.0 + amt * 0.45 * r2) + 0.5;
+  // Motion bursts: shake the whole frame on discrete ticks.
+  float tick = floor(time * 8.0);
+  float shakeOn = step(0.7, hash11(tick * 3.1));
+  wp += vec2((hash11(tick * 1.7) - 0.5) * 0.02,
+             (hash11(tick * 5.3) - 0.5) * 0.015) * shakeOn * amt;
   vec3 c = getColor(fold(wp)).rgb;
-  // Dark phosphor tint: the picture glows through an oxblood-plum glass, as in
-  // the CapCut frame.
-  float l = luma(c);
-  vec3 tinted = c * vec3(0.62, 0.34, 0.46) + vec3(0.10, 0.03, 0.07) * (0.4 + 0.6 * l);
-  c = mix(c, tinted, amt);
-  // Scanlines and a rolling refresh band.
-  float scan = 0.5 + 0.5 * sin(uv.y * 220.0 + time * 4.0);
-  c *= 1.0 - scan * 0.22 * amt;
+  // Colour modes driven by the timeline: red / green contamination, blackout.
+  float modeT = fract(time / 3.0);
+  float mode = floor(modeT * 4.0);
+  vec3 contam = vec3(1.0);
+  float blackout = 0.0;
+  if (mode < 1.0) contam = vec3(1.15, 0.55, 0.5);
+  else if (mode < 2.0) contam = vec3(0.55, 1.15, 0.65);
+  else if (mode < 3.0) contam = vec3(1.0);
+  else blackout = 1.0;
+  c *= contam;
+  c *= 1.0 - blackout * 0.85 * amt;
+  // Tape noise grain, re-rolled every tick.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 260.0) + tick * 5.13);
+  c += (grain - 0.5) * 0.12 * amt;
+  // Horizontal tear bands that shift and brighten the picture.
+  float tear = 0.0;
+  for (int b = 0; b < 4; b++) {
+    float fb = float(b);
+    float ty = hash11(fb * 7.1 + tick * 1.3);
+    float wave = sin(uv.x * 30.0 + tick * 2.0 + fb) * 0.01;
+    tear = max(tear, smoothstep(0.02, 0.0, abs(uv.y - ty - wave)));
+  }
+  c = mix(c, getColor(fold(wp + vec2(0.03 * tear, 0.0))).rgb * 1.3, tear * 0.7 * amt);
+  // Chroma bursts: RGB split in horizontal bursts.
+  float burst = step(0.75, hash11(floor(uv.y * 40.0) + tick * 2.3));
+  vec3 ca;
+  ca.r = getColor(fold(wp + vec2(0.006 * burst, 0.0))).r;
+  ca.g = c.g;
+  ca.b = getColor(fold(wp - vec2(0.006 * burst, 0.0))).b;
+  c = mix(c, ca, burst * 0.6 * amt);
+  // Tracking noise: a white noise band rolling down the screen.
+  float trackY = fract(1.0 - time * 0.35);
+  float track = 1.0 - smoothstep(0.0, 0.05, abs(uv.y - trackY));
+  c = mix(c, vec3(0.8) * (0.5 + 0.5 * grain), track * 0.6 * amt);
+  // Type-atlas overlay graphics: REC dot, timecode, recording bar, warnings.
+  float recBlink = step(0.5, fract(time * 1.2));
+  float rec = 1.0 - smoothstep(0.012, 0.016, length((uv - vec2(0.06, 0.08)) * vec2(ratio, 1.0)));
+  c = mix(c, vec3(1.0, 0.1, 0.1), rec * recBlink * amt);
+  vec2 tcCell = floor((uv - vec2(0.05, 0.86)) * vec2(ratio, 1.0) * vec2(30.0, 6.0));
+  float tcOn = step(0.45, hash21(tcCell + floor(time * 4.0) * 1.7));
+  float tcMask = step(0.05, uv.x) * step(uv.x, 0.35) * step(0.86, uv.y) * step(uv.y, 0.94);
+  c = mix(c, vec3(0.9, 0.95, 0.9), tcOn * tcMask * 0.8 * amt);
+  float barFill = fract(time / 3.0);
+  float bar = step(uv.y, 0.02) * step(0.05, uv.x) * step(uv.x, 0.05 + 0.9 * barFill);
+  c = mix(c, vec3(1.0, 0.2, 0.2), bar * amt);
+  vec2 wCell = floor((uv - vec2(0.7, 0.06)) * vec2(ratio, 1.0) * vec2(10.0, 3.0));
+  float wOn = step(0.6, hash21(wCell + floor(time * 3.0) * 2.9));
+  float wMask = step(0.7, uv.x) * step(uv.x, 0.95) * step(0.06, uv.y) * step(uv.y, 0.14);
+  c = mix(c, vec3(1.0, 0.7, 0.1), wOn * wMask * 0.7 * amt);
+  // Scanlines and rolling refresh band kept from the base look.
+  float scan = 0.5 + 0.5 * sin(uv.y * 240.0 + time * 4.0);
+  c *= 1.0 - scan * 0.18 * amt;
   float band = 1.0 - smoothstep(0.0, 0.06, abs(fract(uv.y - time * 0.2) - 0.5));
-  c += vec3(0.09, 0.05, 0.07) * band * amt;
-  // Mains flicker.
-  c *= 0.93 + 0.07 * sin(time * 22.0);
-  // Curved-screen vignette: corners fall away into black.
-  float vig = 1.0 - smoothstep(0.25, 0.75, length(p));
-  c *= mix(1.0, vig, 0.85 * amt);
+  c += vec3(0.06, 0.05, 0.07) * band * amt;
+  // Mains flicker + curved vignette.
+  c *= 0.94 + 0.06 * sin(time * 21.0);
+  float vig = 1.0 - smoothstep(0.3, 0.78, length(p));
+  c *= mix(1.0, vig, 0.8 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,13 +9,33 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float fade = smoothstep(0.0, 0.1, progress) * (1.0 - smoothstep(0.9, 1.0, progress));
+  float loopT = fract(time / 3.0);
   vec3 c = getColor(uv).rgb;
-  vec2 p = uv - 0.5;
-  float tri = step(abs(p.x) * 0.87 + abs(p.y) * 0.5, 0.35);
-  float pulse = 0.6 + 0.4 * sin(time * 4.0);
+  // True equilateral triangle: circumradius = triangleWidth*ratio/sqrt(3),
+  // vertices at 90/210/330 degrees, rotated by -progress*120 degrees plus a
+  // slow time rock so the frame never freezes between samples.
+  float r = 0.8 * ratio / 1.7320508;
+  float ang = -progress * 2.0943951 + 0.12 * sin(loopT * 6.2831853);
+  vec2 v0 = rot2(vec2(0.0, r), ang);
+  vec2 v1 = rot2(vec2(-0.8660254 * r, -0.5 * r), ang);
+  vec2 v2 = rot2(vec2(0.8660254 * r, -0.5 * r), ang);
+  vec2 p = centred(uv);
+  // Inside test via the three cross-product signs.
+  vec2 e0 = v1 - v0;
+  vec2 e1 = v2 - v1;
+  vec2 e2 = v0 - v2;
+  float c0 = e0.x * (p.y - v0.y) - e0.y * (p.x - v0.x);
+  float c1 = e1.x * (p.y - v1.y) - e1.y * (p.x - v1.x);
+  float c2 = e2.x * (p.y - v2.y) - e2.y * (p.x - v2.x);
+  float allPos = step(0.0, c0) * step(0.0, c1) * step(0.0, c2);
+  float allNeg = (1.0 - step(0.0, c0)) * (1.0 - step(0.0, c1)) * (1.0 - step(0.0, c2));
+  float tri = allPos + allNeg;
+  // Full invert at invertAmount 1.0; no pulse, no edge glow.
   vec3 inv = 1.0 - c;
-  c = mix(c, inv, tri * amount * pulse);
-  float edge = smoothstep(0.02, 0.0, abs(abs(p.x) * 0.87 + abs(p.y) * 0.5 - 0.35));
-  c = mix(c, vec3(1.0), edge * amount * 0.5);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float grain = (hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + floor(loopT * 60.0) * 5.0) - 0.5) * 0.03;
+  inv += grain;
+  vec3 outc = mix(c, inv, tri * fade * amt);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

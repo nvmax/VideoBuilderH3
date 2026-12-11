@@ -9,17 +9,34 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.4);
-  float comp = ease(clamp(t2 * 1.8, 0.0, 1.0));
-  for (int i = 0; i < 3; i++) {
-    float fi = float(i);
-    float y = 0.25 + fi * 0.25;
-    float squeeze = comp * 0.1;
-    float panel = step(abs(uv.y - y), 0.1 - squeeze);
-    float border = smoothstep(0.015, 0.0, abs(abs(uv.y - y) - (0.1 - squeeze)));
-    c = mix(c, c * 0.8, panel * amount * 0.4);
-    c = mix(c, vec3(0.8), border * amount * 0.6);
-  }
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = clamp(progress, 0.0, 1.0);
+  // accel = progress + 0.35 * progress^3; angle up to maxRotation 1.553 rad.
+  float accel = p + 0.35 * p * p * p;
+  float maxRot = 1.553;
+  // Ambient time-based wobble so the panel never sits frozen.
+  float wobble = 0.04 * sin(time * 2.2) * amt;
+  float angle = maxRot * accel + wobble;
+  // Shrink toward endScale 0.02 as the fold completes.
+  float scale = mix(1.0, 0.02, p * p);
+  vec2 pc = centred(uv);
+  // Perspective compression: localX = p.x / (scale * cos(angle)).
+  float ca = cos(angle);
+  float sx = scale * max(ca, 0.05);
+  float lx = pc.x / sx;
+  float ly = pc.y / scale;
+  vec2 suv = uncentred(vec2(lx, ly));
+  float panel = inside(suv);
+  // Lambert shading, shadeStrength 0.25.
+  float lambert = 0.75 + 0.25 * ca;
+  vec3 c = getColor(fold(suv)).rgb * lambert;
+  // Edge shadow on the receding side, shadowStrength 0.35.
+  float receding = smoothstep(0.05, 0.5, -pc.x / max(scale, 0.02)) * abs(sin(angle));
+  c *= 1.0 - receding * 0.35 * amt;
+  // End fade.
+  float endFade = 1.0 - smoothstep(0.85, 1.0, p);
+  // Dark stage behind the folding panel.
+  vec3 bg = vec3(0.05);
+  c = mix(bg, c * endFade, panel * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

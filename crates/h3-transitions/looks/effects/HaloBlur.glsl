@@ -9,8 +9,46 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float r = 0.025 * (0.5 + 0.5 * sin(time * 2.0)) * amount;
-  c = blurDisc(uv, r).rgb;
-  return vec4(c, 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  // Progress-based intensity envelope drives the blur amount (no time pulse).
+  float shape = smoothstep(0.0, 0.15, progress) * (1.0 - smoothstep(0.85, 1.0, progress));
+  float blurSize = 0.045 * shape * (0.4 + 0.6 * amt);
+  // Separable weighted gaussian chain (9 taps per axis, weights .2 down to
+  // .02 by distance) applied as a product kernel over a 9x9 grid.
+  vec3 acc = vec3(0.0);
+  float wsum = 0.0;
+  for (int j = -4; j <= 4; j++) {
+    float aj = float(abs(j));
+    float wv = aj < 0.5 ? 0.20 : aj < 1.5 ? 0.19 : aj < 2.5 ? 0.17 : aj < 3.5 ? 0.15 : 0.13;
+    for (int k = -4; k <= 4; k++) {
+      float ak = float(abs(k));
+      float wh = ak < 0.5 ? 0.20 : ak < 1.5 ? 0.19 : ak < 2.5 ? 0.17 : ak < 3.5 ? 0.15 : 0.13;
+      vec2 o = vec2(float(k) * blurSize / ratio, float(j) * blurSize);
+      acc += getColor(fold(uv + o)).rgb * (wv * wh);
+      wsum += wv * wh;
+    }
+  }
+  vec3 bl = acc / wsum;
+  // Golden-angle bokeh pass concentrating on highlights: pow(color,9)*~539+0.4.
+  vec3 bok = vec3(0.0);
+  float bsum = 0.0;
+  float bokR = blurSize * 2.0 + 0.010;
+  float spin = loopT * 6.2831853; // ambient rotation so the halo never freezes
+  for (int s = 0; s < 40; s++) {
+    float fs = float(s);
+    float a = fs * 2.39996323 + spin;
+    float rr = sqrt((fs + 0.5) / 40.0) * bokR;
+    vec2 o = vec2(cos(a), sin(a)) * rr / vec2(ratio, 1.0);
+    vec3 sc = getColor(fold(uv + o)).rgb;
+    float e = pow(max(luma(sc), 0.0), 9.0) * 539.35 + 0.4;
+    float w = smoothstep(1.0, 0.9, fs / 40.0) + 0.1;
+    bok += sc * e * w;
+    bsum += e * w;
+  }
+  bok /= max(bsum, 1e-4);
+  vec3 base = clamp(bl, 0.0, 1.0);
+  vec3 blm = clamp(bok * 0.85 * amt, 0.0, 1.0);
+  vec3 c = 1.0 - (1.0 - base) * (1.0 - blm);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

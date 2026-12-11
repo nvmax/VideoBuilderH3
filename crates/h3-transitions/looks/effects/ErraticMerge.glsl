@@ -9,15 +9,66 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 6.0);
-    for (int s = 0; s < 8; s++) {
-      float fs = float(s);
-      float y0 = fs / float(8.0);
-      float band = step(y0, uv.y) * step(uv.y, y0 + 1.0 / float(8.0));
-      float on = step(0.6, hash11(fs + tick));
-      float shift = (hash11(fs * 3.1 + tick) - 0.5) * 0.3 * on * amount;
-      c = mix(c, getColor(fold(vec2(uv.x + shift, uv.y))).rgb, band * on);
+  float amt = clamp(amount, 0.0, 1.0);
+  // 3800ms timeline: outward orbit 1800ms, inward spiral 1300ms, merged hold.
+  float loopT = fract(time / 3.8);
+  vec3 bg = vec3(0.102);            // 0x1A1A1A stage
+  vec2 pc = centred(uv);
+  vec3 c = bg;
+  // World->centred scales: image spans world x [-5,5], y [-5,5].
+  float WX = 0.178;
+  float WY = 0.1;
+  for (int s = 0; s < 2; s++) {
+    float side = s == 0 ? -1.0 : 1.0;
+    vec2 HC = vec2(side * 2.5 * WX, 0.0);
+    vec2 orbit = vec2(side * 4.0 * WX, side * 2.0 * WY);
+    vec2 pos = HC;
+    float rotY = 0.0;
+    float rotZ = 0.0;
+    float opacity = 1.0;
+    if (loopT < 1.8 / 3.8) {
+      // Outward orbit: Cubic.Out over 1800ms, arc lift sin(t*pi)*0.8.
+      float t = loopT / (1.8 / 3.8);
+      float e = 1.0 - pow(1.0 - t, 3.0);
+      pos = HC + orbit * e;
+      pos.y += sin(t * PI) * 0.8 * WY;
+      rotY = side * 2.0 * PI * e;
+      rotZ = side * 2.0 * PI * e;
+      opacity = 1.0 - e;
+    } else if (loopT < 3.1 / 3.8) {
+      // Inward spiral: Cubic.In over 1300ms, amplitude 1.2, theta 2.5pi.
+      float t = (loopT - 1.8 / 3.8) / (1.3 / 3.8);
+      float e = t * t * t;
+      float startR = length(vec2(6.5 * WX, 2.0 * WY));
+      float startA = atan(2.0 * WY, 6.5 * WX) * side;
+      float r = mix(startR, 0.0, e);
+      float a = startA + side * 2.5 * PI * e;
+      pos = vec2(cos(a), sin(a)) * r;
+      rotY = side * 2.0 * PI * (1.0 - e);
+      rotZ = side * 2.0 * PI * (1.0 - e);
+      opacity = e;
+    } else {
+      // Merged hold: full image at centre.
+      pos = HC;
+      opacity = 1.0;
     }
+    // Local coords of this half relative to its moving centre.
+    vec2 hl = pc - pos;
+    hl = rot2(hl, -rotZ);
+    float cy = cos(rotY);
+    float sx = (cy < 0.0 ? -1.0 : 1.0) * max(abs(cy), 0.08);
+    hl.x /= sx;
+    vec2 home = hl + HC;
+    // Mask: this half only covers its side of the home frame.
+    float inHalfX = step(0.0, home.x * (-side)) * step(home.x * (-side), 0.445);
+    float inHalfY = step(abs(home.y), 0.5);
+    float inHalf = inHalfX * inHalfY;
+    vec2 suv = vec2(home.x / 0.89 + 0.5, home.y + 0.5);
+    vec3 hcol = getColor(fold(suv)).rgb;
+    c = mix(c, hcol * opacity, inHalf * amt);
+  }
+  // Ambient grain re-roll so the stage never sits perfectly still.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 240.0) + floor(time * 14.0) * 3.7);
+  c += (grain - 0.5) * 0.03 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

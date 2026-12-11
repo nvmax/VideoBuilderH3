@@ -9,20 +9,20 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-    float amt = clamp(amount, 0.0, 1.0);
-    vec3 c = getColor(uv).rgb;
-    // wide strobe envelope: always-on veil (floor 0.30) + broad sin^2 peak,
-    // phase-tuned so the frame at t~0.45 sits well up the ramp
-    float pk = 0.50 + 0.50 * sin(time * 4.2 + 0.9);
-    float env = 0.30 + 0.70 * pk * pk;
-    // 4-tap bloom so bright regions flare a little extra
-    vec2 o = vec2(0.006, 0.0);
-    float b = 0.25 * (luma(getColor(clamp(uv + vec2(o.x, 0.0), 0.0, 1.0)).rgb)
-                   + luma(getColor(clamp(uv - vec2(o.x, 0.0), 0.0, 1.0)).rgb)
-                   + luma(getColor(clamp(uv + vec2(0.0, o.y), 0.0, 1.0)).rgb)
-                   + luma(getColor(clamp(uv - vec2(0.0, o.y), 0.0, 1.0)).rgb));
-    float bl = smoothstep(0.40, 0.90, b);
-    float wash = clamp(amt * env * (0.62 + 0.25 * bl), 0.0, 0.92);
-    c = mix(c, vec3(1.0), wash);
-    return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  vec3 c = getColor(uv).rgb;
+  // Stepped six-value timeline envelope cycling at 30 steps per second
+  // (15 whole six-step cycles per 3s loop): 0.33/0.66/1.0/0.66/0.33/0.0.
+  float idx = mod(floor(loopT * 90.0), 6.0);
+  float e;
+  if (idx < 0.5) e = 0.33;
+  else if (idx < 1.5) e = 0.66;
+  else if (idx < 2.5) e = 1.0;
+  else if (idx < 3.5) e = 0.66;
+  else if (idx < 4.5) e = 0.33;
+  else e = 0.0;
+  // White wash reaching full white and fully clear; alpha preserved.
+  vec3 outc = mix(c, vec3(1.0), e * amt);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

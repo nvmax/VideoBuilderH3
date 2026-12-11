@@ -9,14 +9,42 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  // Ribbons of light flow across the picture.
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // two noise-driven direction vectors distort the sample uv; drift paths are
+  // closed circles through noise space so the distortion loops seamlessly.
+  vec2 d1 = vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 1.6;
+  vec2 d2 = vec2(cos(lt * 6.2831853 + 2.1), sin(lt * 6.2831853 + 2.1)) * 1.6;
+  float n1x = vnoise(uv * 3.0 + d1 + 3.5);
+  float n1y = vnoise(uv * 3.0 + d1 + 9.7);
+  float n2x = vnoise(uv * 3.0 + d2 + 5.1);
+  float n2y = vnoise(uv * 3.0 + d2 + 13.3);
+  vec2 duv = uv + vec2(n1x - 0.5, n1y - 0.5) * 0.030 + vec2(n2x - 0.5, n2y - 0.5) * 0.020;
+  // film thickness: two fbm noise fields mixed 0.55/0.45 plus sine/cos
+  // interference terms at ~6.5 frequency, smoothstepped.
+  float f1 = vnoise(duv * 4.0 + d1 * 0.7) * 0.6 + vnoise(duv * 8.0 + d2 * 0.5) * 0.3 + vnoise(duv * 16.0) * 0.1;
+  float f2 = vnoise(duv * 5.0 - d2 * 0.7 + 4.0) * 0.6 + vnoise(duv * 10.0 - d1 * 0.5 + 8.0) * 0.3 + vnoise(duv * 20.0 + 2.0) * 0.1;
+  float thick = mix(f1, f2, 0.55);
+  float inter = sin(duv.x * 6.5 * PI + lt * 6.2831853 * 2.0) * cos(duv.y * 6.5 * PI - lt * 6.2831853);
+  thick = thick + inter * 0.12;
+  thick = smoothstep(0.05, 0.95, thick);
+  // full-spectrum hue via hsv2rgb at saturation 0.78, hue phase cycling over loop.
+  vec3 irid = hsv2rgb(vec3(fract(thick * 0.55 + lt), 0.78, 1.0));
+  // film alpha with a fresnel-like term and interference modulation.
   vec2 p = centred(uv);
-  float n = vnoise(vec2(p.x * 2.6 - time * 0.5, p.y * 1.4));
-  float n2 = vnoise(vec2(p.x * 1.8 + time * 0.32, p.y * 2.4 + 5.0));
-  float ridge = smoothstep(0.6, 0.7, n) * (1.0 - smoothstep(0.7, 0.8, n));
-  float ridge2 = smoothstep(0.62, 0.72, n2) * (1.0 - smoothstep(0.72, 0.82, n2));
-  c += vec3(0.55, 0.88, 1.0) * ridge * 0.5 * amount;
-  c += vec3(1.0, 0.78, 0.45) * ridge2 * 0.38 * amount;
+  float fres = 0.75 + 0.25 * (1.0 - clamp(length(p) * 1.2, 0.0, 1.0));
+  float filmAlpha = 0.32 * (0.45 + 0.55 * thick) * fres * (0.8 + 0.2 * abs(inter));
+  // soft edge feather.
+  float edge = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+  filmAlpha *= edge;
+  vec3 c = getColor(duv).rgb;
+  c = mix(c, c + irid * 0.55, clamp(filmAlpha, 0.0, 1.0) * A);
+  // moving warm-white Gaussian highlight band along normalize(0.62,0.78).
+  vec2 hdir = normalize(vec2(0.62, 0.78));
+  float hpos = sin(lt * 6.2831853) * 0.55;
+  float hdist = dot(p, hdir) - hpos;
+  float fbmBreak = 0.6 + 0.4 * vnoise(p * 3.0 + d1);
+  float band = exp(-hdist * hdist / (0.16 * 0.16)) * fbmBreak;
+  c += vec3(1.0, 0.97, 0.92) * band * 0.24 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

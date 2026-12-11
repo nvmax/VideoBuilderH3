@@ -9,15 +9,59 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float n = vnoise(uv * vec2(ratio, 1.0) * 7.0 + time * 0.4);
-  float n2 = vnoise(uv * vec2(ratio, 1.0) * 18.0 - time * 0.25);
-  float field = n * 0.65 + n2 * 0.35;
-  float corrode = smoothstep(0.5, 0.68, field);
-  float pulse = 0.75 + 0.25 * sin(time * 2.2);
-  vec3 pink = mix(vec3(0.85, 0.15, 0.45), vec3(1.0, 0.45, 0.65), n2);
-  c = mix(c, pink, corrode * pulse * amount * 0.85);
-  float edge = smoothstep(0.44, 0.5, field) * (1.0 - smoothstep(0.5, 0.56, field));
-  c *= 1.0 - edge * amount * 0.5;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  vec2 p = centred(uv);
+  float radial = clamp(length(p) / 0.9, 0.0, 1.0);
+  // fbm crack field, 5 octaves, noiseScale 4*(0.6+progress*1.4).
+  float ns = 4.0 * (0.6 + progress * 1.4);
+  float large = 0.0, detail = 0.0, a = 0.5, f = 1.0;
+  vec2 fp = p * ns + vec2(0.06 * sin(loopT * 6.2831853), 0.05 * cos(loopT * 6.2831853)) * amt;
+  for (int i = 0; i < 5; i++) {
+    large += vnoise(fp * f) * a;
+    detail += vnoise(fp * f * 2.3 + 7.0) * a;
+    f *= 2.0;
+    a *= 0.5;
+  }
+  large /= 0.96875;
+  detail /= 0.96875;
+  float crackField = large - detail * 0.35 - radial * (0.85 - progress * 0.45);
+  // Progress-driven opening and interior mask.
+  float opening = mix(-0.45, 0.55, progress);
+  float crackSigned = crackField - opening;
+  float interior = (1.0 - smoothstep(0.0, 0.22, crackSigned)) * smoothstep(0.0, 0.65, progress) * amt;
+  // Interior flow-field distortion, swirled by progress*2.4, loop-locked drift.
+  vec2 flow = vec2(vnoise(p * 3.0 + vec2(0.3 * sin(loopT * 6.2831853), 0.0)),
+                   vnoise(p * 3.0 + 11.0 + vec2(0.0, 0.25 * cos(loopT * 6.2831853)))) - 0.5;
+  flow = rot2(flow, progress * 2.4) * 0.12 * 1.8 * interior;
+  vec2 suv = uv + flow / vec2(ratio, 1.0);
+  vec3 c = getColor(fold(suv)).rgb;
+  // Radial blur, 6 taps toward the centre.
+  vec3 rb = vec3(0.0);
+  for (int k = 0; k < 6; k++) {
+    float z = 1.0 - 0.12 * float(k) / 5.0 * interior;
+    rb += getColor(fold((uv - 0.5) * z + 0.5)).rgb;
+  }
+  rb /= 6.0;
+  c = mix(c, rb, interior * 0.7);
+  // Warm color shift with channel permutation, clamped 1.6.
+  vec3 shift = vec3(0.65, -0.35, 0.2);
+  vec3 perm = vec3(c.b, c.r, c.g) + shift * 0.8;
+  c = mix(c + shift, perm, 0.4);
+  c = clamp(c, vec3(0.0), vec3(1.6));
+  // Cyan crack-edge glow.
+  float edgeCore = 1.0 - smoothstep(0.0, 0.06, abs(crackSigned));
+  float edgeOuter = 1.0 - smoothstep(0.06, 0.18, abs(crackSigned));
+  float glow = max(edgeCore - edgeOuter, 0.0) * progress;
+  c += vec3(0.2, 0.85, 1.35) * glow * amt;
+  // Particle emission near crack edges.
+  float pn = vnoise(p * (40.0 + progress * 60.0) + vec2(0.5 * sin(loopT * 6.2831853), 0.0));
+  float pmask = smoothstep(0.65, 0.98, pn) * edgeCore;
+  float pfall = pow(max(1.0 - radial, 0.0), 2.0);
+  float pulse = 0.5 + 0.5 * sin(loopT * 18.8495559);
+  c += vec3(0.5 + pulse * 0.5, 1.3, 1.6) * pmask * pfall * amt;
+  // Near-black 0x05070B background where the crack is not open.
+  vec3 bg = vec3(0.02, 0.027, 0.043);
+  vec3 outc = mix(bg, c, clamp(interior + glow * 0.5 + pmask * pfall, 0.0, 1.0));
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

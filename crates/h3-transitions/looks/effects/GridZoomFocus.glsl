@@ -9,13 +9,52 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float z = 1.0 + 0.2 * (0.5 + 0.5 * sin(time * 1.5)) * amount;
-  vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
-  float blur = 0.02 * (0.5 + 0.5 * sin(time * 1.5)) * amount;
-  c = mix(c, blurDisc(uv, blur).rgb, 0.5);
-  float gx = abs(fract(uv.x * 4.0) - 0.5);
-  float gy = abs(fract(uv.y * 3.0) - 0.5);
-  c = mix(c, vec3(1.0), smoothstep(0.03, 0.0, min(gx, gy)) * amount * 0.5);
+  float amt = clamp(amount, 0.0, 1.0);
+  // 3000ms timeline.
+  float loopT = fract(time / 3.0);
+  vec3 bg = vec3(0.102);            // 0x1A1A1A
+  // Camera pull-back z=10 -> 13 -> 10 over the loop.
+  float pull = sin(loopT * PI);
+  float camZ = mix(1.0, 1.3, pull);
+  vec2 pc = centred(uv) / camZ;
+  vec3 c = bg;
+  for (int row = 0; row < 3; row++) {
+    for (int col = 0; col < 3; col++) {
+      float fi = float(row * 3 + col);
+      float diag = float(row + col);
+      // Diagonal-order appearance: delay diag * 80ms, scale 0 -> 1 over 300ms.
+      float delay = diag * 0.08 / 3.0;
+      float appear = clamp((loopT - delay) / (0.30 / 3.0), 0.0, 1.0);
+      float scl = ease(appear);
+      // Centre tile punches to 2.5x then restores; others shrink to 0.8, fade 0.5.
+      float isCentre = (row == 1 && col == 1) ? 1.0 : 0.0;
+      float punchWin = smoothstep(1.2 / 3.0, 1.5 / 3.0, loopT)
+                     * (1.0 - smoothstep(2.1 / 3.0, 2.4 / 3.0, loopT));
+      float punch = punchWin * isCentre;
+      scl *= mix(1.0, 2.5, punch);
+      float others = punchWin * (1.0 - isCentre);
+      scl *= mix(1.0, 0.8, others);
+      float opacity = mix(1.0, 0.5, others);
+      // Tile layout with gaps.
+      vec2 cellC = (vec2(float(col), float(row)) + 0.5) / 3.0;
+      vec2 targetC = (cellC - 0.5) * vec2(ratio, 1.0);
+      // Ambient breathing so tiles never sit still.
+      scl *= 1.0 + 0.015 * sin(time * 2.0 + fi);
+      vec2 hlf = vec2(0.155 * ratio, 0.155) * scl;
+      vec2 q = pc - targetC;
+      vec2 lq = q / hlf;
+      float m = max(abs(lq.x), abs(lq.y));
+      float cov = (1.0 - smoothstep(0.96, 1.0, m)) * step(0.01, scl);
+      if (cov > 0.002) {
+        // Tile shows its own cell region of the image.
+        vec2 cellUv = cellC + vec2(lq.x, lq.y) * 0.155;
+        vec3 tcol = getColor(fold(cellUv)).rgb;
+        // White outline 0xF0F0F0.
+        float outline = smoothstep(0.80, 0.92, m);
+        tcol = mix(tcol, vec3(0.941), outline * 0.95);
+        c = mix(c, tcol, cov * opacity * amt);
+      }
+    }
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

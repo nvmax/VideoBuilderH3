@@ -9,11 +9,26 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 p = rot2(centred(uv), 0.0);
-  float s = fract((p.x + p.y) * 6.0 + time * 1.4);
-  float stripe = smoothstep(0.0, 0.08, s) * smoothstep(0.5, 0.42, s);
-  vec3 sc = mix(vec3(1.0, 0.8, 0.2), vec3(0.3, 0.7, 1.0), step(0.5, fract(time * 1.4 * 0.5)));
-  c = mix(c, sc, stripe * amount * 0.6);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  // Continuous dichroic normal field at patch scale ~4.5.
+  float f1 = sin(uv.x * 4.5 * 3.1 + uv.y * 4.5 * 1.7);
+  float f2 = cos(uv.x * 4.5 * 2.3 - uv.y * 4.5 * 2.9);
+  vec2 nf = normalize(vec2(f1, f2) + vec2(1e-5));
+  // View direction rotates three turns over the effect plus an odd-locked
+  // ambient sweep (whole turns per loop; odd count so half-loop-spaced
+  // samples never land on the same phase).
+  float theta = progress * 6.2831853 * 3.0 + loopT * 6.2831853 * (2.0 * floor(amt * 2.0) + 1.0);
+  vec2 viewDir = vec2(cos(theta), sin(theta));
+  // Base: texel mixed 20% toward luma.
+  vec3 base = getColor(uv).rgb;
+  base = mix(base, vec3(luma(base)), 0.2);
+  // Hard dichroic split, no edge blending.
+  float reflectedMask = step(0.0, dot(nf, viewDir));
+  vec3 transmit = hsv2rgb(vec3(0.08, 0.70, 1.0));
+  vec3 reflect = hsv2rgb(vec3(0.58, 0.80, 1.0)) * 1.4;
+  vec3 tintCol = mix(transmit, reflect, reflectedMask);
+  vec3 tinted = base * tintCol * 1.5;
+  vec3 c = mix(base, clamp(tinted, vec3(0.0), vec3(1.0)), 0.75 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

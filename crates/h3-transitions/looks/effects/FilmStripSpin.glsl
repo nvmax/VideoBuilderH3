@@ -9,13 +9,46 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x) + time * 0.8;
-  float band = smoothstep(0.06, 0.04, abs(r - 0.42));
-  float holes = step(0.5, fract(a * 6.0 / 6.28318)) * smoothstep(0.03, 0.02, abs(r - 0.42));
-  c = mix(c, vec3(0.06), band * amount * 0.85);
-  c = mix(c, vec3(0.85), holes * amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // strip rotation and scale keys over the loop (whole cycles), plus a bend.
+  float rot = 0.38 * sin(lt * 6.2831853) + 0.14 * sin(lt * 6.2831853 * 2.0 + 1.0);
+  float sc = 1.0 + 0.14 * sin(lt * 6.2831853 * 2.0 + 0.5);
+  float curve = 0.55 * sin(lt * 6.2831853 + 0.8);
+  vec2 q = rot2((uv - 0.5) * vec2(ratio, 1.0), -rot) / sc;
+  // bend term: the strip curves along its length.
+  q.y += curve * q.x * q.x * 0.35;
+  float stripH = 0.17;
+  float inStrip = smoothstep(stripH, stripH - 0.012, abs(q.y));
+  // frames repeat along the strip length and scroll by a travel term that
+  // advances whole frames per loop so the scroll is seamless.
+  float frameW = 0.34;
+  float travel = lt * frameW * 10.0;
+  float fu = fract((q.x + travel) / frameW);
+  float fv = 0.5 + (q.y / stripH) * 0.46;
+  vec3 pic = getColor(fold(vec2(fu, fv))).rgb;
+  // film base: dark stock with the picture printed on it.
+  vec3 film = pic * 0.92 + vec3(0.02, 0.018, 0.016);
+  // sprocket perforation holes along both strip edges; the phase advances a
+  // whole number of hole periods per loop so the holes scroll seamlessly.
+  float holeBand = smoothstep(0.030, 0.014, abs(abs(q.y) - (stripH - 0.028)));
+  float holes = step(0.5, fract((q.x + travel) * 5.0)) * holeBand;
+  film = mix(film, vec3(0.02), holes * 0.9);
+  // softbox specular sheen travelling along the strip, gloss pow65.
+  float sheenPos = sin(lt * 6.2831853) * 0.6;
+  float sheen = exp(-pow((q.x - sheenPos) * 2.2, 2.0)) * pow(max(0.0, 1.0 - abs(q.y) / stripH), 2.0);
+  film += vec3(1.0, 0.98, 0.94) * sheen * 0.35;
+  // fresnel rim at the strip edges.
+  float rim = smoothstep(stripH - 0.03, stripH, abs(q.y)) * inStrip;
+  film += vec3(0.55, 0.62, 0.75) * rim * 0.30;
+  // back side dimmed 0.84 where the bend turns away.
+  float back = step(0.0, -q.y * curve);
+  film *= mix(1.0, 0.84, back);
+  // plaster-wall background: warm off-white, broad soft light, fine tooth.
+  vec2 wp = (uv - 0.5) * vec2(ratio, 1.0);
+  float light = exp(-dot(wp - vec2(-0.3, 0.35), wp - vec2(-0.3, 0.35)) * 0.55);
+  float tooth = hash21(floor(uv * vec2(ratio, 1.0) * 300.0)) * 0.03;
+  vec3 wall = vec3(0.895, 0.894, 0.884) * (0.72 + 0.42 * light) + tooth;
+  vec3 col = mix(wall, film, inStrip * A);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

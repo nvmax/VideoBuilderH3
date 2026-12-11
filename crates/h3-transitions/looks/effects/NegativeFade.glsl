@@ -9,9 +9,34 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
   vec3 c = getColor(uv).rgb;
-  float k = 0.5 + 0.5 * sin(time * 1.2);
-  vec3 inv = 1.0 - c;
-  c = mix(c, inv, clamp(k * amount, 0.0, 1.0));
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  // two edge-detect phases per loop. Phase 1 (grey edges, average rgb before
+  // thresholding) runs over the first third; phase 2 (colour edges, per-channel
+  // magnitude) runs over the second two-thirds. Each fades in and out smoothly.
+  float env1 = smoothstep(0.0, 0.06, lt) * (1.0 - smoothstep(0.27, 0.33, lt));
+  float env2 = smoothstep(0.50, 0.56, lt) * (1.0 - smoothstep(0.88, 0.94, lt));
+  // small looping jitter on the tap offset so the edges shimmer over the loop.
+  float tick = floor(lt * 30.0);
+  float jit = (hash11(tick * 1.71) - 0.5) * 0.001;
+  float px = 0.004 + jit;
+  vec2 o = vec2(px / ratio, px);
+  // grey edge magnitude via the prelude Sobel on luma, scaled by brightness 3.
+  float greyMag = edgeAt(uv, px) * 3.0;
+  float greyEdge = smoothstep(0.0, 1.0, greyMag);
+  vec3 greyImg = vec3(greyEdge);
+  // colour edge magnitude: central differences per channel over fold() taps.
+  vec3 gx = vec3(0.0);
+  vec3 gy = vec3(0.0);
+  gx += getColor(fold(uv + vec2(o.x, 0.0))).rgb - getColor(fold(uv - vec2(o.x, 0.0))).rgb;
+  gy += getColor(fold(uv + vec2(0.0, o.y))).rgb - getColor(fold(uv - vec2(0.0, o.y))).rgb;
+  vec3 colMag = sqrt(gx * gx + gy * gy) * 3.0 * 1.6;
+  vec3 colEdge = smoothstep(vec3(0.0), vec3(1.0), colMag);
+  // composite each phase over the picture by its envelope: mid-fade shows edges
+  // over the picture, full opacity shows edges on black.
+  vec3 outCol = c;
+  outCol = mix(c, greyImg, env1 * A);
+  outCol = mix(outCol, colEdge, env2 * A);
+  return vec4(clamp(outCol, 0.0, 1.0), 1.0);
 }

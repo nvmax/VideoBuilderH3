@@ -9,38 +9,48 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  vec3 bg = getColor(uv).rgb; // the video stays visible as the background
+  float loopT = fract(time / 3.0);
+  // Real 3D roll: whole cycles per loop so the cube loops seamlessly.
+  float ax = loopT * 6.2831853;        // X roll, one turn per loop
+  float ay = loopT * 12.5663706;       // Y roll, two turns per loop
+  float cx = cos(ax), sx = sin(ax);
+  float cy = cos(ay), sy = sin(ay);
+  // R = Ry * Rx (cube-local -> world), column-major for GLSL.
+  mat3 R = mat3(cy, 0.0, -sy,  sy * sx, cx, cy * sx,  sy * cx, -sx, cy * cx);
+  mat3 Rt = mat3(cy, sy * sx, sy * cx,  0.0, cx, -sx,  -sy, cy * sx, cy * cx);
+  // Perspective ray, fov ~60 (focal 0.866 for half-height 0.5), camera at origin.
   vec2 p = centred(uv);
-  // Continuous roll; scale pulse gives the roll-in feel (both live at t~0.45)
-  float ang = time * 1.9;
-  float pulse = 0.62 + 0.38 * sin(time * 2.4 + 0.7);
-  float s = 0.20 * pulse;
-  float k = 0.6 * s;
-  float aa = 0.004;
-  vec2 q = rot2(p, ang);
-  float ax = abs(q.x);
-  // Front face: square |q| <= s, shows the picture
-  float f = (1.0 - smoothstep(s - aa, s + aa, ax)) * (1.0 - smoothstep(s - aa, s + aa, abs(q.y)));
-  // Top face: sheared parallelogram above
-  float dTop = 0.9 * (q.y - s);
-  float tmask = smoothstep(-aa, aa, q.y - s) * (1.0 - smoothstep(k - aa, k + aa, q.y - s));
-  tmask *= 1.0 - smoothstep(s - aa, s + aa, abs(q.x - dTop));
-  // Right face: sheared parallelogram to the right
-  float eR = 0.9 * (q.x - s);
-  float rmask = smoothstep(-aa, aa, q.x - s) * (1.0 - smoothstep(k - aa, k + aa, q.x - s));
-  rmask *= smoothstep(-s + eR - aa, -s + eR + aa, q.y) * (1.0 - smoothstep(s + eR - aa, s + eR + aa, q.y));
-  // Face shading
-  vec3 img = getColor(fold(uncentred(p))).rgb;
-  vec3 frontCol = mix(img * vec3(0.80, 0.78, 1.0), vec3(0.55, 0.50, 0.75), 0.40);
-  float ty = clamp((q.y - s) / k, 0.0, 1.0);
-  vec3 topCol = vec3(0.94, 0.92, 0.87) * (0.72 + 0.28 * ty);
-  float tx = clamp((q.x - s) / k, 0.0, 1.0);
-  vec3 rightCol = vec3(0.45, 0.40, 0.62) * (0.55 + 0.45 * (1.0 - tx));
-  vec3 cube = frontCol;
-  cube = mix(cube, topCol, clamp(tmask, 0.0, 1.0));
-  cube = mix(cube, rightCol, clamp(rmask, 0.0, 1.0));
-  float cov = clamp(f + tmask + rmask, 0.0, 1.0);
-  // Dark field around the cube; cube overlay fades in with amount
-  vec3 dark = vec3(0.04, 0.035, 0.06);
-  vec3 c = mix(getColor(uv).rgb, mix(dark, cube, cov), amount);
+  vec3 dir = normalize(vec3(p.x, p.y, 0.866));
+  vec3 o = Rt * vec3(0.0, 0.0, -5.0); // cube centre sits at (0,0,5)
+  vec3 d = Rt * dir;
+  vec3 h = vec3(1.0, 1.5, 2.0);       // meshSize (2,3,4) halved
+  vec3 invD = 1.0 / d;
+  vec3 t0 = (-h - o) * invD;
+  vec3 t1 = ( h - o) * invD;
+  vec3 tlo = min(t0, t1);
+  vec3 thi = max(t0, t1);
+  float tmin = max(tlo.x, max(tlo.y, tlo.z));
+  float tmax = min(thi.x, min(thi.y, thi.z));
+  float hit = step(tmin, tmax) * step(0.0, tmax) * step(tmin, 50.0);
+  vec3 hitP = o + tmin * d;
+  // Face picked by the largest entry t; all faces get the stretched video.
+  vec3 nLocal = vec3(0.0);
+  vec2 fuv = vec2(0.0);
+  if (tlo.x >= tlo.y && tlo.x >= tlo.z) {
+    nLocal = vec3(d.x > 0.0 ? -1.0 : 1.0, 0.0, 0.0);
+    fuv = vec2((hitP.y + h.y) / (2.0 * h.y), (hitP.z + h.z) / (2.0 * h.z));
+  } else if (tlo.y >= tlo.z) {
+    nLocal = vec3(0.0, d.y > 0.0 ? -1.0 : 1.0, 0.0);
+    fuv = vec2((hitP.x + h.x) / (2.0 * h.x), (hitP.z + h.z) / (2.0 * h.z));
+  } else {
+    nLocal = vec3(0.0, 0.0, d.z > 0.0 ? -1.0 : 1.0);
+    fuv = vec2((hitP.x + h.x) / (2.0 * h.x), (hitP.y + h.y) / (2.0 * h.y));
+  }
+  vec3 nWorld = normalize(R * nLocal);
+  float shade = 0.70 + 0.30 * max(dot(nWorld, normalize(vec3(0.4, 0.6, 0.8))), 0.0);
+  vec3 faceCol = getColor(clamp(fuv, vec2(0.0), vec2(1.0))).rgb * shade;
+  vec3 c = mix(bg, faceCol, hit * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

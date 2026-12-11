@@ -1024,23 +1024,77 @@ def spec_quantummatrix() -> String:
     uniforms += param_line("columns", "int", "24", "8", "28", "How many columns of code fall")
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.5", "How bright the code is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  // Columns of luminous code rain, each at its own speed.
-  float y_down = 1.0 - uv.y;
-  for (int i = 0; i < 28; i++) {
-    float alive = step(float(i) + 0.5, float(columns));
-    float col = float(i);
-    float x = (col + 0.5) / 28.0;
-    float speed = 0.25 + hash11(col * 3.7 + 1.0) * 0.8;
-    float head = fract(time * speed + hash11(col * 5.1 + 2.0));
-    float dist = head - y_down;
-    float trail = smoothstep(0.3, 0.0, dist) * step(0.0, dist);
-    float cell = hash21(vec2(col, floor(y_down * 46.0)));
-    float dx = abs(uv.x - x) * ratio;
-    float width = smoothstep(0.012, 0.0, dx);
-    vec3 colr = mix(vec3(0.15, 0.95, 0.4), vec3(0.7, 1.0, 0.8), step(0.92, cell));
-    c += colr * trail * width * (0.35 + 0.65 * cell) * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = clamp(progress, 0.0, 1.0);
+  vec2 pc = centred(uv);
+  // Shake: hash-driven jitter per tick.
+  float tick = floor(time * 12.0);
+  vec2 shake = (vec2(hash11(tick * 1.3), hash11(tick * 2.7)) - 0.5) * 0.012 * amt;
+  // Radial warp sin(dc*28 - t*18).
+  float dc = length(pc);
+  vec2 warpDir = pc / max(dc, 0.001);
+  vec2 wuv = uv + shake + warpDir * sin(dc * 28.0 - time * 18.0) * 0.008 * amt;
+  // Chromatic aberration 0.004.
+  vec3 c;
+  c.r = getColor(fold(wuv + vec2(0.004, 0.0))).r;
+  c.g = getColor(fold(wuv)).g;
+  c.b = getColor(fold(wuv - vec2(0.004, 0.0))).b;
+  // Cool tint base*(0.72,0.90,1.10) mixed 0.55.
+  c = mix(c, c * vec3(0.72, 0.90, 1.10), 0.55 * amt);
+  // 9-phase timeline: t = progress*3, brightness ramp + timed flashes.
+  float tl = p * 3.0;
+  float phase = floor(tl * 3.0);
+  float phaseFrac = fract(tl * 3.0);
+  float ramp = mix(0.7, 1.3, phase / 8.0);
+  float flash = smoothstep(0.15, 0.0, phaseFrac) * 0.5;
+  c *= ramp + flash;
+  // Cyan grid lines, spacing 0.03, opacity 0.2.
+  vec2 gp = wuv / 0.03;
+  vec2 gf = abs(fract(gp) - 0.5);
+  float grid = 1.0 - smoothstep(0.0, 0.08, min(gf.x, gf.y));
+  // Grid pulse links: pulses travelling along the grid lines.
+  float pulseX = smoothstep(0.1, 0.0, abs(fract(gp.y * 0.05 - time * 0.7) - 0.5) - 0.4);
+  float pulseY = smoothstep(0.1, 0.0, abs(fract(gp.x * 0.05 - time * 0.5) - 0.5) - 0.4);
+  float pulse = max(pulseX, pulseY) * grid;
+  c += vec3(0.0, 1.0, 1.0) * (grid * 0.2 + pulse * 0.5) * amt;
+  // Qubit nodes, density 6.5: dark blue -> bright cyan -> magenta peak.
+  float nodeSpacing = 1.0 / 6.5;
+  vec2 ng = wuv / nodeSpacing;
+  vec2 nCell = floor(ng);
+  vec2 nLocal = ng - nCell - 0.5;
+  float nRnd = hash21(nCell + 0.5);
+  float nPhase = fract(nRnd * 7.0 + time * (0.4 + nRnd * 0.8));
+  float nAct = smoothstep(0.0, 0.3, nPhase) * (1.0 - smoothstep(0.7, 1.0, nPhase));
+  float nPeak = smoothstep(0.85, 1.0, nPhase);
+  float nDist = length(nLocal);
+  float node = smoothstep(0.3, 0.05, nDist) * step(0.55 - float(columns) * 0.008, nRnd);
+  vec3 nodeCol = mix(vec3(0.03, 0.08, 0.18), vec3(0.75, 1.0, 1.0), nAct);
+  nodeCol = mix(nodeCol, vec3(1.0, 0.25, 0.9), nPeak);
+  c += nodeCol * node * (0.4 + 0.6 * nAct) * amt;
+  // Horizontal glitch tear bands, glitchStrength 0.6, with RGB swap.
+  float bandId = floor(wuv.y * 24.0);
+  float bandRnd = hash21(vec2(bandId, tick * 0.37));
+  float bandOn = step(0.8, bandRnd);
+  float bandShift = (hash21(vec2(bandId, tick * 0.71)) - 0.5) * 0.08 * 0.6;
+  vec3 bandCol = getColor(fold(wuv + vec2(bandShift, 0.0))).rgb;
+  vec3 swapped = bandCol.gbr;
+  bandCol = mix(bandCol, swapped, step(0.5, hash21(vec2(bandId, tick * 1.13))));
+  c = mix(c, bandCol * 1.2, bandOn * amt);
+  // Vertical data-stream dot columns at x=0.12/0.88/0.20/0.80.
+  float streams = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float fk = float(k);
+    float sx = fk < 0.5 ? 0.12 : (fk < 1.5 ? 0.88 : (fk < 2.5 ? 0.20 : 0.80));
+    float dx = abs(wuv.x - sx) * ratio;
+    float colMask = smoothstep(0.012, 0.0, dx);
+    float flow = fract(wuv.y * 30.0 + time * (1.5 + fk * 0.4));
+    float dot = smoothstep(0.3, 0.0, abs(flow - 0.5))
+              * step(0.4, hash21(vec2(floor(wuv.y * 30.0), fk)));
+    streams += colMask * dot;
   }
+  c += vec3(0.3, 1.0, 1.0) * streams * 0.8 * amt;
+  // Flicker.
+  c *= 0.92 + 0.08 * hash11(tick * 3.31);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -2116,15 +2170,43 @@ def spec_luminousflow() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How bright the ribbons are")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  // Ribbons of light flow across the picture.
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // two noise-driven direction vectors distort the sample uv; drift paths are
+  // closed circles through noise space so the distortion loops seamlessly.
+  vec2 d1 = vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 1.6;
+  vec2 d2 = vec2(cos(lt * 6.2831853 + 2.1), sin(lt * 6.2831853 + 2.1)) * 1.6;
+  float n1x = vnoise(uv * 3.0 + d1 + 3.5);
+  float n1y = vnoise(uv * 3.0 + d1 + 9.7);
+  float n2x = vnoise(uv * 3.0 + d2 + 5.1);
+  float n2y = vnoise(uv * 3.0 + d2 + 13.3);
+  vec2 duv = uv + vec2(n1x - 0.5, n1y - 0.5) * 0.030 + vec2(n2x - 0.5, n2y - 0.5) * 0.020;
+  // film thickness: two fbm noise fields mixed 0.55/0.45 plus sine/cos
+  // interference terms at ~6.5 frequency, smoothstepped.
+  float f1 = vnoise(duv * 4.0 + d1 * 0.7) * 0.6 + vnoise(duv * 8.0 + d2 * 0.5) * 0.3 + vnoise(duv * 16.0) * 0.1;
+  float f2 = vnoise(duv * 5.0 - d2 * 0.7 + 4.0) * 0.6 + vnoise(duv * 10.0 - d1 * 0.5 + 8.0) * 0.3 + vnoise(duv * 20.0 + 2.0) * 0.1;
+  float thick = mix(f1, f2, 0.55);
+  float inter = sin(duv.x * 6.5 * PI + lt * 6.2831853 * 2.0) * cos(duv.y * 6.5 * PI - lt * 6.2831853);
+  thick = thick + inter * 0.12;
+  thick = smoothstep(0.05, 0.95, thick);
+  // full-spectrum hue via hsv2rgb at saturation 0.78, hue phase cycling over loop.
+  vec3 irid = hsv2rgb(vec3(fract(thick * 0.55 + lt), 0.78, 1.0));
+  // film alpha with a fresnel-like term and interference modulation.
   vec2 p = centred(uv);
-  float n = vnoise(vec2(p.x * 2.6 - time * 0.5, p.y * 1.4));
-  float n2 = vnoise(vec2(p.x * 1.8 + time * 0.32, p.y * 2.4 + 5.0));
-  float ridge = smoothstep(0.6, 0.7, n) * (1.0 - smoothstep(0.7, 0.8, n));
-  float ridge2 = smoothstep(0.62, 0.72, n2) * (1.0 - smoothstep(0.72, 0.82, n2));
-  c += vec3(0.55, 0.88, 1.0) * ridge * 0.5 * amount;
-  c += vec3(1.0, 0.78, 0.45) * ridge2 * 0.38 * amount;
+  float fres = 0.75 + 0.25 * (1.0 - clamp(length(p) * 1.2, 0.0, 1.0));
+  float filmAlpha = 0.32 * (0.45 + 0.55 * thick) * fres * (0.8 + 0.2 * abs(inter));
+  // soft edge feather.
+  float edge = smoothstep(0.0, 0.06, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+  filmAlpha *= edge;
+  vec3 c = getColor(duv).rgb;
+  c = mix(c, c + irid * 0.55, clamp(filmAlpha, 0.0, 1.0) * A);
+  // moving warm-white Gaussian highlight band along normalize(0.62,0.78).
+  vec2 hdir = normalize(vec2(0.62, 0.78));
+  float hpos = sin(lt * 6.2831853) * 0.55;
+  float hdist = dot(p, hdir) - hpos;
+  float fbmBreak = 0.6 + 0.4 * vnoise(p * 3.0 + d1);
+  float band = exp(-hdist * hdist / (0.16 * 0.16)) * fbmBreak;
+  c += vec3(1.0, 0.97, 0.92) * band * 0.24 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

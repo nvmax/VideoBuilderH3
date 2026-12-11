@@ -9,25 +9,41 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // pinch breathes; clearly on at t~0.45
-  float pinch = clamp((0.55 + 0.45 * sin(time * 1.7 + 1.2)) * amount, 0.0, 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  float t = clamp(progress, 0.0, 1.0);
   vec2 p = centred(uv);
-  vec2 n = vec2(p.x / max(ratio * 0.5, 1e-4), p.y / 0.5);
-  // pinch the photo itself toward the vertical centre line
-  n.x *= 1.0 + 0.18 * pinch * (1.0 - n.y * n.y);
-  float ax = abs(n.x);
-  float ay = abs(n.y);
-  float depth = 0.45 * pinch;
-  float dr = depth * (1.0 + 0.35 * clamp(n.x, 0.0, 1.0)); // stronger on the right
-  float hw = 0.92 * ((1.0 - dr) + dr * n.y * n.y);        // concave sides (pinch)
-  float hh = 0.95 * (1.0 - 0.18 * n.x * n.x);             // slightly convex top/bottom
-  float d = min(hw - ax, hh - ay);
-  vec2 suv = n * 0.5 + 0.5;
-  vec3 c = getColor(fold(suv)).rgb;
-  float mask = smoothstep(0.0, 0.02, d);
-  float glow = exp(-abs(d) * 22.0) * (0.45 + 0.55 * pinch);
-  // black corners outside the shutter aperture, glowing white outline
-  c = mix(vec3(0.0), c, mask);
-  c = mix(c, vec3(1.0), clamp(glow, 0.0, 1.0));
+  // Whole iris rotates 0.65 turns over progress plus an odd-locked ambient
+  // spin (whole turns per loop; odd count so half-loop-spaced samples never
+  // land on the same phase).
+  float irisRot = t * 6.2831853 * 0.65 + loopT * 6.2831853 * (2.0 * floor(amt * 2.0) + 1.0);
+  vec2 pr = rot2(p, -irisRot);
+  float pr2 = length(pr);
+  float th2 = atan(pr.y, pr.x);
+  // Seven blades; blade coordinate within the ring.
+  float bladeW = 6.2831853 / 7.0;
+  float bladeCoord = fract((th2 + 3.14159265) / bladeW);
+  // Aperture radius closes from 0.78 to 0.012 with a curved blade offset.
+  float R = mix(0.78, 0.012, t);
+  float offset = (1.0 - t) * 0.9 * 0.14 * pow(1.0 - bladeCoord, 1.8);
+  float apertureR = R + offset;
+  float edgeDist = pr2 - apertureR;
+  float mask = 1.0 - smoothstep(-0.02, 0.02, edgeDist); // inside the aperture
+  // Scene shows through the aperture; translucent blades outside.
+  vec3 scene = getColor(uv).rgb;
+  float bladePattern = vnoise(pr * 8.0 + bladeCoord * 3.0);
+  vec3 bladeCol = vec3(0.06 + 0.10 * bladePattern) * (1.0 - 0.55 * t);
+  vec3 c = mix(bladeCol, scene, mask);
+  // Champagne-gold edge glow concentrated at the aperture rim.
+  float lensRefl = 0.8 + 0.2 * sin(th2 * 7.0 + loopT * 12.5663706);
+  float glow = exp(-abs(edgeDist) * (34.0 + 90.0 * (1.0 - t))) * 0.85 * lensRefl;
+  c += vec3(1.0, 0.94, 0.8) * glow * amt;
+  // prePoint fade toward dark + glow*0.25 near the end.
+  float pre = smoothstep(0.82, 0.96, t);
+  c = mix(c, vec3(0.02) + vec3(1.0, 0.94, 0.8) * glow * 0.25, pre * amt);
+  // Terminal tiny bright point held near the end.
+  float pointHold = smoothstep(0.92, 1.0, t);
+  float point = exp(-pr2 * 260.0) * pointHold;
+  c += vec3(1.0, 0.94, 0.8) * point * 1.35 * 0.85 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

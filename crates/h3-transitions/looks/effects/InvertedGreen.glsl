@@ -9,10 +9,36 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float k = pow(max(0.0, sin(time * 1.8)), 5.0);
-  vec3 inv = 1.0 - c;
-  inv *= vec3(0.4, 1.0, 0.5);
-  c = mix(c, inv, clamp(k * amount, 0.0, 1.0));
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // mosaic cell count keyframed over the loop: fine -> 80 -> 200 -> 25 -> fine,
+  // eased between keys. The first transition lands early so the coarse ~80-cell
+  // mosaic is already visible at the density-test instant.
+  float c1 = mix(1080.0, 80.0, ease(clamp((lt - 0.02) / 0.13, 0.0, 1.0)));
+  float c2 = mix(c1, 200.0, ease(clamp((lt - 0.29) / 0.22, 0.0, 1.0)));
+  float c3 = mix(c2, 25.0, ease(clamp((lt - 0.51) / 0.223, 0.0, 1.0)));
+  float cnt = mix(c3, 1080.0, ease(clamp((lt - 0.733) / 0.224, 0.0, 1.0)));
+  // opacity envelope: ramps in over the first fifth, out over the last seventh.
+  float op = smoothstep(0.0, 0.167, lt) * (1.0 - smoothstep(0.843, 0.99, lt));
+  // pixelate the picture into the pulsing cell grid.
+  vec2 grid = vec2(ratio * cnt, cnt);
+  vec2 cellUv = (floor(uv * grid) + 0.5) / grid;
+  vec3 base = getColor(uv).rgb;
+  vec3 mosaicked = getColor(cellUv).rgb;
+  base = mix(base, mosaicked, op);
+  // two WHITE difference flashes (~53-57% and ~64-68%): |base - white| = invert.
+  float w1 = smoothstep(0.530, 0.540, lt) * (1.0 - smoothstep(0.560, 0.570, lt));
+  float w2 = smoothstep(0.640, 0.650, lt) * (1.0 - smoothstep(0.670, 0.680, lt));
+  base = mix(base, vec3(1.0) - base, clamp(w1 + w2, 0.0, 1.0) * A);
+  // two tinted hard-light flashes: green (~57-60%) and amber (~60-63%).
+  float gEnv = smoothstep(0.570, 0.580, lt) * (1.0 - smoothstep(0.590, 0.600, lt));
+  float aEnv = smoothstep(0.600, 0.610, lt) * (1.0 - smoothstep(0.620, 0.630, lt));
+  vec3 gCol = vec3(0.047, 0.52, 0.0);
+  vec3 aCol = vec3(0.66, 0.49, 0.0);
+  // hard light: base<0.5 ? 2*base*col : 1-2*(1-base)*(1-col).
+  vec3 hardG = mix(2.0 * base * gCol, 1.0 - 2.0 * (1.0 - base) * (1.0 - gCol), step(0.5, base));
+  vec3 hardA = mix(2.0 * base * aCol, 1.0 - 2.0 * (1.0 - base) * (1.0 - aCol), step(0.5, base));
+  base = mix(base, hardG, gEnv * A);
+  base = mix(base, hardA, aEnv * A);
+  return vec4(clamp(base, 0.0, 1.0), 1.0);
 }

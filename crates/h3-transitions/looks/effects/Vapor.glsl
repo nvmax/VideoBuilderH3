@@ -10,24 +10,70 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  vec3 c = getColor(uv).rgb;
+  vec3 texel = getColor(uv).rgb;
+  float lt = fract(time / 3.0);
+  // three fbm layers drifting along three different closed circular paths
+  // through noise space (whole cycles per loop), weighted 0.45/0.35/0.20.
+  vec2 dir1 = vec2(1.0, 0.3);
+  vec2 dir2 = vec2(-0.7, 1.1);
+  vec2 dir3 = vec2(-1.2, -0.5);
+  float t1 = lt * 6.0;
+  vec2 off1 = vec2(cos(t1 * 6.2831853), sin(t1 * 6.2831853)) * 1.4 * dir1;
+  vec2 off2 = vec2(cos(t1 * 6.2831853 + 2.1), sin(t1 * 6.2831853 + 2.1)) * 1.4 * dir2;
+  vec2 off3 = vec2(cos(t1 * 6.2831853 + 4.2), sin(t1 * 6.2831853 + 4.2)) * 1.4 * dir3;
   vec2 q = uv * vec2(ratio, 1.0);
-  vec2 drift = vec2(time * 0.10, -time * 0.03);
-  float f = 0.0;
-  float amp = 0.62;
-  for (int i = 0; i < 4; i++) {
+  float f1 = vnoise(q * 2.0 + off1) * 0.6 + vnoise(q * 4.0 + off1 * 1.7) * 0.3 + vnoise(q * 8.0 + off1 * 2.3) * 0.1;
+  float f2 = vnoise(q * 2.6 + off2 + 5.0) * 0.6 + vnoise(q * 5.2 + off2 * 1.7 + 9.0) * 0.3 + vnoise(q * 10.4 + off2 * 2.3) * 0.1;
+  float f3 = vnoise(q * 3.2 + off3 + 11.0) * 0.6 + vnoise(q * 6.4 + off3 * 1.7 + 15.0) * 0.3 + vnoise(q * 12.8 + off3 * 2.3) * 0.1;
+  float fogSum = f1 * 0.45 + f2 * 0.35 + f3 * 0.20;
+  // swirl sine modulation, then smoothstep gating by density ~0.85.
+  float swirl = 0.5 + 0.5 * sin(q.x * 5.0 + q.y * 3.0 + lt * 6.2831853 * 2.0);
+  fogSum *= 0.75 + 0.50 * swirl;
+  float thickFog = smoothstep(0.30, 0.85, fogSum);
+  // three ghost apparitions: elliptical soft blobs orbiting wobbling centres,
+  // each gated by its own slow sine window and masked by fbm noise.
+  float ghostMask = 0.0;
+  for (int i = 0; i < 3; i++) {
     float fi = float(i);
-    f += amp * vnoise(q * (2.0 + fi * 1.7) + drift * (1.0 + fi * 0.6) + vec2(3.5 + fi * 1.7, 2.3 - fi));
-    amp *= 0.55;
+    vec2 ctr;
+    vec2 scl;
+    if (i == 0) { ctr = vec2(0.30, 0.55); scl = vec2(0.26, 0.40); }
+    else if (i == 1) { ctr = vec2(0.62, 0.42); scl = vec2(0.22, 0.34); }
+    else { ctr = vec2(0.48, 0.68); scl = vec2(0.20, 0.30); }
+    ctr += vec2(sin(lt * 6.2831853 * (1.0 + fi) + fi * 2.0),
+                cos(lt * 6.2831853 * (1.0 + fi) + fi * 3.0)) * 0.05;
+    float app = smoothstep(0.25, 0.70, sin(lt * 6.2831853 * (1.0 + fi) + fi * 1.3));
+    vec2 gq = (uv - ctr) / (scl * vec2(1.0 / ratio, 1.0));
+    float blob = smoothstep(1.0, 0.2, length(gq));
+    float mask = vnoise(uv * 5.0 + off1 * 0.5 + fi * 7.0);
+    ghostMask += blob * app * smoothstep(0.35, 0.75, mask);
   }
-  // denser vapour weighted to one side, drifting over the subject
-  float side = 0.30 + 0.70 * smoothstep(0.05, 0.70, uv.x);
-  float fog = clamp(f * 2.2 - 0.28, 0.0, 1.0) * side;
-  // soft cloudy dissolve toward a bright vapour white
-  vec4 soft = blurDisc(uv, 0.016);
-  vec3 hazy = mix(c, soft.rgb, fog * 0.65);
-  vec3 col = mix(hazy, vec3(0.97, 0.985, 1.0), fog * (0.70 + 0.25 * f));
-  col = mix(col, col * vec3(0.95, 0.99, 1.06), 0.45);
-  col = mix(c, col, A);
+  ghostMask = clamp(ghostMask, 0.0, 1.0);
+  // two layers of small drifting particle dots rising slowly (whole cells per loop).
+  float particles = 0.0;
+  for (int i = 0; i < 60; i++) {
+    float fi = float(i);
+    float hx = hash11(fi * 4.3 + 6.1);
+    float hy = hash11(fi * 8.9 + 2.4);
+    float layer = mod(fi, 2.0);
+    float rise = fract(hy + lt * (2.0 + layer * 2.0));
+    vec2 pp = vec2(hx, rise);
+    float sz = mix(0.03, 0.12, hash11(fi * 2.7));
+    float dotm = smoothstep(sz, sz * 0.3, length((uv - pp) * vec2(ratio, 1.0)));
+    particles += dotm * step(0.5, hash11(fi * 6.1 + 9.3));
+  }
+  particles = clamp(particles * 0.5, 0.0, 1.0);
+  // subtle flicker over everything.
+  float flick = 0.92 + 0.08 * sin(lt * 6.2831853 * 3.0);
+  // fog alpha capped at 0.92.
+  float fogAlpha = clamp(thickFog * 0.78 + ghostMask * 0.35, 0.0, 0.92);
+  vec3 mistCol = vec3(0.72, 0.78, 0.86) * flick;
+  vec3 col = mix(texel, mistCol, fogAlpha * A);
+  col += vec3(0.86, 0.92, 1.0) * ghostMask * 0.18 * A;
+  col += vec3(0.85, 0.95, 1.0) * particles * 0.22 * A;
+  // final desaturation toward luma at 0.88 saturation.
+  float fl = luma(col);
+  col = mix(vec3(fl), col, 0.88);
+  col = mix(texel, col, A);
   return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

@@ -9,21 +9,31 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 14.0);
-  vec2 p = uv;
-  vec3 c = getColor(uv).rgb;
-  // Displaced blocks: horizontal bands shoved sideways on the beat.
-  for (int b = 0; b < 28; b++) {
-    float fb = float(b);
-    float y0 = hash11(fb * 3.1 + tick);
-    float bh = 0.02 + 0.05 * hash11(fb * 7.7 + tick);
-    float band = step(y0, uv.y) * step(uv.y, y0 + bh) * step(0.55, hash11(fb + tick * 2.0));
-    float shift = (hash11(fb * 5.3 + tick) - 0.5) * 0.06;
-    c = mix(c, getColor(fold(vec2(uv.x + shift * band, uv.y))).rgb, band);
-  }
-  // RGB split on the whole frame.
-  float sp = 0.04 * (0.5 + 0.5 * sin(time * 9.0));
-  c.r = getColor(fold(uv + vec2(sp, 0.0))).r;
-  c.b = getColor(fold(uv - vec2(sp, 0.0))).b;
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  float t = loopT * 3.0;
+  // Envelopes over the 3s timeline.
+  float glitch = mix(mix(0.5, 0.02, smoothstep(0.0, 0.5, t)), 0.8, smoothstep(2.0, 2.95, t));
+  float waveAmp = 0.2 * smoothstep(2.0, 2.4, t);
+  float grainAmp = mix(0.3, 0.15, smoothstep(0.0, 0.5, t));
+  float brightNoise = mix(0.2, 0.8, smoothstep(2.0, 2.4, t));
+  // Late wave distortion sin(uv.y*5+t*5)*amp, loop-locked at two cycles.
+  vec2 wuv = uv;
+  wuv.x += sin(uv.y * 5.0 + loopT * 12.5663706) * waveAmp * amt;
+  // Scanline tear driven by floor(uv.y*50+t*10) buckets.
+  float scanLine = floor(uv.y * 50.0 + loopT * 30.0);
+  float tear = (hash21(vec2(scanLine, floor(loopT * 30.0))) - 0.5) * glitch * amt;
+  wuv.x += tear;
+  vec3 c = getColor(fold(wuv)).rgb;
+  // Per-frame grain.
+  float n = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + floor(loopT * 90.0));
+  c += (n - 0.5) * grainAmp * amt;
+  // Brightness flicker multiplier.
+  float fl = 1.0 + (hash11(floor(loopT * 45.0)) - 0.5) * brightNoise * amt;
+  c *= fl;
+  // High-contrast grayscale output, no colour, no RGB split.
+  float g = luma(c);
+  vec3 outc = vec3(smoothstep(0.1, 0.9, g));
+  outc = mix(getColor(uv).rgb, outc, amt);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

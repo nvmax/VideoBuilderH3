@@ -18,32 +18,46 @@ vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
   float r = length(p);
-  float Rr = max(ringSize, 0.02);
+  float lt = fract(time / 3.0);
+  // one-shot impact envelope over the loop: the ring radius grows from ~0.08
+  // to beyond ringSize while every intensity decays toward zero by the end.
+  float grow = ease(clamp(progress * 1.12, 0.0, 1.0));
+  float decay = 1.0 - ease(clamp(progress, 0.0, 1.0));
+  float Rr = mix(0.08, max(ringSize, 0.02) * 1.85, grow);
   float sm = max(ringSmooth, 0.004);
   float dk = max(ringDark, 0.004);
   float band = smoothstep(Rr - sm, Rr + dk, r) * smoothstep(Rr + sm, Rr - dk, r);
   float eps = 0.004;
   float bandP = smoothstep(Rr - sm, Rr + dk, r + eps) * smoothstep(Rr + sm, Rr - dk, r + eps);
   vec2 grad = normalize(p + vec2(0.00001)) * (bandP - band) / eps;
-  float warp = band * A * 0.055;
+  // mirrored refraction driven by the ring gradient, strength decaying.
+  float warp = band * A * decay * 0.075;
   vec2 wuv = uv + grad * warp / vec2(ratio, 1.0);
-  float lens = (1.0 - smoothstep(0.0, Rr, r)) * A * 0.10;
+  // barrel-lens convergence: uv pulled toward centre, strength decaying.
+  float lens = (1.0 - smoothstep(0.0, Rr, r)) * A * decay * 0.16;
   wuv = (wuv - 0.5) * (1.0 - lens * 0.5) + 0.5;
   vec3 c = getColor(fold(wuv)).rgb;
-  float circleMask = smoothstep(0.16, 0.24, r);
-  float blurR = max(0.0, (band * 0.020 + (1.0 - circleMask) * 0.014) * A);
+  // inner blur crossfade keyed on the SDF, amount decaying.
+  float circleMask = smoothstep(Rr * 0.55, Rr * 0.85, r);
+  float blurR = max(0.0, (band * 0.024 + (1.0 - circleMask) * 0.018) * A * decay);
   if (blurR > 0.001) {
     vec3 bl = blurDisc(wuv, blurR).rgb;
-    c = mix(c, bl, clamp(band + (1.0 - circleMask) * 0.6, 0.0, 1.0) * A * 0.8);
+    c = mix(c, bl, clamp(band + (1.0 - circleMask) * 0.6, 0.0, 1.0) * A * decay * 0.85);
   }
-  vec2 nv = vec2(vnoise(p * 6.0 + vec2(11.3, 4.7)) - 0.5, vnoise(p * 6.0 + vec2(47.7, 23.1)) - 0.5);
-  vec2 nuv = wuv + nv * (0.012 * A) * circleMask / vec2(ratio, 1.0);
-  c = mix(c, getColor(fold(nuv)).rgb, circleMask * A * 0.7);
-  float split = 0.006 * A * circleMask;
+  // turbulent noise displacement, decaying, with a looping shimmer.
+  vec2 shim = vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 0.6;
+  vec2 nv = vec2(vnoise(p * 6.0 + vec2(11.3, 4.7) + shim) - 0.5,
+                 vnoise(p * 6.0 + vec2(47.7, 23.1) - shim) - 0.5);
+  vec2 nuv = wuv + nv * (0.016 * A * decay) * circleMask / vec2(ratio, 1.0);
+  c = mix(c, getColor(fold(nuv)).rgb, circleMask * A * decay * 0.75);
+  // along-gradient RGB split, decaying.
+  float split = 0.008 * A * decay * circleMask;
   vec3 rgb;
   rgb.r = getColor(fold(wuv - grad * split / vec2(ratio, 1.0))).r;
   rgb.g = c.g;
   rgb.b = getColor(fold(wuv + grad * split / vec2(ratio, 1.0))).b;
-  c = mix(c, rgb, circleMask * A);
+  c = mix(c, rgb, circleMask * A * decay);
+  // dark ring band kept as the base shape setting.
+  c = mix(c, vec3(0.05), band * A * 0.55 * (0.35 + 0.65 * decay));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

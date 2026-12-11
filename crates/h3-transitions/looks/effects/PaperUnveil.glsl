@@ -9,15 +9,57 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
+  // one-shot peel driven by progress with a cubic-bezier(0.18,0.92,0.58,1) ease.
+  float t = clamp(progress, 0.0, 1.0);
+  float lo = 0.0, hi = 1.0, s = t;
+  for (int i = 0; i < 9; i++) {
+    s = (lo + hi) * 0.5;
+    float ms = 1.0 - s;
+    float x = 3.0 * ms * ms * s * 0.18 + 3.0 * ms * s * s * 0.58 + s * s * s;
+    if (x < t) lo = s; else hi = s;
+  }
+  float ms = 1.0 - s;
+  float eased = 3.0 * ms * ms * s * 0.92 + 3.0 * ms * s * s * 1.0 + s * s * s;
+  // distance along normalize(1,1) from the top-right corner in aspect space.
+  vec2 p = centred(uv);
+  vec2 corner = vec2(0.5 * ratio, 0.5);
+  vec2 dirn = normalize(vec2(1.0, 1.0));
+  float d = dot(corner - p, dirn);
+  float maxD = dot(corner - vec2(-0.5 * ratio, -0.5), dirn);
+  float peelPos = mix(0.015, maxD * 1.15, eased);
+  // torn edge: hash roughness +-0.055*edgeRoughness(0.55), feather 0.01+0.02*rough.
+  float rough = 0.55;
+  float edgeHash = hash21(floor(p * 26.0) + 3.0) - 0.5;
+  float peelEdge = peelPos + edgeHash * rough * 0.10;
+  float feather = 0.01 + 0.02 * rough;
+  // covered = still paper (farther from the corner than the peel front).
+  float covered = smoothstep(peelEdge - feather, peelEdge + feather, d);
+  // grade the revealed picture: saturation 1.08, contrast 1.06.
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.35);
-  float unveil = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float d = uv.x * 0.7 + uv.y * 0.7 - unveil * 1.4;
-  float covered = step(0.0, d);
-  float crumple = vnoise(uv * 8.0) * 0.1;
-  vec3 paper = vec3(0.92, 0.9, 0.85) + crumple;
-  c = mix(c, paper, covered * amount * 0.9);
-  float edge = smoothstep(0.04, 0.0, abs(d));
-  c = mix(c, vec3(0.7), edge * amount * 0.4);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 graded = (c - 0.5) * 1.06 + 0.5;
+  float gl = luma(graded);
+  graded = mix(vec3(gl), graded, 1.08);
+  // covering paper: mostly opaque paperColor mixed with 10% of the picture.
+  vec2 wq = p * 9.0;
+  float crumple = vnoise(wq) * 0.06 + vnoise(wq * 3.1) * 0.03;
+  vec3 paper = mix(vec3(0.96, 0.94, 0.90), graded, 0.10) + crumple;
+  // curl band exp(-distToEdge/curlRadius 0.12) on the paper side.
+  float distToEdge = d - peelEdge;
+  float curl = exp(-max(distToEdge, 0.0) / 0.12) * covered;
+  paper *= 1.0 - curl * 0.30;
+  // front shadow darkening the picture side just before the peel front.
+  float frontShadow = exp(-max(-distToEdge, 0.0) / 0.09) * (1.0 - covered);
+  graded *= 1.0 - frontShadow * 0.34;
+  // edge line mixing dark brown to cream along the peel front.
+  float line = smoothstep(feather * 2.2, 0.0, abs(distToEdge));
+  float lineHash = hash21(floor(p * 40.0) + 7.0);
+  vec3 lineCol = mix(vec3(0.62, 0.58, 0.52), vec3(0.98, 0.95, 0.90), lineHash);
+  // growing ambient shadow on the still-covered area.
+  float ambient = covered * (0.10 + 0.16 * eased);
+  paper *= 1.0 - ambient;
+  vec3 col = mix(graded, paper, covered);
+  col = mix(col, lineCol, line * A);
+  col = mix(getColor(uv).rgb, col, A);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

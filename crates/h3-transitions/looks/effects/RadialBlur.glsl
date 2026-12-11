@@ -7,9 +7,28 @@
 
 // @param How strong the blur is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param Blur power; peak radius in fractions of the frame height
+uniform float power; // = 0.3 (0.05 .. 0.6)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  c = radialBlur(uv, vec2(0.5), 0.2 * amount).rgb;
-  return vec4(c, 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  // progress envelope: blur radius peaks at mid-loop, zero at both ends.
+  float env = 1.0 - abs(2.0 * progress - 1.0);
+  float radius = power * env;
+  vec3 sharp = getColor(uv).rgb;
+  if (radius < 0.0005) return vec4(sharp, 1.0);
+  // radial zoom blur about the centre in aspect-corrected coordinates so the
+  // streaks are circular: samples step inward along the centred radius.
+  vec2 p = centred(uv);
+  vec3 sum = vec3(0.0);
+  float weight = 0.0;
+  for (int i = 0; i < 10; i++) {
+    float z = 1.0 - radius * (float(i) / 9.0);
+    vec2 q = uncentred(p * z);
+    sum += getColor(fold(q)).rgb;
+    weight += 1.0;
+  }
+  vec3 blurred = sum / weight;
+  vec3 c = mix(sharp, blurred, A);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

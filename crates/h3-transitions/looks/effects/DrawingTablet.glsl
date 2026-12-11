@@ -9,21 +9,65 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 3.0);
-  for (int s = 0; s < 6; s++) {
-    float fs = float(s);
-    vec2 a = vec2(hash11(fs * 3.1 + tick), hash11(fs * 7.7 + tick));
-    vec2 b = vec2(hash11(fs * 5.3 + tick), hash11(fs * 9.1 + tick));
-    a = a * 0.8 + 0.1; b = b * 0.8 + 0.1;
-    vec2 pa = (a - 0.5) * vec2(ratio, 1.0);
-    vec2 pb = (b - 0.5) * vec2(ratio, 1.0);
-    vec2 pp = centred(uv);
-    vec2 ab = pb - pa;
-    float h = clamp(dot(pp - pa, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
-    float d = length(pp - pa - ab * h);
-    float stroke = smoothstep(0.012, 0.0, d);
-    c = mix(c, vec3(1.0, 1.0, 1.0), stroke * amount * 0.85);
+  float amt = clamp(amount, 0.0, 1.0);
+  vec2 pc = centred(uv);
+  // Tablet device: dark body with a glass plane holding the photo.
+  vec2 ghs = vec2(0.46 * ratio, 0.44);
+  vec2 gd = abs(pc) - ghs + vec2(0.05);
+  float gDist = length(max(gd, vec2(0.0))) + min(max(gd.x, gd.y), 0.0) - 0.05;
+  float glass = 1.0 - smoothstep(-0.004, 0.004, gDist);
+  // Photo cover-fit onto the glass with a slight camera-rig perspective tilt.
+  float tilt = 1.0 + 0.06 * pc.y;
+  vec2 photoUv = uv / vec2(tilt, 1.0) + vec2(0.0, 0.015 * (1.0 - tilt));
+  vec3 photo = getColor(fold(photoUv)).rgb;
+  vec3 body = vec3(0.07, 0.07, 0.08);
+  float bodyEdge = smoothstep(0.0, 0.02, gDist);
+  vec3 c = mix(photo, body, bodyEdge);
+  // Camera-rig hint: a small lens bump top-centre of the body.
+  float lens = 1.0 - smoothstep(0.02, 0.03, length(pc - vec2(0.0, 0.5)));
+  c = mix(c, vec3(0.02), lens * (1.0 - glass));
+  // Fixed wavy stroke path: vertical 4-lobe wave swept top to bottom.
+  float up = clamp(progress * 1.4 + time * 0.12, 0.0, 1.0);
+  // Jitter event: small hash-driven wobble of the pen.
+  float jx = (hash11(floor(time * 9.0) * 1.7) - 0.5) * 0.02;
+  float jy = (hash11(floor(time * 9.0) * 3.1) - 0.5) * 0.02;
+  // Ink accumulation over exposure batches (running average of past passes).
+  float ink = 0.0;
+  float inkPrev = 0.0;
+  for (int k = 0; k < 28; k++) {
+    float u = float(k) / 27.0;
+    if (u > up) break;
+    float px = 0.30 * sin(u * 8.0 * PI + 0.7) + jx;
+    float py = mix(0.36, -0.36, u) + jy;
+    float d = length(pc - vec2(px, py));
+    float w = 0.016 + 0.006 * sin(u * 40.0);
+    float stroke = smoothstep(w, w * 0.3, d);
+    float age = up - u;
+    ink += stroke * exp(-age * 6.0);
+    // Previous exposure batch: same path shifted, averaged in.
+    float px2 = 0.30 * sin(u * 8.0 * PI + 1.2) + jx;
+    float py2 = mix(0.36, -0.36, u) + jy;
+    inkPrev += smoothstep(w, w * 0.3, length(pc - vec2(px2, py2))) * exp(-age * 4.0);
   }
+  ink = clamp(ink, 0.0, 1.0);
+  inkPrev = clamp(inkPrev, 0.0, 1.0);
+  float accum = clamp(ink * 0.8 + inkPrev * 0.35, 0.0, 1.0);
+  c = mix(c, vec3(0.95, 0.97, 1.0), accum * amt * glass);
+  // Pen body animating along the path head, plus a bright tip glow.
+  float hx = 0.30 * sin(up * 8.0 * PI + 0.7) + jx;
+  float hy = mix(0.36, -0.36, up) + jy;
+  vec2 tang = normalize(vec2(0.30 * 8.0 * PI * cos(up * 8.0 * PI + 0.7), -0.72));
+  vec2 rel = pc - vec2(hx, hy);
+  float along = dot(rel, tang);
+  float across = dot(rel, vec2(-tang.y, tang.x));
+  float bodyPen = smoothstep(0.014, 0.008, abs(across))
+                * smoothstep(-0.02, 0.0, along)
+                * (1.0 - smoothstep(0.10, 0.13, along));
+  c = mix(c, vec3(0.15, 0.16, 0.2), bodyPen * amt * glass);
+  float tip = 1.0 - smoothstep(0.0, 0.02, length(rel));
+  c = mix(c, vec3(1.0), tip * amt * glass);
+  // Finish event: near the end of the sweep the ink settles and brightens.
+  float finish = smoothstep(0.92, 1.0, up);
+  c = mix(c, c * 1.1, finish * amt * 0.5);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

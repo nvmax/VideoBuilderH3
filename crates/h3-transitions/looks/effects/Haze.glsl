@@ -9,11 +9,104 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  vec2 p = uv * 3.0 + vec2(time * 0.15, time * 0.05);
-  float fog = vnoise(p) * 0.6 + vnoise(p * 2.3) * 0.3 + vnoise(p * 5.1) * 0.1;
-  fog = smoothstep(0.3, 0.9, fog);
-  c = mix(c, vec3(0.85, 0.87, 0.9), fog * 0.35 * amount);
-  c = mix(c, c * 1.05, 0.2 * amount);
+  float lt = fract(time / 3.0);
+  vec3 addColor = vec3(0.0);
+  float addAlpha = 0.0;
+  // phase windows over the loop.
+  float glitterEnv = smoothstep(0.0, 0.04, lt) * (1.0 - smoothstep(0.17, 0.22, lt));
+  float enterEnv = smoothstep(0.06, 0.12, lt);
+  float veilEnv = smoothstep(0.57, 0.63, lt) * (1.0 - smoothstep(0.71, 0.77, lt));
+  float breakupEnv = smoothstep(0.77, 0.82, lt) * (1.0 - smoothstep(0.86, 0.90, lt));
+  float masterFade = 1.0 - smoothstep(0.90, 1.0, lt);
+  // always-on ambient pastel shimmer: a whole-cycle drifting noise wash so the
+  // additive layer is never fully idle at any instant of the loop.
+  vec2 ad = vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 1.5;
+  float an = vnoise(uv * 4.0 + ad + 3.5);
+  float an2 = vnoise(uv * 7.0 - ad + 8.1);
+  float ambT = fract(an * 1.3 + lt);
+  vec3 ambCol = ambT < 0.5 ? mix(vec3(1.0, 0.78, 0.9), vec3(0.84, 0.75, 1.0), ambT * 2.0)
+                           : mix(vec3(0.84, 0.75, 1.0), vec3(0.7, 0.88, 1.0), ambT * 2.0 - 1.0);
+  float amb = smoothstep(0.30, 0.75, an * 0.7 + an2 * 0.3);
+  addColor += ambCol * amb * 0.30 * masterFade * A;
+  addAlpha += amb * 0.20 * masterFade * A;
+  // early edge glitter: pink+blue sparks around the frame edges.
+  for (int i = 0; i < 26; i++) {
+    float fi = float(i);
+    float hx = hash11(fi * 4.7 + 1.1);
+    float hy = hash11(fi * 8.3 + 2.9);
+    float edge = step(0.5, hx);
+    float ex = edge * mix(0.02, 0.10, hy) + (1.0 - edge) * hx;
+    float ey = edge * hy + (1.0 - edge) * mix(0.02, 0.10, hy);
+    vec2 sp = vec2(ex, ey);
+    float tw = pow(0.5 + 0.5 * sin(lt * 6.2831853 * 6.0 + hx * 20.0), 3.0);
+    float pt = smoothstep(0.012, 0.0, length((uv - sp) * vec2(ratio, 1.0)));
+    vec3 gcol = mix(vec3(1.0, 0.78, 0.9), vec3(0.7, 0.88, 1.0), hy);
+    addColor += gcol * pt * tw * glitterEnv * 0.9;
+    addAlpha += pt * tw * glitterEnv * 0.5;
+  }
+  // six butterfly lanes entering from left and right, waving along the lane.
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float laneY = mix(0.15, 0.85, (fi + 0.5) / 6.0);
+    float side = mod(fi, 2.0) * 2.0 - 1.0;
+    float startX = side < 0.0 ? -0.03 : 1.03;
+    float endX = 0.5 + side * 0.18;
+    float travel = smoothstep(0.05, 0.40, lt);
+    float bx = mix(startX, endX, travel);
+    float by = laneY + sin(bx * 8.0 + lt * 6.2831853 * 3.0 + fi * 1.7) * 0.035;
+    // scale shrinks 0.045 -> 0.030 across the duration.
+    float s = mix(0.045, 0.030, travel);
+    // fast flap squash.
+    float flap = sin(lt * 6.2831853 * (8.0 + mod(fi, 3.0)) + fi * 2.3);
+    float wingY = 0.62 + 0.38 * abs(flap);
+    vec2 bq = (uv - vec2(bx, by)) / s;
+    // mirrored wing lobes at (+-0.18,+0.10) and (+-0.16,-0.12), body elongated.
+    float w1 = smoothstep(1.0, 0.55, length((bq - vec2(0.18, 0.10) * wingY) / vec2(0.30, 0.26)));
+    float w2 = smoothstep(1.0, 0.55, length((bq - vec2(-0.18, 0.10) * wingY) / vec2(0.30, 0.26)));
+    float w3 = smoothstep(1.0, 0.55, length((bq - vec2(0.16, -0.12) * wingY) / vec2(0.26, 0.22)));
+    float w4 = smoothstep(1.0, 0.55, length((bq - vec2(-0.16, -0.12) * wingY) / vec2(0.26, 0.22)));
+    float body = smoothstep(1.0, 0.4, length(bq / vec2(0.10, 0.42)));
+    float shape = clamp(w1 + w2 + w3 + w4 + body, 0.0, 1.0);
+    // pastel gradient pink -> lavender -> blue by lane and progress.
+    float gradT = fract(fi / 6.0 + lt * 0.5);
+    vec3 pastel = gradT < 0.5 ? mix(vec3(1.0, 0.78, 0.9), vec3(0.84, 0.75, 1.0), gradT * 2.0)
+                              : mix(vec3(0.84, 0.75, 1.0), vec3(0.7, 0.88, 1.0), gradT * 2.0 - 1.0);
+    float bEnv = enterEnv * masterFade * (1.0 - breakupEnv);
+    addColor += pastel * shape * bEnv * A * 0.85;
+    addAlpha += shape * bEnv * A * 0.55;
+    // exponential glitter trail behind each butterfly.
+    vec2 dir = vec2(side < 0.0 ? 1.0 : -1.0, cos(bx * 8.0 + lt * 6.2831853 * 3.0 + fi * 1.7) * 0.3);
+    for (int k = 1; k <= 8; k++) {
+      float fk = float(k);
+      vec2 tp = vec2(bx, by) - dir * fk * 0.045;
+      float fade = exp(-fk * 0.55);
+      float g = hash21(vec2(fi * 13.7 + fk, floor(lt * 30.0)));
+      float spark = step(0.45, g) * smoothstep(0.014, 0.0, length((uv - tp) * vec2(ratio, 1.0)));
+      addColor += pastel * spark * fade * bEnv * A * 0.7;
+      addAlpha += spark * fade * bEnv * A * 0.35;
+    }
+    // breakup: disperse into pastel spark fragments late in the loop.
+    for (int k = 0; k < 6; k++) {
+      float fk = float(k);
+      float hx = hash11(fi * 9.1 + fk * 3.3);
+      float hy = hash11(fi * 5.3 + fk * 7.7);
+      vec2 fp = vec2(bx, by) + (vec2(hx, hy) - 0.5) * 0.16 * breakupEnv * 3.0;
+      float spark = smoothstep(0.010, 0.0, length((uv - fp) * vec2(ratio, 1.0))) * breakupEnv;
+      addColor += pastel * spark * masterFade * A * 0.8;
+      addAlpha += spark * masterFade * A * 0.4;
+    }
+  }
+  // mid-loop translucent lavender/blue veil with a diagonal shimmer wave.
+  float diag = dot(uv, normalize(vec2(0.7, 0.7)));
+  float sweep = mix(-0.6, 1.4, smoothstep(0.57, 0.77, lt));
+  float wave = exp(-pow((diag - sweep) / 0.12, 2.0));
+  vec3 veilCol = mix(vec3(0.84, 0.75, 1.0), vec3(0.7, 0.88, 1.0), 0.5 + 0.5 * sin(uv.x * 5.0 + lt * 6.2831853 * 2.0));
+  addColor += veilCol * wave * veilEnv * 0.55 * A;
+  addAlpha += wave * veilEnv * 0.45 * A;
+  // additive blend gated by addAlpha capped at 0.65.
+  float alpha = clamp(addAlpha, 0.0, 0.65);
+  c = mix(c, c + addColor, alpha);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

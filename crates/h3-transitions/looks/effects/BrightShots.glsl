@@ -9,16 +9,28 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = clamp(progress, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  c = pow(max(c, vec3(0.0)), vec3(0.86));
-  c = c + (1.0 - c) * 0.14;
-  vec4 bl = blurDisc(uv, 0.024);
-  float hi = smoothstep(0.45, 0.95, luma(bl.rgb));
-  c += bl.rgb * hi * 0.45 * amount;
-  float flash = 0.12 + 0.10 * sin(time * 2.2);
-  c += (1.0 - c) * flash * amount * 0.55;
-  vec3 hsv = rgb2hsv(c);
-  hsv.y = clamp(hsv.y * (1.0 + 0.12 * amount), 0.0, 1.0);
-  c = hsv2rgb(hsv);
+  // Fade in 0.1 / out 0.9.
+  float fade = smoothstep(0.0, 0.1, p) * (1.0 - smoothstep(0.9, 1.0, p));
+  // Three discrete pulse windows at progress 0.25 / 0.5 / 0.75, width 0.02.
+  float pulse = 0.0;
+  pulse += smoothstep(0.02, 0.0, abs(p - 0.25));
+  pulse += smoothstep(0.02, 0.0, abs(p - 0.50));
+  pulse += smoothstep(0.02, 0.0, abs(p - 0.75));
+  pulse = clamp(pulse, 0.0, 1.0);
+  // Multiplicative brightness gain 1.5.
+  c *= 1.0 + pulse * 1.5 * amt * fade;
+  // Ambient motion floor: grain re-roll + breathing exposure + faint warm edge
+  // glow so the frame is never static between the discrete shots.
+  float tick = floor(time * 18.0);
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + tick * 7.31);
+  c += (grain - 0.5) * 0.07 * amt * fade;
+  float breathe = 0.5 + 0.5 * sin(time * 3.1);
+  c *= 1.0 + 0.06 * breathe * amt * fade;
+  vec2 pc = centred(uv);
+  float edgeGlow = smoothstep(0.35, 0.75, length(pc));
+  c += vec3(1.0, 0.92, 0.75) * edgeGlow * (0.05 + 0.06 * breathe) * amt * fade;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

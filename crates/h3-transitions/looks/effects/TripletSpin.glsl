@@ -9,22 +9,44 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float a = amount;
-  vec2 p = centred(uv);
-  float ang = time * 0.6 * a;                 // shared spin (~14 deg at t=0.45)
-  float s = mix(0.9, 0.62, a);                // tile scale
-  vec2 spread = s * 0.76 * vec2(ratio, -1.0); // diagonal offsets: top-left / bottom-right
-  vec2 lim = vec2(ratio, 1.0) * 0.5;
-  vec2 q0 = rot2(p, -ang) / s;
-  vec2 q1 = rot2(p - spread, -ang) / s;
-  vec2 q2 = rot2(p + spread, -ang) / s;
-  vec3 c = vec3(0.0);
-  if (abs(q0.x) <= lim.x && abs(q0.y) <= lim.y) {
-    c = getColor(uncentred(q0)).rgb;
-  } else if (abs(q1.x) <= lim.x && abs(q1.y) <= lim.y) {
-    c = getColor(uncentred(q1)).rgb;
-  } else if (abs(q2.x) <= lim.x && abs(q2.y) <= lim.y) {
-    c = getColor(uncentred(q2)).rgb;
+  float amt = clamp(amount, 0.0, 1.0);
+  // Perspective camera, fov 39.6deg -> focal length.
+  float fov = 39.6 * PI / 180.0;
+  float focal = 1.0 / tan(fov * 0.5);
+  vec2 pc = centred(uv);
+  // Dark stage behind the layers.
+  vec3 c = vec3(0.02);
+  // Four full-frame TRS layers spun through the perspective camera.
+  float loopT = fract(time / 3.0);
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float ph = fi / 4.0;
+    // Animated TRS keyframes over a 3s loop.
+    float spin = loopT * 2.0 * PI * (fi < 1.5 ? 1.0 : -1.0) + ph * 1.5;
+    float rotZ = spin * 0.6;
+    float rotX = sin(loopT * 2.0 * PI + ph * 6.28318) * 0.5;
+    float rotY = cos(loopT * 2.0 * PI + ph * 6.28318) * 0.5;
+    vec2 pos = vec2(sin(loopT * 2.0 * PI + ph * 6.28318),
+                    cos(loopT * 2.0 * PI * 2.0 + ph * 3.0)) * 0.25;
+    float scl = 0.8 + 0.25 * sin(loopT * 2.0 * PI * 2.0 + ph * 6.28318);
+    float depth = 1.0 + 0.5 * sin(loopT * 2.0 * PI + ph * 6.28318);
+    // Perspective projection: layer plane at z = depth.
+    vec2 ray = pc * (depth / focal);
+    // Undo layer transform.
+    vec2 l = ray - pos * depth;
+    l = rot2(l, -rotZ);
+    l.x /= max(cos(rotY), 0.3);
+    l.y /= max(cos(rotX), 0.3);
+    l /= scl;
+    // Layer covers the full frame: check inside [0,1]^2.
+    vec2 suv = l + 0.5;
+    float insideL = inside(suv);
+    if (insideL > 0.5) {
+      vec3 lcol = getColor(fold(suv)).rgb;
+      // Normal blending: layers composite over what is behind them.
+      float layerA = 0.85 * amt;
+      c = mix(c, lcol, layerA * insideL);
+    }
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

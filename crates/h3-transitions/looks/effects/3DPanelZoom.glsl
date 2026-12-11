@@ -9,13 +9,47 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  vec2 p = centred(uv);
+  // Three parallel panel chains at real perspective depths; far chain first.
   vec3 c = vec3(0.0);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 2; i >= 0; i--) {
     float fi = float(i);
-    float z = 1.0 + (0.3 + fi * 0.2) * (0.5 + 0.5 * sin(time * 1.2 + fi * 2.0)) * amount;
-    float ox = (fi - 1.0) * 0.06 * sin(time + fi);
-    vec2 p = centred(uv) * z + vec2(ox, 0.0);
-    c += getColor(fold(uncentred(p))).rgb * (0.5 / (fi + 1.0));
+    // Perspective: panel sits at depth z, projects with scale 1/z and parallax.
+    float z = 1.0 + (0.30 + fi * 0.28) * (0.5 + 0.5 * amt);
+    float scale = 1.55 / z;
+    // Slow ambient drift plus scale breathing so the composition never freezes.
+    float ox = 0.05 * sin(loopT * 6.2831853 + fi * 2.1) * amt;
+    float breathe = 1.0 + 0.025 * sin(loopT * 12.5663706 + fi * 1.3) * amt;
+    vec2 lp = p * scale * breathe + vec2(ox * ratio, 0.0);
+    float panelX = (fi - 1.0) * 0.36;
+    vec2 d = vec2(lp.x - panelX, lp.y);
+    float inPanel = step(abs(d.x), 0.30) * step(abs(d.y), 0.47);
+    // LumiLinearWipe: smoothstep along a rotated Y axis, edge at progress*2-0.5.
+    float wrot = (fi - 1.0) * 0.6;
+    float wy = d.x * sin(wrot) + d.y * cos(wrot);
+    float edge = progress * 2.0 - 0.5;
+    float wipe = smoothstep(edge - 0.10, edge + 0.10, wy + 0.55);
+    vec2 suv = uncentred(d / vec2(0.60, 0.94) + 0.5);
+    vec3 pc = getColor(fold(suv)).rgb;
+    // LumiSaturation: luma-weighted mix toward gray, intensity+1 style boost.
+    float pl = luma(pc);
+    pc = mix(vec3(pl), pc, 1.0 + 0.40 * amt);
+    float cov = inPanel * wipe;
+    c = mix(c, pc, cov);
   }
+  // LumiSoftGlow: threshold bright areas, blur, screen-blend a white glow.
+  vec3 glow = vec3(0.0);
+  for (int k = 0; k < 9; k++) {
+    float fk = float(k) / 8.0 - 0.5;
+    vec2 o = vec2(fk * 0.030 / ratio, fk * 0.030);
+    vec3 g = getColor(fold(uv + o)).rgb;
+    glow += g * smoothstep(0.5, 1.0, luma(g)) * (1.0 - abs(fk));
+  }
+  glow /= 4.5;
+  vec3 base = clamp(c, 0.0, 1.0);
+  vec3 bl = clamp(glow * amt, 0.0, 1.0);
+  c = 1.0 - (1.0 - base) * (1.0 - bl);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

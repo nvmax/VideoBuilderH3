@@ -9,9 +9,34 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float v = smoothstep(0.35, 0.95, d) * 0.95 * (0.75 + 0.25 * sin(time * 1.8));
-  c *= 1.0 - clamp(v * amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // cold split-tone grade: desaturate toward luma at 0.22 saturation, then
+  // split-tone by mixing toward a cold shadow and an icy highlight.
+  float l = luma(c);
+  c = mix(vec3(l), c, 0.22);
+  float l2 = luma(c);
+  float toneT = smoothstep(0.10, 0.90, l2);
+  vec3 tone = mix(vec3(0.02, 0.04, 0.12), vec3(0.78, 0.95, 1.0), toneT);
+  vec3 tinted = c * tone * 2.0;
+  tinted *= (l2 + 0.002) / (luma(tinted) + 0.002);
+  c = mix(c, tinted, A);
+  // full-frame beat flicker: four beats per loop, two bell-pulse brightness
+  // dips per beat (centres 0.10/0.26, width 0.07, depth 0.92).
+  float bp = fract(lt * 4.0);
+  float dip1 = exp(-pow((bp - 0.10) / 0.07, 2.0));
+  float dip2 = exp(-pow((bp - 0.26) / 0.07, 2.0));
+  float dips = max(dip1, dip2);
+  c *= 1.0 - dips * 0.92 * A;
+  // one narrow invert window per beat (0.27..0.337, feather 0.004).
+  float win = smoothstep(0.266, 0.274, bp) * (1.0 - smoothstep(0.333, 0.341, bp));
+  c = mix(c, vec3(1.0) - c, win * A);
+  // ambient breathing flicker so the frame never sits perfectly still.
+  c *= 1.0 + 0.03 * A * sin(lt * 6.2831853 * 3.0);
+  // faint grain re-roll.
+  float tick = floor(lt * 60.0);
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 380.0) + tick * 5.13);
+  c += (grain - 0.5) * 0.05 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

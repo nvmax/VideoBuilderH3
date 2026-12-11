@@ -9,40 +9,52 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float a = amount;
-  vec2 p = centred(uv);
-  float pe = max(abs(p.x), abs(p.y));
-  // dark purple radial backdrop, brightest at centre
-  vec3 c = mix(vec3(0.11, 0.02, 0.17), vec3(0.015, 0.0, 0.04),
-                 smoothstep(0.05, 0.9, length(p)));
-  // neon halo hugging the square panel edge
-  float halo = 1.0 - smoothstep(0.5, 0.78, pe);
-  c += vec3(1.0, 0.25, 0.7) * halo * halo * 0.5 * a;
-  if (pe <= 0.5) {
-    vec2 local = p + 0.5;                 // [0,1]^2 across the panel
-    float N = 4.0;
-    vec2 id = floor(local * N);
-    vec2 q = local * N - id - 0.5;        // tile-local [-0.5,0.5]^2
-    float phase = hash21(id + 0.5) * 6.2831;
-    float ang = time * 1.6 * a + phase * a;
-    vec2 rq = rot2(q, ang);
-    float d = max(abs(rq.x), abs(rq.y));
-    float gap = 0.055 * a;
-    // each tile shows a rotated patch of the image
-    vec2 suv = (id + rq) / N;
-    vec3 tc = getColor(suv).rgb;
-    // desaturate the inner photo (cool monochrome look)
-    float tl = luma(tc);
-    tc = mix(tc, vec3(tl), 0.6 * a);
-    float inTile = 1.0 - smoothstep(0.5 - gap - 0.02, 0.5 - gap, d);
-    c = mix(c, tc, inTile);
-    // neon rim on tile edges: white core -> magenta
-    float rim = smoothstep(0.5 - gap - 0.1, 0.5 - gap * 0.5, d) * inTile;
-    c = mix(c, vec3(1.0, 0.85, 0.95), rim * 0.7);
-    c += vec3(1.0, 0.2, 0.75) * rim * rim * 0.6 * a;
+  float amt = clamp(amount, 0.0, 1.0);
+  // 1700ms hydraulic voxel cycle.
+  float loopT = fract(time / 1.7);
+  vec3 bg = vec3(0.102);            // 0x1A1A1A
+  vec2 pc = centred(uv);
+  // Group scale pulse 1 -> 0.92 -> 1.03 -> 1.
+  float gs = 1.0 - 0.08 * sin(loopT * PI) + 0.03 * sin(loopT * 2.0 * PI + 1.0);
+  vec2 pg = pc / gs;
+  vec3 c = bg;
+  // 6x6 voxel grid.
+  vec2 g = uv * 6.0;
+  vec2 cell = floor(g);
+  vec2 local = g - cell - 0.5;
+  vec2 cc = cell - 2.5;
+  float ring = max(abs(cc.x), abs(cc.y));
+  // Retract into depth by ring: centre deepest.
+  float depth = ring < 0.6 ? -20.0 : (ring < 1.6 ? -15.0 : -10.0);
+  float retract = 1.0 + depth * 0.012;
+  // Flip: 180deg then 360deg about Z, staggered by ring.
+  float flipDelay = ring * 0.12;
+  float fp = clamp((loopT - flipDelay) / (1.0 - flipDelay), 0.0, 1.0);
+  float angle = fp * (PI + 2.0 * PI);
+  // Brightness pulse 1 -> 1.65 -> 1.
+  float bri = 1.0 + 0.65 * sin(loopT * PI);
+  vec2 rq = rot2(local, -angle);
+  float spinCos = cos(angle);
+  float sideFace = smoothstep(0.25, 0.0, abs(spinCos));
+  vec2 halfT = vec2(0.46) * retract;
+  vec2 lq = rq / halfT;
+  float m = max(abs(lq.x), abs(lq.y));
+  float cov = 1.0 - smoothstep(0.92, 1.0, m);
+  if (cov > 0.002) {
+    // Per-face image mapping: front face shows the cell; back face mirrors it.
+    float faceSide = spinCos >= 0.0 ? 1.0 : -1.0;
+    vec2 suv = (cell + 0.5 + rq * 0.92) / 6.0;
+    if (faceSide < 0.0) suv.x = (cell.x + 0.5 - rq.x * 0.92) / 6.0;
+    vec3 tcol = getColor(fold(suv)).rgb * bri;
+    // Side face: dark metal edge near the quarter turns.
+    vec3 sideCol = vec3(0.12, 0.12, 0.14) * bri;
+    tcol = mix(tcol, sideCol, sideFace * smoothstep(0.5, 0.9, m));
+    // Depth darkening for retracted rings.
+    tcol *= mix(0.55, 1.0, retract);
+    c = mix(c, tcol, cov * amt);
+    // DeepGlow bloom: additive halo around bright cubes.
+    float halo = exp(-m * m * 1.2) * cov;
+    c += tcol * halo * 0.45 * amt;
   }
-  // panel outer rim: white-hot edge fading to magenta
-  float edge = (1.0 - smoothstep(0.5, 0.64, pe)) * smoothstep(0.34, 0.5, pe);
-  c += mix(vec3(1.0, 0.9, 0.97), vec3(1.0, 0.15, 0.7), smoothstep(0.34, 0.5, pe)) * edge * 0.9 * a;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

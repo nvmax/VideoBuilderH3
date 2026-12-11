@@ -9,39 +9,79 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 src = getColor(uv).rgb;
-  float amt = amount;
-  float sl = luma(src);
-  float hue = fract(uv.x * 0.85 + (1.0 - uv.y) * 0.75);
-  vec3 grad = hsv2rgb(vec3(hue, 0.62, 0.55 + 0.45 * sl));
-  vec3 c = mix(src, grad, 0.55 * amt);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  // Full-screen four-colour radial gradient background hides the source.
+  vec3 c1 = mix(vec3(0.29, 0.24, 0.95), vec3(0.11, 0.86, 0.68), uv.x);
+  vec3 c2 = mix(vec3(0.96, 0.24, 0.67), vec3(0.98, 0.72, 0.25), uv.x);
+  vec3 grad = mix(c1, c2, uv.y);
+  float radial = smoothstep(0.95, 0.1, distance(uv, vec2(0.5)));
+  vec3 bg = mix(grad * 0.85, grad * 1.12, radial);
+  // Five photo planes on a group rotating 2pi about Y per loop.
+  vec2 cpos[5]; vec2 chalf[5]; float cdep[5];
   for (int i = 0; i < 5; i++) {
     float fi = float(i);
-    vec2 pos;
-    float sx; float sy; float ang;
-    if (i == 0) { sx = 0.26; sy = 0.19; ang = -0.30; pos = vec2(-0.34 * ratio, 0.38); }
-    else if (i == 1) { sx = 0.185; sy = 0.135; ang = 0.22; pos = vec2(-0.10 * ratio, 0.18); }
-    else if (i == 2) { sx = 0.15; sy = 0.11; ang = -0.10; pos = vec2(0.03 * ratio, -0.01); }
-    else if (i == 3) { sx = 0.26; sy = 0.185; ang = 0.26; pos = vec2(0.0 * ratio, -0.36); }
-    else { sx = 0.095; sy = 0.235; ang = 0.48; pos = vec2(ratio * 0.5 - sx - 0.02, 0.06); }
-    pos.y += 0.02 * sin(time * 0.9 + fi * 2.1);
-    pos.x += 0.012 * cos(time * 0.7 + fi * 1.6);
-    ang += 0.045 * sin(time * 0.8 + fi * 1.3);
-    vec2 d = centred(uv) - pos;
-    vec2 qq = rot2(d, -ang);
-    float incard = step(abs(qq.x), sx) * step(abs(qq.y), sy);
-    float bt = 0.015;
-    float inner = step(abs(qq.x), sx - bt) * step(abs(qq.y), sy - bt);
-    vec2 qs = qq - vec2(0.016, -0.016);
-    float shad = step(abs(qs.x), sx) * step(abs(qs.y), sy) * (1.0 - incard);
-    c = mix(c, c * 0.62, shad * 0.7 * amt);
-    vec2 local = qq / vec2(sx, sy);
-    vec2 suv = clamp(vec2(0.5 + local.x * 0.22, 0.5 - local.y * 0.2), vec2(0.0), vec2(1.0));
-    vec3 photo = getColor(suv).rgb;
-    float pl = luma(photo);
-    vec3 content = mix(vec3(pl), photo, 0.35) * 1.06;
-    vec3 cardCol = mix(vec3(0.97, 0.97, 0.96), content, inner);
-    c = mix(c, cardCol, incard * amt);
+    float ang = fi * 1.2566370 + loopT * 6.2831853;
+    float depth = cos(ang);
+    float persp = 0.62 / (1.45 - 0.62 * depth);
+    vec2 pos = vec2(0.5 + sin(ang) * 0.30 * persp * ratio, 0.5 - 0.03 * depth);
+    pos.y += 0.018 * sin(loopT * 12.5663706 + fi * 1.9) * amt;
+    float pulseT = fract(loopT * 5.0 - fi * 0.55);
+    float pulse = 0.7 + 0.5 * smoothstep(0.0, 0.12, pulseT) * (1.0 - smoothstep(0.30, 0.42, pulseT));
+    float hsz = 0.150 * persp * pulse;
+    cpos[i] = pos; chalf[i] = vec2(hsz * ratio * 0.72, hsz); cdep[i] = depth;
   }
+  vec3 c = bg;
+  // Offset drop shadows first, then the nearest card on top.
+  for (int i = 0; i < 5; i++) {
+    vec2 d = (centred(uv) - (cpos[i] - 0.5) * vec2(ratio, 1.0)) - vec2(0.020, -0.020);
+    vec2 ad = abs(d);
+    float sh = step(ad.x, chalf[i].x) * step(ad.y, chalf[i].y);
+    c = mix(c, c * 0.55, sh * 0.7 * amt);
+  }
+  float bestZ = -2.0; vec2 bestD = vec2(0.0); vec2 bestH = vec2(1.0);
+  for (int i = 0; i < 5; i++) {
+    vec2 d = centred(uv) - (cpos[i] - 0.5) * vec2(ratio, 1.0);
+    vec2 ad = abs(d);
+    float cov = step(ad.x, chalf[i].x) * step(ad.y, chalf[i].y);
+    if (cov > 0.5 && cdep[i] > bestZ) { bestZ = cdep[i]; bestD = d; bestH = chalf[i]; }
+  }
+  if (bestZ > -1.5) {
+    vec2 ad = abs(bestD);
+    float bt = 0.06; // 3% border of the full card on each side
+    vec2 innerH = bestH * (1.0 - bt);
+    float inCard = step(ad.x, bestH.x) * step(ad.y, bestH.y);
+    float inInner = step(ad.x, innerH.x) * step(ad.y, innerH.y);
+    vec2 local = bestD / bestH;
+    vec2 suv = clamp(vec2(0.5 + local.x * 0.42, 0.5 - local.y * 0.42), vec2(0.0), vec2(1.0));
+    vec3 photo = getColor(suv).rgb;
+    vec3 cardCol = mix(photo, vec3(1.0), inInner);
+    c = mix(c, cardCol, inCard * amt);
+  }
+  // LumiDeepGlow: blur bright regions and screen-blend them back with tint.
+  vec3 bloom = vec3(0.0);
+  for (int k = 0; k < 9; k++) {
+    float fk = float(k) / 8.0 - 0.5;
+    vec2 o = vec2(fk * 0.034 / ratio, fk * 0.034);
+    vec2 uo = uv + o;
+    vec3 fc = bg;
+    float bz = -2.0; vec2 bd = vec2(0.0); vec2 bh = vec2(1.0);
+    for (int i = 0; i < 5; i++) {
+      vec2 d = (centred(uo) - (cpos[i] - 0.5) * vec2(ratio, 1.0));
+      vec2 ad = abs(d);
+      float cov = step(ad.x, chalf[i].x) * step(ad.y, chalf[i].y);
+      if (cov > 0.5 && cdep[i] > bz) { bz = cdep[i]; bd = d; bh = chalf[i]; }
+    }
+    if (bz > -1.5) {
+      vec2 local = bd / bh;
+      vec2 suv = clamp(vec2(0.5 + local.x * 0.42, 0.5 - local.y * 0.42), vec2(0.0), vec2(1.0));
+      fc = getColor(suv).rgb;
+    }
+    bloom += fc * smoothstep(0.45, 0.95, luma(fc)) * (1.0 - abs(fk));
+  }
+  bloom /= 4.5;
+  vec3 base = clamp(c, 0.0, 1.0);
+  vec3 bl = clamp(bloom * amt, 0.0, 1.0);
+  c = 1.0 - (1.0 - base) * (1.0 - bl);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

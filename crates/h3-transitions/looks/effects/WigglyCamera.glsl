@@ -9,24 +9,50 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float amt = amount;
-  vec2 p = centred(uv);
-  float roll = (sin(time * 2.3) * 0.022 + sin(time * 5.9 + 1.3) * 0.013) * amt;
-  vec2 q = rot2(p, roll);
-  q += vec2(sin(q.y * 7.5 + time * 3.2), cos(q.x * 6.5 + time * 2.6)) * 0.022 * amt;
-  q += vec2(sin(time * 4.1 + 0.7), cos(time * 3.4)) * 0.015 * amt;
-  vec2 dir = p / max(length(p), 0.001);
-  float ab = 0.010 * amt;
-  vec3 c;
-  c.r = getColor(fold(uncentred(q + dir * ab))).r;
-  c.g = getColor(fold(uncentred(q))).g;
-  c.b = getColor(fold(uncentred(q - dir * ab))).b;
-  vec2 hq = uv * vec2(ratio, 1.0) * 110.0;
-  float dotm = length(fract(hq) - 0.5);
-  float dm = 1.0 - smoothstep(0.24, 0.34, dotm);
-  c *= 1.0 - dm * 0.22 * amt;
-  float l = luma(c);
-  c = mix(c, vec3(l), 0.24 * amt);
-  c = c * 0.95 + 0.035;
+  float amt = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // rotation keyframe chain 0 -> 8 -> -6 -> 17 -> -5 -> 8 -> 0 degrees over
+  // six 0.5s beats; scale chain 100 -> 131 -> 120 -> 169 -> 116 -> 143 -> 100.
+  // Both eased with cubic-bezier(0.62,0.33,0.28,0.67), solved by bisection.
+  float beat = lt * 6.0;
+  float rot = 0.0;
+  float sc = 1.0;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float w = clamp(beat - fi, 0.0, 1.0);
+    float on = step(0.0001, w);
+    float lo = 0.0, hi = 1.0, s = w;
+    for (int k = 0; k < 7; k++) {
+      s = (lo + hi) * 0.5;
+      float ms = 1.0 - s;
+      float x = 3.0 * ms * ms * s * 0.62 + 3.0 * ms * s * s * 0.28 + s * s * s;
+      if (x < w) lo = s; else hi = s;
+    }
+    float ms = 1.0 - s;
+    float e = 3.0 * ms * ms * s * 0.33 + 3.0 * ms * s * s * 0.67 + s * s * s;
+    // rotation keys in degrees
+    float r1 = 8.0;
+    if (i == 1) r1 = -6.0;
+    if (i == 2) r1 = 17.0;
+    if (i == 3) r1 = -5.0;
+    if (i == 4) r1 = 8.0;
+    if (i == 5) r1 = 0.0;
+    rot = mix(rot, r1, e * on);
+    // scale keys in percent
+    float s1 = 1.31;
+    if (i == 1) s1 = 1.20;
+    if (i == 2) s1 = 1.69;
+    if (i == 3) s1 = 1.16;
+    if (i == 4) s1 = 1.43;
+    if (i == 5) s1 = 1.00;
+    sc = mix(sc, s1, e * on);
+  }
+  // amount scales the amplitude of both.
+  float rotRad = rot * (PI / 180.0) * amt;
+  float scale = mix(1.0, sc, amt);
+  // pure transform rock: sample the picture at the inverse-transformed uv.
+  vec2 p = centred(uv) / scale;
+  vec2 q = rot2(p, -rotRad);
+  vec3 c = getColor(fold(uncentred(q))).rgb;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,39 +9,47 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Convergence pulse, clearly mid-flight at t ~ 0.45.
-  float conv = ease(0.5 + 0.5 * sin(time * 1.4));
-  float pull = conv * amount;
-
-  vec2 p = centred(uv);
-
-  // Base plate: gentle zoom toward the centre; centre stays the stable hero.
-  float z = 1.0 + 0.10 * pull;
-  vec3 c = getColor(fold(uncentred(p / z))).rgb;
-
-  // Tilted photo panels around the periphery, long axes aimed at the centre,
-  // sliding inward as the effect converges.
-  for (int i = 0; i < 4; i++) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = clamp(progress, 0.0, 1.0);
+  float conv = ease(p);
+  vec2 pc = centred(uv);
+  // Dark stage behind the collage.
+  vec3 c = vec3(0.028, 0.028, 0.034);
+  // 8 bordered frames assembling into a 3-column grid collage.
+  for (int i = 0; i < 8; i++) {
     float fi = float(i);
-    float ang = 2.2 + fi * 1.35;
-    vec2 dir = vec2(cos(ang), sin(ang));
-    float rad = 0.30 + 0.12 * hash11(fi * 3.3 + 0.7);
-    vec2 pc = dir * vec2(rad * ratio, rad) * (1.0 - 0.42 * pull);
-    float a = atan(dir.y, dir.x) + 1.5707963;
-    float scl = 0.85 + 0.35 * pull;
-    float hw = 0.075 * ratio * scl;
-    float hh = 0.115 * scl;
-    vec2 q = rot2(p - pc, -a);
-    vec2 lq = q / vec2(hw, hh);
+    float col = mod(fi, 3.0);
+    float row = floor(fi / 3.0);
+    vec2 target = vec2((col + 0.5) / 3.0, (row + 0.5) / 3.0);
+    vec2 targetC = (target - 0.5) * vec2(ratio, 1.0);
+    // Random start pose: position, rotation, scale 0.2..1.5.
+    float h1 = hash11(fi * 3.7 + 0.3);
+    float h2 = hash11(fi * 5.1 + 1.7);
+    float h3 = hash11(fi * 7.9 + 2.9);
+    vec2 startC = (vec2(h1, h2) - 0.5) * vec2(ratio, 1.0) * 1.6;
+    float startRot = (h3 - 0.5) * 6.28318;
+    float startScale = mix(0.2, 1.5, hash11(fi * 9.3 + 4.1));
+    // Interpolate to the grid target with smoothstep.
+    vec2 ctr = mix(startC, targetC, conv);
+    float rot = mix(startRot, 0.0, conv);
+    float scl = mix(startScale, 1.0, conv);
+    // Ambient drift so frames never sit perfectly still.
+    ctr += vec2(sin(time * 1.3 + fi * 2.1), cos(time * 1.1 + fi * 1.7)) * 0.012 * amt;
+    rot += sin(time * 0.9 + fi) * 0.03 * amt;
+    // Frame half-size: a grid cell minus gap, in height units.
+    vec2 hlf = vec2(0.155 * ratio, 0.155) * scl;
+    vec2 q = rot2(pc - ctr, -rot);
+    vec2 lq = q / hlf;
     float m = max(abs(lq.x), abs(lq.y));
-    float cov = 1.0 - smoothstep(0.96, 1.0, m);
-    if (cov > 0.001) {
-      // Panel shows a zoomed crop of the picture, framed like a polaroid.
-      vec2 home = vec2(0.5) + dir * 0.18;
-      vec3 pcol = getColor(fold(home + q * 1.7)).rgb;
-      float border = smoothstep(0.80, 0.90, m);
-      pcol = mix(pcol, vec3(0.94, 0.92, 0.88), border * 0.85);
-      c = mix(c, pcol, cov);
+    float cov = 1.0 - smoothstep(0.97, 1.0, m);
+    if (cov > 0.002) {
+      // The frame samples its own cell region of the source.
+      vec2 cellUv = target + vec2(lq.x, lq.y) * 0.155;
+      vec3 pcol = getColor(fold(cellUv)).rgb;
+      // 0.02-wide gray border.
+      float border = smoothstep(0.80, 0.92, m);
+      pcol = mix(pcol, vec3(0.9), border * 0.9);
+      c = mix(c, pcol, cov * amt);
     }
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);

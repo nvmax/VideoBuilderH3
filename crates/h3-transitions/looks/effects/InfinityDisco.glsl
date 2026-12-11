@@ -9,12 +9,65 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  vec2 cell = floor(uv * vec2(ratio, 1.0) * 8.0);
-  float h = hash21(cell + floor(time * 1.6));
-  vec3 tc = hsv2rgb(vec3(fract(h), 0.8, 1.0));
-  float on = step(0.5, fract(h * 7.0 + time * 1.6));
-  float tile = smoothstep(0.45, 0.35, max(abs(fract(uv.x * ratio * 8.0) - 0.5), abs(fract(uv.y * 8.0) - 0.5)));
-  c = mix(c, tc, tile * on * amount * 0.7);
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = clamp(progress, 0.0, 1.0);
+  vec2 pc = centred(uv);
+  // Activation fade-in.
+  float act = smoothstep(0.0, 0.35, p);
+  // Depth-blurred background image.
+  float depth = 0.5 + 0.5 * sin(pc.y * 3.0 + time * 0.8);
+  vec3 c = blurDisc(uv, 0.008 + 0.02 * depth * amt).rgb;
+  // Lemniscate distance field centred at (0.5,0.5), loopScale 0.35.
+  float a = 0.35;
+  float rot = p * 2.0 * PI + time * 0.4;
+  float twist = time * 1.2;
+  float dMin = 10.0;
+  float depthAt = 0.0;
+  for (int k = 0; k < 30; k++) {
+    float t = float(k) / 30.0 * 2.0 * PI;
+    float s = sin(t), co = cos(t);
+    float den = 1.0 + s * s;
+    vec2 curve = vec2(a * co / den, a * s * co / den);
+    curve.y += 0.03 * sin(t * 3.0 + twist);
+    curve = rot2(curve, rot);
+    float d = length(pc - curve);
+    if (d < dMin) { dMin = d; depthAt = s; }
+  }
+  // Ribbon: thickness 0.08, white core, violet<->cyan by depth.
+  float core = smoothstep(0.028, 0.0, dMin);
+  vec3 violet = vec3(0.55, 0.2, 1.0);
+  vec3 cyan = vec3(0.2, 0.9, 1.0);
+  vec3 ribbonCol = mix(violet, cyan, 0.5 + 0.5 * depthAt);
+  ribbonCol = mix(ribbonCol, vec3(1.0), core * 0.85);
+  // Layered glow: core / outer / aura, glowStrength 1.2.
+  float outer = exp(-dMin * dMin / 0.004);
+  float aura = exp(-dMin * dMin / 0.05);
+  vec3 glow = ribbonCol * core * 1.2 + ribbonCol * outer * 0.7 + ribbonCol * aura * 0.35;
+  // Flowing particles along the path plus ribbon trails.
+  float particles = 0.0;
+  float trails = 0.0;
+  for (int k = 0; k < 7; k++) {
+    float fk = float(k);
+    float u = fract(hash11(fk * 3.3 + 0.7) + time * (0.25 + 0.1 * hash11(fk * 7.1)));
+    float t = u * 2.0 * PI;
+    float s = sin(t), co = cos(t);
+    float den = 1.0 + s * s;
+    vec2 curve = vec2(a * co / den, a * s * co / den);
+    curve.y += 0.03 * sin(t * 3.0 + twist);
+    curve = rot2(curve, rot);
+    float d = length(pc - curve);
+    particles += smoothstep(0.018, 0.0, d);
+    for (int j = 1; j <= 4; j++) {
+      float tj = t - float(j) * 0.12;
+      float sj = sin(tj), cj = cos(tj);
+      float denj = 1.0 + sj * sj;
+      vec2 curvJ = vec2(a * cj / denj, a * sj * cj / denj);
+      curvJ = rot2(curvJ, rot);
+      trails += smoothstep(0.03, 0.0, length(pc - curvJ)) * (1.0 - float(j) / 5.0) * 0.4;
+    }
+  }
+  c += glow * amt * act;
+  c += mix(violet, cyan, 0.5) * particles * 1.4 * amt * act;
+  c += ribbonCol * trails * 0.5 * amt * act;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

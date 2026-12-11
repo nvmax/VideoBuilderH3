@@ -9,39 +9,44 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-
-  // Faded 70s film grade: milky lifted blacks, dusty desaturated midtones,
-  // cool shadows with warm amber skin, flat contrast, fine grain, soft vignette.
-  vec3 graded = applyLook(c, uv,
-      0.06,                          // exposure
-     -0.20,                          // contrast (flat, print-like)
-     -0.34,                          // saturation (dusty)
-      0.30,                          // temperature (warm bias)
-     -0.04,                          // tint
-     -0.10,                          // highlights (tamed)
-      0.24,                          // shadows (lifted, milky)
-      0.34,                          // fade
-      1.07,                          // gamma
-      vec3(0.10, 0.14, 0.17),        // cool shadow tone
-      vec3(1.00, 0.84, 0.66),        // warm amber highlight tone
-      0.34,                          // tone amount
-      0.0,                           // mono
-      vec3(0.33, 0.33, 0.33),
-      0.30,                          // vignette
-      0.36);                         // grain
-  c = mix(c, graded, amount);
-
-  // Old-projector flicker.
-  c *= 1.0 + 0.022 * amount * sin(time * 7.3) * sin(time * 3.1);
-
-  // A breath of warm leak breathing in from one side.
-  float leak = exp(-pow((uv.x - (0.10 + 0.05 * sin(time * 0.55))) * 3.2, 2.0));
-  c += vec3(0.95, 0.55, 0.28) * leak * 0.10 * amount * (0.65 + 0.35 * sin(time * 0.8));
-
-  // Extra lifted blacks so the print never reaches true black.
-  float l = luma(c);
-  c = mix(c, vec3(0.165, 0.160, 0.152), 0.22 * amount * (1.0 - smoothstep(0.0, 0.45, l)));
-
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // funcexp-style weight spikes on the loop (width ~0.5s) at lt=0.05 and
+  // lt=0.55, standing in for the package's t=0/3/7 bursts.
+  float d1 = lt - 0.05; d1 = d1 - floor(d1);
+  float d2 = lt - 0.55; d2 = d2 - floor(d2);
+  float w1 = exp(-d1 * d1 * 90.0);
+  float w2 = exp(-d2 * d2 * 90.0);
+  float wEnv = clamp(w1 + w2, 0.0, 1.0);
+  // fast high-freq hash noise, re-rolled every tick (45 ticks per loop).
+  float tick = floor(lt * 45.0);
+  float fastN = hash21(floor(uv * vec2(ratio, 1.0) * vec2(160.0, 90.0)) + tick * 7.31);
+  float slowN = vnoise(uv * 4.0 + vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 2.0);
+  // (1) vertical roll: uv.y shifted by the weight burst times fast noise.
+  float roll = wEnv * (0.30 + 0.70 * fastN) * A;
+  vec2 suv = vec2(uv.x, fract(uv.y - roll * 0.10));
+  // (2) cubic noise-wave distortion: noise^3 * distortion^2 with a sine surge.
+  vec2 drift = vec2(cos(lt * 6.2831853), sin(lt * 6.2831853)) * 2.0;
+  float wave = vnoise(vec2(suv.y * 6.0, suv.x * 1.5) + drift + 3.5);
+  float surge = 1.0 + 3.0 * pow(abs(sin(lt * 6.2831853)), 8.0);
+  float dist = wave * wave * wave * 0.020 * surge * A;
+  suv.x = fract(suv.x + dist);
+  // (3) diagonal RGB tear at -33.2 deg, gated by a 1.5s-step sine and the bursts.
+  vec2 tearDir = vec2(0.8373, 0.5470);
+  float gate = step(0.5, fract(lt * 2.0)) * (0.4 + 0.6 * wEnv);
+  float tearAmt = 0.012 * gate * A;
+  vec3 c;
+  c.r = getColor(fold(suv + tearDir * tearAmt)).r;
+  c.g = getColor(fold(suv)).g;
+  c.b = getColor(fold(suv - tearDir * tearAmt)).b;
+  // (5) block snow bursts scaled by the weight envelope and slow noise.
+  float snow = step(0.86 - 0.10 * slowN, hash21(floor(uv * vec2(ratio, 1.0) * vec2(200.0, 120.0)) + tick * 3.77));
+  c += vec3(snow) * wEnv * A * 0.85;
+  // (4) 800-cycle scanline mix at 0.4 strength.
+  float sc = 0.5 + 0.5 * sin(suv.y * 800.0 * 6.2831853);
+  c *= mix(1.0, sc, 0.4 * A);
+  // faint grain only - no tone, saturation or leak ops.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 420.0) + tick * 11.7);
+  c += (grain - 0.5) * 0.05 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

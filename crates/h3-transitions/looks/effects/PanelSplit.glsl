@@ -9,12 +9,61 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(2.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(3.0)) - 0.5);
-  float border = smoothstep(0.02, 0.02 * 0.35, min(gx, gy));
-  float cell = hash21(vec2(floor(uv.x * float(2.0)), floor(uv.y * float(3.0))));
-  c = mix(c, vec3(0.03), border * amount);
-  c = mix(c, c * vec3(1.0, 1.0, 1.0) * (0.85 + 0.3 * cell), (1.0 - border) * amount * 0.4);
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
+  float t = loopT * 2.9;
+  vec3 bg = vec3(0.102, 0.118, 0.141); // 0x1A1E24
+  // Gap tween 0->0.18 (1050ms delayed 350) then back to 0 (delayed 1400).
+  float gap = 0.18 * smoothstep(0.35, 1.4, t) * (1.0 - smoothstep(1.4, 2.45, t)) * amt;
+  // Chromatic wave (periodic, zero at both loop ends) plus glitch spikes.
+  float chrom = 0.1 * (0.5 - 0.5 * cos(loopT * 12.5663706)) + 0.22 * step(0.5, hash11(floor(t * 3.0))) * step(t, 1.0);
+  // LumiFlicker global modulation.
+  float flick = 1.0 + (hash11(floor(loopT * 90.0)) - 0.5) * 0.2 * amt;
+  vec2 p = centred(uv);
+  vec3 c = bg;
+  for (int row = 0; row < 4; row++) {
+    for (int col = 0; col < 4; col++) {
+      float fr = float(row);
+      float fc = float(col);
+      // Tile centre and half-size for a real 4x4 grid.
+      vec2 tc = vec2((fc * 0.25 - 0.375) * ratio, fr * 0.25 - 0.375);
+      tc += vec2((fc - 1.5), -(fr - 1.5)) * gap * 0.5;
+      vec2 halfS = vec2(ratio * 0.125, 0.125) * (1.0 - gap * 0.4);
+      // Per-tile 3D rotation tweens with sign variants and column lag.
+      float lag = fc * 0.08;
+      float rt = clamp((t - lag) / 1.35, 0.0, 1.0);
+      float sw = sin(rt * 3.14159265);
+      float sgn = mod(fc + fr, 2.0) * 2.0 - 1.0;
+      float rx = (18.0 + 17.0 * hash11(fc * 3.1 + fr * 7.7)) * 0.0174533 * sw * sgn;
+      float ry = (35.0 * hash11(fc * 5.3 + fr * 2.1) - 17.0) * 0.0174533 * sw;
+      float rz = (12.0 * hash11(fc * 1.7 + fr * 4.3) - 6.0) * 0.0174533 * sw;
+      vec2 d = p - tc;
+      d = rot2(d, rz);
+      d.x *= cos(ry);
+      d.y += d.x * sin(rx) * 0.3;
+      d *= 1.0 / (1.0 + 0.3 * sw * hash11(fc + fr));
+      vec2 ad = abs(d);
+      float inTile = step(ad.x, halfS.x) * step(ad.y, halfS.y);
+      vec2 tuv = d / halfS * 0.5 + 0.5;
+      // Each tile samples its own uv cell (uvScale 0.25, per-cell offset).
+      vec2 suv = vec2(fc, fr) * 0.25 + tuv * 0.25;
+      // Radial chromatic aberration fringing.
+      vec2 dir = tuv - 0.5;
+      vec2 coff = dir * chrom * 0.02 * amt;
+      vec3 tc3;
+      tc3.r = getColor(fold(suv + coff)).r;
+      tc3.g = getColor(fold(suv)).g;
+      tc3.b = getColor(fold(suv - coff)).b;
+      // Brightness and red-bias modulation.
+      float bright = 0.85 + 0.30 * hash21(vec2(fc, fr)) + 0.18 * step(0.7, hash11(floor(t * 2.0) + fc));
+      float redBias = (bright - 1.0) * 0.32;
+      tc3 *= bright * flick;
+      tc3.r *= (1.0 + redBias);
+      // Grayscale mix.
+      float tl = luma(tc3);
+      tc3 = mix(tc3, vec3(tl), 0.3 * amt);
+      c = mix(c, tc3, inTile * amt);
+    }
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

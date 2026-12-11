@@ -7,15 +7,25 @@
 
 // @param How shaky the camera is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param Plane depth; maps -9..9 to a brightness multiplier of 0.42..1.18
+uniform float worldZ; // = 0.0 (-9.0 .. 9.0)
 
 vec4 effect(vec2 uv) {
-  // Horizontal RGB split: red drifts one way and blue the other while green stays near
-  // centre, the anaglyph colour fringe of the reference. The split breathes with time.
-  float pulse = 0.65 + 0.35 * sin(time * 1.8);
-  vec2 off = vec2(0.05 * amount * pulse, 0.012 * amount * sin(time * 1.3));
-  float cr = getColor(fold(uv + off)).r;
-  float cg = getColor(fold(uv + off * 0.3)).g;
-  float cb = getColor(fold(uv - off)).b;
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // horizontal chromatic split: red sampled one way, blue the other, green
+  // EXACTLY centred. Split strength swells chromaBase -> chromaMax -> chromaBase
+  // across the loop as sin(progress*PI), scaled to ~0.04..0.08 of frame width
+  // divided by ratio. A subtle whole-cycle shimmer keeps the frame alive.
+  float chroma = 0.04 + (0.08 - 0.04) * sin(progress * PI);
+  float off = chroma / ratio * A * (1.0 + 0.04 * sin(lt * 6.2831853 * 2.0));
+  vec2 dv = vec2(off, 0.0);
+  float cr = getColor(fold(uv + dv)).r;
+  float cg = getColor(uv).g;
+  float cb = getColor(fold(uv - dv)).b;
   vec3 c = vec3(cr, cg, cb);
+  // worldZ brightness mapping: -9..9 -> 0.42..1.18 (x0.80 at default worldZ=0).
+  float bri = 0.80 + worldZ * 0.0422222;
+  c *= bri;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

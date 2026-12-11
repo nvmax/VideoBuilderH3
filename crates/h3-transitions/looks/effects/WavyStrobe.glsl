@@ -9,17 +9,49 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float a = amount;
-  // liquid horizontal ripple: two travelling sine waves
-  float w = sin(uv.y * 22.0 + time * 5.0) * 0.035
-          + sin(uv.y * 9.0 - time * 3.2) * 0.022;
-  w *= a;
-  vec3 c = getColor(fold(uv + vec2(w, 0.0))).rgb;
-  // strobe: widened periodic flash (clearly non-zero at t=0.45)
-  float pulse = 0.5 + 0.5 * sin(time * 5.0 + uv.y * 1.5);
-  pulse *= pulse;
-  c = mix(c, vec3(1.0), pulse * 0.38 * a);
-  // faint cool shimmer riding the wave crests
-  c += vec3(0.05, 0.06, 0.09) * (0.5 + 0.5 * sin(uv.y * 22.0 + time * 5.0)) * a * 0.5;
+  float amt = clamp(amount, 0.0, 1.0);
+  // Discrete rise/fall strobe tweens: rise 100ms Sinusoidal.Out, fall 100ms
+  // Sinusoidal.In, repeating at delays across a 3000ms cycle.
+  float loopT = fract(time / 3.0);
+  float env = 0.0;
+  for (int k = 0; k < 6; k++) {
+    float start = 0.30 / 3.0 + float(k) * 0.5 / 3.0;
+    float x = loopT - start;
+    if (x < 0.0) x += 1.0;
+    float rise = 0.1 / 3.0;
+    float fall = 0.1 / 3.0;
+    if (x < rise) {
+      env = max(env, sin((x / rise) * PI * 0.5));
+    } else if (x < rise + fall) {
+      env = max(env, cos(((x - rise) / fall) * PI * 0.5));
+    }
+  }
+  env *= amt;
+  // 120 quantized horizontal lines, each shifted by the strobe stretch.
+  float line = floor(uv.y * 120.0);
+  float stretch = sin(line * 80.0 + time * 60.0) * 0.035 * env;
+  vec2 suv = vec2(uv.x + stretch, uv.y);
+  // Base plane over dark 0x1A1A1A.
+  vec3 c = getColor(fold(suv)).rgb;
+  vec3 bg = vec3(0.102);
+  // Where the shift pushes outside the picture, the dark stage shows.
+  float off = 1.0 - inside(suv);
+  c = mix(c, bg, off * env);
+  // 9-tap gaussian blur pulse, radius up to 6 lines (inline, blur/6 mixed).
+  float blurR = env * 6.0 / 270.0;
+  vec2 bst = vec2(blurR, 0.0);
+  vec3 bl = getColor(fold(uv)).rgb * 0.2270270;
+  bl += (getColor(fold(uv + bst * 1.0)).rgb + getColor(fold(uv - bst * 1.0)).rgb) * 0.1945946;
+  bl += (getColor(fold(uv + bst * 2.0)).rgb + getColor(fold(uv - bst * 2.0)).rgb) * 0.1216216;
+  bl += (getColor(fold(uv + bst * 3.0)).rgb + getColor(fold(uv - bst * 3.0)).rgb) * 0.0540541;
+  bl += (getColor(fold(uv + bst * 4.0)).rgb + getColor(fold(uv - bst * 4.0)).rgb) * 0.0162162;
+  c = mix(c, bl, env * 0.6);
+  // Edge-bloom pulse up to 1.2.
+  vec2 pc = centred(uv);
+  float edgeBloom = smoothstep(0.25, 0.75, length(pc * 2.0)) * env * 1.2;
+  c += vec3(0.8, 0.9, 1.0) * edgeBloom * 0.4;
+  // Ambient grain re-roll so the frame never sits perfectly still.
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 220.0) + floor(time * 16.0) * 3.7);
+  c += (grain - 0.5) * 0.04 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

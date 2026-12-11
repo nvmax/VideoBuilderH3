@@ -9,9 +9,30 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  // Hard-edged vertical wipe line at 30% (feather 0, rotation 90deg).
+  float cut = 0.3;
+  // Ambient drift of the cut line so the frame is never frozen.
+  cut += 0.004 * sin(time * 2.0) * amt;
   vec3 c = getColor(uv).rgb;
-  float side = step(0.5, uv.x + 0.02 * sin(time * 3.0));
-  float f = pow(max(0.0, sin(time * 1.6)), 5.0);
-  c = mix(c, vec3(1.0), side * f * amount);
+  // Solid-colour fill over the wiped region at ~0.57 opacity, Normal blend.
+  vec3 fillCol = vec3(0.92, 0.96, 1.0);
+  float right = step(cut, uv.x);
+  c = mix(c, fillCol, right * 0.57 * amt);
+  // Stacked secondary wipes/fills at offset edges, lower opacity.
+  for (int k = 1; k < 6; k++) {
+    float fk = float(k);
+    float edge = cut + (fk - 3.0) * 0.015 + 0.003 * sin(time * 1.5 + fk);
+    float side = step(edge, uv.x);
+    vec3 col = fk < 2.5 ? vec3(1.0, 0.85, 0.7) : vec3(0.7, 0.9, 1.0);
+    float a = 0.57 * amt * (0.25 - fk * 0.03);
+    c = mix(c, col, side * a);
+  }
+  // Hard bright edge line at the cut (the wipe boundary itself).
+  float edgeLine = 1.0 - smoothstep(0.0, 0.004, abs(uv.x - cut));
+  c = mix(c, vec3(1.0), edgeLine * 0.8 * amt);
+  // Ambient shimmer on the fill so it breathes.
+  float shimmer = 0.5 + 0.5 * sin(time * 4.0 + uv.x * 8.0);
+  c += fillCol * right * shimmer * 0.06 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

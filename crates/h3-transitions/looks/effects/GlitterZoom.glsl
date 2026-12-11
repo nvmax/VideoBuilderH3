@@ -9,18 +9,54 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float z = 1.0 + 0.25 * pow(max(0.0, sin(time * 1.5)), 3.0) * amount;
-  vec2 p = centred(uv);
-  vec3 c = getColor(fold(uncentred(p * z))).rgb;
-  for (int i = 0; i < 30; i++) {
-    float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    vec2 gp = (vec2(h1, h2) * 2.0 - 1.0) * 0.5 * vec2(ratio, 1.0);
-    float tw = pow(max(0.0, sin(time * (4.0 + h3 * 6.0) + h1 * 20.0)), 3.0);
-    float d = length(p - gp);
-    c += vec3(1.0, 0.95, 0.8) * exp(-d * d / 0.0004) * tw * amount;
+  float amt = clamp(amount, 0.0, 1.0);
+  float p = clamp(progress, 0.0, 1.0);
+  vec2 pc = centred(uv);
+  // easeBackOut zoom punch, zoomStrength 0.55, looping over 2.4s.
+  float zp = fract(time / 2.4);
+  float eb = 1.0 + 2.70158 * pow(zp - 1.0, 3.0) + 1.70158 * pow(zp - 1.0, 2.0);
+  float z = 1.0 + 0.55 * eb * amt;
+  vec3 c = getColor(fold(uncentred(pc / z))).rgb;
+  // Saturation 0.88.
+  c = mix(vec3(luma(c)), c, 0.88);
+  float r = length(pc);
+  vec3 warm = vec3(1.0, 0.95, 0.85);
+  // Expanding radial energy rings: ringFront + ringTrail gaussians.
+  float wave = fract(time / 1.2) * 1.1;
+  float ringFront = exp(-28.0 * (r - wave) * (r - wave));
+  float ringTrail = exp(-28.0 * (r - wave + 0.16) * (r - wave + 0.16)) * 0.5;
+  c += warm * (ringFront + ringTrail) * 0.55 * amt;
+  // Sparkles fade after progress 0.55.
+  float sparkleFade = 1.0 - smoothstep(0.55, 0.85, p);
+  // Polar-grid sparkle stars: cross + diagonal shapes gated per cell.
+  float glow = 0.0;
+  float halo = 0.0;
+  for (int ring = 0; ring < 4; ring++) {
+    float fr = float(ring);
+    float rad = 0.16 + fr * 0.17;
+    int n = int(6.0 + fr * 4.0);
+    for (int k = 0; k < 14; k++) {
+      if (k >= n) break;
+      float fk = float(k);
+      float rnd = hash11(fr * 13.7 + fk * 7.3 + 0.5);
+      float gate = smoothstep(0.58, 0.98, rnd);
+      float ang = fk / float(n) * 6.28318 + fr * 0.6 + time * (0.3 + 0.2 * rnd);
+      vec2 sp = vec2(cos(ang), sin(ang)) * rad;
+      vec2 d = pc - sp;
+      float tw = pow(max(0.0, sin(time * (5.0 + rnd * 6.0) + rnd * 20.0)), 3.0);
+      float ax = abs(d.x), ay = abs(d.y);
+      float crossS = smoothstep(0.012, 0.0, min(ax, ay)) * smoothstep(0.05, 0.0, length(d));
+      vec2 dd = rot2(d, 0.7853981);
+      float diagS = smoothstep(0.010, 0.0, min(abs(dd.x), abs(dd.y))) * smoothstep(0.04, 0.0, length(d));
+      float star = max(crossS, diagS * 0.8);
+      float radGate = 1.0 - smoothstep(0.3, 0.75, rad);
+      float g = star * gate * tw * radGate;
+      glow += g;
+      halo += exp(-dot(d, d) / 0.002) * gate * tw * radGate;
+    }
   }
+  // Core stars plus a 4-tap-style bloom halo, glowStrength 0.45.
+  c += warm * glow * 0.9 * amt * sparkleFade;
+  c += warm * halo * 0.45 * amt * sparkleFade;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,22 +9,50 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float N = 14.0;
-  float fy = uv.y * N;
-  float strip = floor(fy);
-  float f = fract(fy);
-  float h = hash11(strip * 7.31 + 1.7);
-  float anim = 0.5 + 0.5 * sin(time * 2.1 + strip * 1.9);
-
-  // Diagonal shear: bands slide right toward the top, plus per-strip jitter.
-  float shear = uv.y * uv.y * 0.30 * amount
-              + (h - 0.5) * 0.10 * amount
-              + anim * 0.05 * amount * uv.y;
-  vec3 c = getColor(fold(vec2(uv.x - shear, uv.y))).rgb;
-
-  // Where displacement is strong, slice boundaries open into pale-sky gaps.
-  float edge = 1.0 - smoothstep(0.02, 0.10, min(f, 1.0 - f));
-  float gap = edge * smoothstep(0.05, 0.18, abs(shear));
-  c = mix(c, vec3(0.88, 0.86, 0.90), gap * 0.85);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // diagonal segment coordinate: 18 segments cut at a fixed slope.
+  float diag = (uv.x - 0.5) * ratio + 0.5 + uv.y * 1.2;
+  float segF = diag * 18.0;
+  float seg = floor(segF);
+  float parity = mod(seg, 2.0);
+  float dirn = parity * 2.0 - 1.0;
+  // core pulse: sin-window over the middle ~65% of the loop, raised to 1.35,
+  // gated by soft in/out ramps.
+  float win = clamp((lt - 0.20) / 0.65, 0.0, 1.0);
+  float gate = smoothstep(0.20, 0.24, lt) * (1.0 - smoothstep(0.85, 0.89, lt));
+  float corePulse = pow(sin(win * PI), 1.35) * gate;
+  // ambient per-segment jitter (whole cycles) so the frame moves even when the
+  // pulse is idle.
+  float jitter = sin(lt * 6.2831853 * 2.0 + seg * 1.9) * 0.004 * A;
+  float slide = dirn * (0.08 * corePulse + jitter) * A;
+  vec2 suv = fold(vec2(uv.x - slide, uv.y));
+  vec3 c = getColor(suv).rgb;
+  // desaturate the whole picture toward luma, scaled with the pulse.
+  float l = luma(c);
+  c = mix(c, vec3(l), 0.72 * (0.35 + 0.65 * corePulse) * A);
+  // brighten segment boundary lines (edge boost) instead of pale gaps.
+  float f = fract(segF);
+  float edge = 1.0 - smoothstep(0.0, 0.06, min(f, 1.0 - f));
+  c += vec3(0.9, 0.95, 1.0) * edge * 0.30 * A * (0.5 + 0.5 * corePulse);
+  // three phase windows inside the pulse.
+  // shadow: counter-shifted min-blend (0.20-0.417).
+  float shWin = smoothstep(0.20, 0.24, lt) * (1.0 - smoothstep(0.38, 0.417, lt));
+  vec3 shadowSrc = getColor(fold(vec2(uv.x + dirn * 0.03 * corePulse, uv.y))).rgb;
+  c = mix(c, min(c, shadowSrc), shWin * A);
+  // glow: 4-tap cross glow max-blended (0.417-0.633).
+  float glWin = smoothstep(0.417, 0.45, lt) * (1.0 - smoothstep(0.60, 0.633, lt));
+  vec2 go = vec2(0.010 / ratio, 0.010);
+  vec3 glow = getColor(fold(suv + vec2(go.x, 0.0))).rgb
+            + getColor(fold(suv - vec2(go.x, 0.0))).rgb
+            + getColor(fold(suv + vec2(0.0, go.y))).rgb
+            + getColor(fold(suv - vec2(0.0, go.y))).rgb;
+  glow *= 0.25;
+  c = max(c, glow * (0.6 + 0.4 * corePulse));
+  c = mix(c, glow, glWin * 0.35 * A);
+  // layer shift: back-layer sample mixed 35% at opposite shift (0.633-0.85).
+  float lsWin = smoothstep(0.633, 0.66, lt) * (1.0 - smoothstep(0.82, 0.85, lt));
+  vec3 back = getColor(fold(vec2(uv.x + dirn * 0.035, uv.y))).rgb;
+  c = mix(c, back, lsWin * 0.35 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

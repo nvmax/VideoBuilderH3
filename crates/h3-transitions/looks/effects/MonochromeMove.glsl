@@ -9,9 +9,36 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time / 3.0);
   vec3 c = getColor(uv).rgb;
-  vec3 graded = applyLook(c, uv, 0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.0, 0.0, 0.0), vec3(1.0, 1.0, 1.0), 0.0, 1.0, vec3(0.33, 0.33, 0.33), 0.25, 0.0);
-  c = mix(c, graded, amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  // Glitch-signal chain: unsharp mask sharpen.
+  vec2 o = vec2(0.0035 / ratio, 0.0035);
+  vec3 blur4 = (getColor(fold(uv + vec2(o.x, 0.0))).rgb + getColor(fold(uv - vec2(o.x, 0.0))).rgb
+              + getColor(fold(uv + vec2(0.0, o.y))).rgb + getColor(fold(uv - vec2(0.0, o.y))).rgb) * 0.25;
+  c = clamp(c + (c - blur4) * 1.2 * amt, vec3(0.0), vec3(1.0));
+  // 8x8 LUT filter around intensity 1.5 via the look grade.
+  c = applyLook(c, uv, 0.0, 0.35 * amt, 0.15 * amt, 0.0, 0.0, 0.0, 0.0, 0.0, 1.08,
+                vec3(0.0), vec3(1.0), 0.0, 0.0, vec3(0.33), 0.0, 0.0);
+  // Edge-detected signal band plus colour noise.
+  float e = edgeAt(uv, 0.004);
+  float band = smoothstep(0.25, 0.7, e);
+  float n = hash21(floor(uv * vec2(ratio, 1.0) * 180.0) + floor(loopT * 72.0));
+  c += (n - 0.5) * 0.06 * amt;
+  c += vec3(0.10, 0.0, 0.12) * band * amt;
+  // Grayscale halftone: black dots on white at frequency ~10.
+  float g = luma(c);
+  vec2 hq = uv * vec2(ratio, 1.0) * 10.0;
+  vec2 cell = floor(hq);
+  vec2 fc = fract(hq) - 0.5;
+  float d = length(fc);
+  vec2 cuv = (cell + 0.5) / (vec2(ratio, 1.0) * 10.0);
+  float cl = luma(getColor(fold(cuv)).rgb);
+  cl = clamp(cl + 0.1, 0.0, 1.0); // dotsLighten 0.1
+  float radius = sqrt(clamp(1.0 - cl, 0.0, 1.0)) * 0.62;
+  float dotField = smoothstep(radius + 0.1, radius - 0.1, d); // dotsSharpen 0.1
+  vec3 halftone = mix(vec3(1.0), vec3(0.0), dotField);
+  halftone = mix(halftone, vec3(1.0), band * 0.3 * amt * step(0.5, n));
+  vec3 outc = mix(c, halftone, amt);
+  return vec4(clamp(outc, 0.0, 1.0), 1.0);
 }

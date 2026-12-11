@@ -17,6 +17,10 @@ uniform float size; // = 0.032 (0.008 .. 0.04)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // Four-pointed diffraction spike stars at fixed hashed positions: exp
+  // falloff along two perpendicular axes plus a small round core. Only a
+  // sine twinkle gate moves them - no falling phase, no sway.
   for (int i = 0; i < 50; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -25,18 +29,37 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float mask = exp(-r * r / (sz * sz * 0.45));
-    vec3 col = hsv2rgb(vec3(fract(h1 * 3.0 + time * 0.25), 0.85, 1.0));
-    float alpha = clamp(mask, 0.0, 1.0) * (0.5 + 0.5 * pow(max(0.0, sin(time * (4.0 + h3 * 6.0) + h1 * 20.0)), 2.0)) * (0.6 + 0.4 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float x = (h1 - 0.5) * ratio * 0.94;
+    float y = (h2 - 0.5) * 0.90;
+    float sz = size * (0.55 + 1.10 * depth);
+    // twinkle: whole cycles per loop, rate driven by the fall setting.
+    float rate = 2.0 + floor(fall * 120.0) + floor(h3 * 4.0);
+    float tw = pow(0.5 + 0.5 * sin(lt * 6.2831853 * rate + h1 * 20.0), 2.0);
+    vec2 q = p - vec2(x, y);
+    vec2 off = vec2(0.7071, 0.7071) * sz * 0.30;
+    // spike mask sampled at slightly offset uv per channel for cool tip fringing.
+    vec2 qr = q + off;
+    vec2 qb = q - off;
+    float ar = length(qr) / sz;
+    float ag = length(q) / sz;
+    float ab = length(qb) / sz;
+    float mr = exp(-pow(abs(qr.x) * 9.0 / sz, 1.4)) * exp(-pow(abs(qr.y) * 1.6 / sz, 1.4))
+             + exp(-pow(abs(qr.y) * 9.0 / sz, 1.4)) * exp(-pow(abs(qr.x) * 1.6 / sz, 1.4))
+             + exp(-ar * ar * 6.0);
+    float mg = exp(-pow(abs(q.x) * 9.0 / sz, 1.4)) * exp(-pow(abs(q.y) * 1.6 / sz, 1.4))
+             + exp(-pow(abs(q.y) * 9.0 / sz, 1.4)) * exp(-pow(abs(q.x) * 1.6 / sz, 1.4))
+             + exp(-ag * ag * 6.0);
+    float mb = exp(-pow(abs(qb.x) * 9.0 / sz, 1.4)) * exp(-pow(abs(qb.y) * 1.6 / sz, 1.4))
+             + exp(-pow(abs(qb.y) * 9.0 / sz, 1.4)) * exp(-pow(abs(qb.x) * 1.6 / sz, 1.4))
+             + exp(-ab * ab * 6.0);
+    vec3 spark = vec3(clamp(mr, 0.0, 1.5), clamp(mg, 0.0, 1.5), clamp(mb, 0.0, 1.5));
+    // warm white/cream core with cool cyan/blue/magenta fringing at the tips.
+    vec3 col = spark * vec3(1.0, 0.96, 0.88)
+             + spark * vec3(0.35, 0.65, 1.0) * 0.45
+             + spark * vec3(0.90, 0.40, 1.0) * 0.30;
+    float alpha = clamp(tw * (0.55 + 0.45 * depth), 0.0, 1.0) * alive;
+    // linear dodge over the picture: c = c + base*sparkle, clamped.
+    c = c + c * clamp(col, 0.0, 1.6) * alpha;
   }
-  return vec4(c, 1.0);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,30 +9,54 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float amp = amount;
-  float tick = time * 1.6;
-  // animated drip field hanging from the top edge
-  float drip = 0.0;
-  for (int i = 0; i < 7; i++) {
-    float fi = float(i);
-    float x = 0.06 + 0.88 * hash11(fi * 5.3 + 1.0);
-    float len = 0.10 + 0.26 * (0.5 + 0.5 * sin(tick * (0.8 + 0.6 * hash11(fi * 3.1)) + fi * 2.4));
-    float w = 0.020 + 0.030 * hash11(fi * 7.7);
-    float dx = abs(uv.x - x);
-    float horiz = 1.0 - smoothstep(w * 0.4, w, dx);
-    float vert = smoothstep(1.0 - len - 0.03, 1.0 - len + 0.06, uv.y);
-    drip = max(drip, horiz * vert);
-  }
-  // variable-length vertical melt smear
-  float smear = (0.035 + 0.140 * drip) * amp;
+  float amt = clamp(amount, 0.0, 1.0);
+  // 3s dream cycle; blur radius decays as (1-progress)^(1/0.7).
+  float cyc = fract(time / 3.0);
+  float tI = pow(max(1.0 - cyc, 0.0), 1.0 / 0.7);
+  vec3 orig = getColor(uv).rgb;
+  // Separable weighted gaussian (9 taps per axis, weights .2 down to .02 by
+  // distance) applied as a product kernel over a 9x9 grid; radius scales with
+  // tI and amount.
+  float rad = 0.050 * tI * (0.4 + 0.6 * amt);
   vec3 acc = vec3(0.0);
-  for (int i = 0; i < 9; i++) {
-    float fi = float(i) / 8.0 - 0.5;
-    vec2 suv = vec2(uv.x, uv.y + fi * 2.0 * smear);
-    acc += getColor(fold(suv)).rgb;
+  float wsum = 0.0;
+  for (int j = -4; j <= 4; j++) {
+    float aj = float(abs(j));
+    float wv = aj < 0.5 ? 0.20 : aj < 1.5 ? 0.19 : aj < 2.5 ? 0.17 : aj < 3.5 ? 0.15 : 0.13;
+    for (int k = -4; k <= 4; k++) {
+      float ak = float(abs(k));
+      float wh = ak < 0.5 ? 0.20 : ak < 1.5 ? 0.19 : ak < 2.5 ? 0.17 : ak < 3.5 ? 0.15 : 0.13;
+      vec2 o = vec2(float(k) * rad / ratio, float(j) * rad);
+      acc += getColor(fold(uv + o)).rgb * (wv * wh);
+      wsum += wv * wh;
+    }
   }
-  vec3 c = acc / 9.0;
-  // bright drip tips
-  c += vec3(0.040, 0.035, 0.030) * drip * amp;
+  vec3 bl = acc / wsum;
+  // Energy-weighted bokeh highlight bloom: pow(color,9) over aperture samples.
+  vec3 bok = vec3(0.0);
+  float bsum = 0.0;
+  float bokR = 0.060 * (0.5 + 0.5 * tI);
+  for (int s = 0; s < 32; s++) {
+    float fs = float(s);
+    float a = fs * 2.39996323;
+    float rr = sqrt((fs + 0.5) / 32.0) * bokR;
+    vec2 o = vec2(cos(a), sin(a)) * rr / vec2(ratio, 1.0);
+    vec3 sc = getColor(fold(uv + o)).rgb;
+    float e = pow(max(luma(sc), 0.0), 9.0) * 539.35 + 0.4;
+    bok += sc * e;
+    bsum += e;
+  }
+  bok /= max(bsum, 1e-4);
+  vec3 proc = bl + bok * 0.5 * amt;
+  // Subtle LUT tint and noise grain scaled by the cycle intensity.
+  proc *= vec3(1.02, 1.00, 0.99);
+  float n = hash21(floor(uv * vec2(ratio, 1.0) * 320.0) + floor(cyc * 90.0) * 7.0);
+  proc += (n - 0.5) * 0.05 * luma(orig) * pow(tI, 1.5) * amt;
+  // Output fade envelope smoothstep(0.01,0.045,a) between original and fx,
+  // windowed at the loop ends so the decay envelope never snaps.
+  float a = 0.01 + 0.035 * tI;
+  float win = smoothstep(0.0, 0.06, cyc) * (1.0 - smoothstep(0.94, 1.0, cyc));
+  float fade = smoothstep(0.01, 0.045, a) * win * amt;
+  vec3 c = mix(orig, clamp(proc, 0.0, 1.0), fade);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

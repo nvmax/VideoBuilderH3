@@ -10,24 +10,46 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
-  // Shutter Fold-O: dark vertical slats fold across the picture like shutter
-  // louvres, while the top edge pinches into a notch at the centre.
-  float t2 = fract(time * 0.5);
-  float open = smoothstep(0.0, 0.35, t2) * (1.0 - smoothstep(0.65, 1.0, t2));
-  // Horizontal fold: the top of the picture dips into a notch at the centre.
-  float notch = (1.0 - smoothstep(0.0, 0.5, abs(uv.x - 0.5))) * open * amt;
-  float dip = notch * 0.08 * smoothstep(0.45, 1.0, uv.y);
-  vec3 c = getColor(fold(vec2(uv.x, uv.y + dip))).rgb;
-  // Crease shadow along the fold.
-  c *= 1.0 - smoothstep(0.72, 1.0, uv.y) * notch * 0.5;
-  // Vertical shutter slats, evenly spaced like the reference frame.
-  float nb = 6.0;
-  float sx = fract(uv.x * nb + time * 0.1);
-  float d = abs(sx - 0.5) * 2.0;
-  float halfW = (0.20 + 0.34 * open) * amt;
-  float slat = 1.0 - smoothstep(halfW - 0.06, halfW + 0.04, d);
-  // Slight louver shading: a touch lighter towards the centre of each slat.
-  vec3 slatCol = vec3(0.045) + vec3(0.05, 0.05, 0.06) * (1.0 - d / max(halfW, 0.001));
-  c = mix(c, slatCol, slat * amt * 0.92);
+  // 2000ms shutter cycle.
+  float loopT = fract(time / 2.0);
+  vec3 bg = vec3(0.04, 0.04, 0.06);
+  vec3 c = bg;
+  // 8 vertical slats, staggered by neighbour order.
+  for (int i = 0; i < 8; i++) {
+    float fi = float(i);
+    float order = abs(fi - 3.5);
+    float delay = order * 0.05;
+    float lp = clamp((loopT - delay) / (1.0 - 3.5 * 0.05), 0.0, 1.0);
+    float e = ease(lp);
+    // rotateAmount 0.7 rad about the slat's vertical axis, plus ambient wobble.
+    float angle = 0.7 * e + 0.08 * amt * (0.5 + 0.5 * sin(time * 1.5 + fi));
+    float ca = cos(angle);
+    // Slats converge toward the centre as they rotate.
+    float homeX = (fi + 0.5) / 8.0 - 0.5;
+    float conv = e * 0.6;
+    float cx = homeX * (1.0 - conv);
+    // Slat half-width in uv, compressed by perspective localX/cos(angle).
+    float dx = uv.x - 0.5 - cx;
+    float surfX = dx / max(ca, 0.08);
+    float insideSlat = step(abs(surfX), 1.0 / 16.0) * step(abs(uv.y - 0.5), 0.5);
+    if (insideSlat > 0.5) {
+      // The slat shows its strip of the picture, compressed by the rotation.
+      vec2 suv = vec2(0.5 + cx + surfX, uv.y);
+      vec3 pcol = getColor(fold(suv)).rgb;
+      // Edge shading: darken toward the slat edges (louvres).
+      float edge = smoothstep(0.6, 1.0, abs(surfX) * 16.0);
+      pcol *= 1.0 - edge * 0.55 * amt;
+      // Face brightness from the rotation angle.
+      pcol *= 0.6 + 0.4 * ca;
+      // Cool-white edge highlight shimmer for ambient motion.
+      pcol += vec3(0.5, 0.6, 0.8) * edge * (0.3 + 0.3 * sin(time * 3.0 + fi)) * amt;
+      c = mix(c, pcol, amt);
+    }
+  }
+  // Centre strip closing at the end: stripWidth 0.06 -> 0.
+  float centerClose = smoothstep(0.72, 1.0, loopT);
+  float stripW = 0.06 * (1.0 - centerClose);
+  float strip = step(abs(uv.x - 0.5), stripW);
+  c = mix(c, vec3(0.02), strip * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
