@@ -17,6 +17,29 @@ uniform float size; // = 0.028 (0.006 .. 0.03)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float T = 3.0;
+  float w = fract(time / T);
+  float w0 = 6.2831853 / T;
+  // Soft diagonal light-leak glows: drift slowly sideways and pulse in
+  // brightness (near-vanished at troughs, swelling at peaks), whole cycles
+  // over the loop so the leak pattern is seamless.
+  for (int j = 0; j < 3; j++) {
+    float fj = float(j);
+    float side = (j == 0) ? -1.0 : ((j == 1) ? 1.0 : -0.5);
+    float leakX = side * (0.30 + 0.10 * fj) + 0.12 * sin(2.0 * PI * w + fj * 2.1);
+    float leakY = 0.10 * (fj - 1.0);
+    float pulse = 0.5 + 0.5 * sin(2.0 * PI * w + fj * 1.7);
+    float leak = 0.06 + 0.94 * pulse * pulse;
+    vec2 lq = (p - vec2(leakX, leakY)) / vec2(0.55, 0.10);
+    // diagonal orientation
+    float ca = 0.7071, sa = 0.7071;
+    vec2 rq = vec2(ca * lq.x - sa * lq.y, sa * lq.x + ca * lq.y);
+    float glow = exp(-rq.y * rq.y * 2.0) * exp(-rq.x * rq.x * 0.35);
+    c += vec3(1.0, 0.92, 0.78) * glow * leak * 0.30;
+  }
+  // Faint white dust specks drifting slowly sideways with a gentle weave,
+  // flickering randomly per frame (72 flicker frames per loop, seamless).
+  float flickFrame = floor(w * 72.0);
   for (int i = 0; i < 60; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -25,17 +48,19 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
+    // slow sideways drift with wrap; fall uniform now drives the drift rate
+    float phase = fract(h2 + time * fall * (0.5 + depth) * 0.5);
+    float weave = sin(time * w0 * (1.0 + floor(h3 * 2.0)) + h4 * 20.0) * (0.02 + 0.05 * h2) * sway;
+    float x = (phase * 2.0 - 1.0) * 0.56 * ratio + weave;
+    float y = (h1 * 2.0 - 1.0) * 0.50 + 0.03 * sin(time * w0 * (1.0 + floor(h2 * 2.0)) + h3 * 12.0) * sway;
     float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    // per-frame random flicker
+    float flick = 0.25 + 0.75 * hash21(vec2(fi, flickFrame + depth * 7.0));
+    vec2 q = p - vec2(x, y);
     float r = length(q);
     float mask = exp(-r * r / (sz * sz * 0.45));
     vec3 col = vec3(0.95, 0.97, 1.0);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.4 + 0.3 * depth);
+    float alpha = clamp(mask, 0.0, 1.0) * (0.35 + 0.30 * depth) * flick;
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
   }
   return vec4(c, 1.0);

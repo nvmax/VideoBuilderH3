@@ -10,23 +10,44 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
-  // Seamless Sequence: the picture is split into vertical panels behind black
-  // gaps; each panel replays the same picture at a different point of the
-  // sequence (a shifted sample plus a per-panel smear), like a strip of frames.
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float t3 = fract(time / T) * T;
+  // Global scale-up from a sliver to the full frame, then a cut back to black.
+  float scaleUp = smoothstep(0.0, 1.2, t3);
+  float scale = mix(0.15, 1.0, scaleUp);
+  float toBlack = smoothstep(2.7, 3.0, t3);
+  vec2 suv = (uv - 0.5) / scale + 0.5;
+  // The picture is split into panels that slide, offset and converge.
   float cols = 3.0;
   float fx = uv.x * cols;
   float panel = floor(fx);
   float lx = fract(fx);
-  float gapW = 0.05 + 0.05 * amt;
+  // panels drift left at staggered rates, then converge as they merge
+  float drift = (1.0 - scaleUp) * 0.4;
+  float converge = smoothstep(1.6, 2.6, t3);
+  vec2 offset = vec2(drift * (panel - 1.0) * 0.3,
+                     drift * 0.2 * sin(panel * 2.1 + 1.0 * w0 * time));
+  offset *= (1.0 - converge);
+  // fragmented duplicate panels slide horizontally and vertically against
+  // each other before merging
+  float frag = smoothstep(0.6, 1.2, t3) * (1.0 - converge);
+  vec2 fragOff = vec2(sin(1.0 * w0 * time + panel * 2.1) * 0.10,
+                      cos(1.0 * w0 * time + panel * 1.7) * 0.08) * frag * amt;
+  float gapW = (0.05 + 0.05 * amt) * (1.0 - converge);
   float inPanel = smoothstep(gapW, gapW + 0.03, lx)
                 * (1.0 - smoothstep(1.0 - gapW - 0.03, 1.0 - gapW, lx));
-  // Every panel sits at a different moment of the looping sequence.
-  float phase = fract(time * 0.45 + panel * 0.37);
-  vec2 suv = fold(vec2(lx + phase * 0.5, uv.y));
-  // The smear breathes per panel; later panels read more blurred, as in the
-  // CapCut frame.
-  float smear = amt * (0.02 + 0.08 * panel / 2.0) * (0.6 + 0.4 * sin(time * 1.7 + panel * 2.1));
-  vec3 c = motionBlur(suv, vec2(0.0, 1.0), smear).rgb;
+  // Every panel replays the same picture at a different moment.
+  float phase = fract(time * 4.0 / 3.0 + panel * 0.37);
+  vec2 psuv = fold(vec2(lx + phase * 0.5, uv.y) + offset + fragOff);
+  // blurred smear seam between panels
+  float smear = amt * (0.02 + 0.08 * panel / 2.0) * (0.6 + 0.4 * sin(1.0 * w0 * time + panel * 2.1))
+              * (1.0 - converge * 0.7);
+  vec3 c = motionBlur(psuv, vec2(0.0, 1.0), smear).rgb;
   c = mix(vec3(0.045, 0.045, 0.05), c, inPanel);
+  // panels expand and merge into one clean image near the end
+  c = mix(c, getColor(fold(suv)).rgb, converge * inPanel * 0.8);
+  // cut back to black to loop
+  c *= 1.0 - toBlack;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

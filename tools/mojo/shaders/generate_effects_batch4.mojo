@@ -961,41 +961,100 @@ def spec_belovedview() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the heart is")
     var body = """vec4 effect(vec2 uv) {
-  vec3 c = getColor(fold(uv)).rgb;
-  vec2 p = centred(uv);
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float w = fract(time / T);
+  float w0 = 6.2831853 / T;
+  // Shake bursts (ampRatio) at three loop phases, smoothstep-faded.
+  float burst = smoothstep(0.06, 0.10, w) * (1.0 - smoothstep(0.14, 0.20, w))
+              + smoothstep(0.46, 0.50, w) * (1.0 - smoothstep(0.54, 0.60, w))
+              + smoothstep(0.86, 0.90, w) * (1.0 - smoothstep(0.94, 1.00, w));
+  vec2 shakeUv = uv + vec2(0.006 * sin(15.0 * w0 * time), 0.005 * cos(13.0 * w0 * time)) * burst * A;
+  // Page-turn fold: inFoldPosition sweeps 0 -> 1 over the first second, then fades.
+  float foldP = ease(clamp(w * 3.0, 0.0, 1.0));
+  float foldFade = 1.0 - smoothstep(0.33, 0.45, w);
+  float foldLine = shakeUv.x + 0.35 * (shakeUv.y - 0.5);
+  float foldX = mix(-0.15, 1.15, foldP);
+  float folded = 1.0 - smoothstep(foldX - 0.012, foldX + 0.012, foldLine);
+  vec3 c = getColor(fold(shakeUv)).rgb;
+  vec2 p = centred(shakeUv);
   p.y -= 0.05;
-  // The photo card sways: the picture turns gently to and fro.
-  float tilt = 0.07 * sin(time * 0.8);
-  vec3 pc = getColor(fold(uncentred(rot2(centred(uv), tilt)))).rgb;
+  // The photo card sways gently to and fro.
+  float tilt = 0.07 * sin(1.0 * w0 * time);
+  vec3 pc = getColor(fold(uncentred(rot2(centred(shakeUv), tilt)))).rgb;
   // Heart mask, scaling in a reveal pulse.
-  vec2 hp = p * (2.6 * (1.0 + 0.24 * sin(time * 2.1)));
+  vec2 hp = p * (2.6 * (1.0 + 0.24 * sin(1.0 * w0 * time)));
   float hx = abs(hp.x);
   float hy = hp.y;
   float d = hx * hx + hy * hy - 0.5;
   float field = d * d * d - hx * hx * hy * hy * hy;
   float heart = smoothstep(0.02, -0.02, field);
   // Outside the heart: a blurred, dimmed echo of the picture.
-  vec3 blurBg = blurDisc(uv, 0.03 + 0.012 * sin(time * 0.7)).rgb;
+  vec3 blurBg = blurDisc(shakeUv, 0.03 + 0.012 * sin(1.0 * w0 * time)).rgb;
   vec3 outer = blurBg * 0.15 + vec3(0.16, 0.05, 0.09) * 0.6;
   vec3 col = mix(outer, pc, heart);
-  // A rim glow on the heart edge, pulsing with the mask.
+  // Page-turn paper covering the folded region, with a crease shadow.
+  vec3 paper = vec3(0.945, 0.928, 0.878) * (0.85 + 0.15 * smoothstep(0.0, 0.3, foldLine));
+  col = mix(col, paper, folded * foldFade * A);
+  float crease = 1.0 - smoothstep(0.0, 0.05, abs(foldLine - foldX - 0.02));
+  col = mix(col, vec3(0.5, 0.48, 0.45), crease * foldFade * (1.0 - folded) * 0.5 * A);
+  // Rim glow on the heart edge, pulsing with the mask.
   float rim = clamp(1.0 - abs(field) / 0.06, 0.0, 1.0);
-  col += vec3(1.0, 0.35, 0.55) * rim * (0.30 + 0.22 * sin(time * 1.5)) * amount;
-  col += vec3(1.0, 0.3, 0.5) * (1.0 - heart) * 0.1 * amount;
+  col += vec3(1.0, 0.35, 0.55) * rim * (0.30 + 0.22 * sin(1.0 * w0 * time)) * A;
+  col += vec3(1.0, 0.3, 0.5) * (1.0 - heart) * 0.1 * A;
+  // Radial-blur amount pulses twice per loop (60 -> 0 -> 60), with a floor.
+  float rbPulse = 0.010 + 0.045 * pow(0.5 + 0.5 * cos(4.0 * PI * w), 2.0);
+  col = mix(col, radialBlur(shakeUv, vec2(0.5), rbPulse * A).rgb, 0.55 * A);
   // Soft bokeh blooms drifting over the frame.
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    float sp = 0.22 + hash11(fi * 9.0 + 2.0) * 0.30;
+    float sp = w0 * (1.0 + floor(hash11(fi * 9.0 + 2.0) * 2.0));
     vec2 bp = vec2(sin(time * sp + fi * 2.1) * (0.16 + 0.05 * fi),
-                   cos(time * sp * 0.8 + fi * 1.7) * 0.15 + 0.05);
+                   cos(time * sp + fi * 1.7 + 1.0) * 0.15 + 0.05);
     float disc = 1.0 - smoothstep(0.008, 0.075 + 0.03 * fi, length(p - bp));
-    col += vec3(1.0, 0.85, 0.72) * disc * (0.14 + 0.08 * sin(time * 1.2 + fi)) * amount;
+    col += vec3(1.0, 0.85, 0.72) * disc * (0.14 + 0.08 * sin(1.0 * w0 * time + fi)) * A;
+  }
+  // Particle layer A: hearts + bokeh drifting slowly up-and-right, twinkling.
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float nwrp = 1.0 + floor(hash11(fi * 4.1 + 0.7) * 2.0);
+    vec2 base = vec2(hash11(fi * 6.3 + 1.1), hash11(fi * 8.9 + 3.3));
+    vec2 pos = fract(base + vec2(1.0, 1.0) * w * nwrp) * 1.2 - 0.1;
+    vec2 lp = (pos - shakeUv) * vec2(ratio, 1.0);
+    float sz = 0.020 + 0.014 * hash11(fi * 2.7 + 5.5);
+    vec2 hq = lp / (sz * 0.30);
+    float hxx = abs(hq.x);
+    float hf = (hxx * hxx + hq.y * hq.y - 0.5);
+    hf = hf * hf * hf - hxx * hxx * hq.y * hq.y * hq.y;
+    float hm = smoothstep(0.06, -0.06, hf);
+    float tw = 0.5 + 0.5 * sin(time * w0 * (3.0 + floor(hash11(fi * 3.9) * 3.0)) + fi * 2.0);
+    col += vec3(1.0, 0.45, 0.60) * hm * (0.20 + 0.25 * tw) * A;
+    col += vec3(1.0, 0.85, 0.72) * (1.0 - smoothstep(0.0, sz * 1.6, length(lp))) * 0.10 * tw * A;
+  }
+  // Particle layer B: hearts sliding horizontally left-to-right with wrap, pulsing/rotating.
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float nwrp = 1.0 + floor(hash11(fi * 5.7 + 2.2) * 2.0);
+    vec2 base = vec2(hash11(fi * 7.1 + 4.4), hash11(fi * 9.3 + 6.6));
+    vec2 pos = fract(vec2(base.x + w * nwrp, base.y)) * 1.2 - 0.1;
+    pos.y += 0.03 * sin(1.0 * w0 * time + fi * 2.0);
+    vec2 lp = (pos - shakeUv) * vec2(ratio, 1.0);
+    float rot = w * 6.2831853 * (1.0 + floor(hash11(fi * 3.1) * 2.0)) + fi;
+    vec2 rq = rot2(lp, rot);
+    float sz = 0.016 + 0.012 * hash11(fi * 4.9 + 8.8);
+    vec2 hq = rq / (sz * 0.30);
+    float hxx = abs(hq.x);
+    float hf = (hxx * hxx + hq.y * hq.y - 0.5);
+    hf = hf * hf * hf - hxx * hxx * hq.y * hq.y * hq.y;
+    float hm = smoothstep(0.06, -0.06, hf);
+    float pulse = 0.5 + 0.5 * sin(time * w0 * (2.0 + floor(hash11(fi * 6.1) * 2.0)) + fi);
+    col += vec3(1.0, 0.35, 0.55) * hm * (0.15 + 0.25 * pulse) * A;
   }
   // A gentle flash per loop with a steady baseline under it.
-  float pulse = pow(0.5 + 0.5 * sin(time * 1.49 - 1.3), 6.0);
-  col += vec3(1.0, 0.78, 0.8) * (0.07 + 0.38 * pulse) * amount;
+  float pulse = pow(0.5 + 0.5 * sin(1.0 * w0 * time - 1.3), 6.0);
+  col += vec3(1.0, 0.78, 0.8) * (0.07 + 0.38 * pulse) * A;
   col *= 1.0 + 0.10 * pulse;
-  col = mix(c, col, amount);
+  col = mix(c, col, A);
   return vec4(clamp(col, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -5960,17 +6019,47 @@ def spec_pageturn() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the turn is")
     var body = """vec4 effect(vec2 uv) {
-  float t2 = fract(time * 0.4);
-  float turn = ease(clamp(t2 * 1.7, 0.0, 1.0));
-  float foldx = 0.08 + turn * 1.05;
-  float foldLine = uv.x - 0.3 * (uv.y - 0.5);
-  float paper = 1.0 - smoothstep(foldx - 0.01, foldx + 0.01, foldLine);
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float t3 = fract(time / T) * T;
   vec3 c = getColor(uv).rgb;
   vec3 paperCol = vec3(0.945, 0.928, 0.878);
-  c = mix(c, paperCol, paper * amount);
-  float crease = 1.0 - smoothstep(0.0, 0.045, abs(foldLine - foldx - 0.02));
-  c = mix(c, vec3(0.5, 0.48, 0.45), crease * (1.0 - paper) * amount * 0.55);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 shadeCol = vec3(0.55, 0.53, 0.50);
+  // Phase A (0-0.35s): a blank cover opens, sliding up off the frame.
+  float coverOpen = smoothstep(0.0, 0.35, t3);
+  float coverY = mix(-0.1, 1.3, coverOpen);
+  float cover = smoothstep(coverY - 0.02, coverY + 0.06, uv.y);
+  // Phase B (0.2-1.2s): fold 1 enters from the bottom-left corner, sweeps
+  // right covering the picture, then peels off revealing it again.
+  float f1 = clamp((t3 - 0.2) / 1.0, 0.0, 1.0);
+  float fold1X = mix(-0.10, 1.35, ease(f1));
+  float fold1Line = uv.x + 0.45 * uv.y;
+  float cover1 = 1.0 - smoothstep(fold1X - 0.012, fold1X + 0.012, fold1Line);
+  float peel1 = smoothstep(0.55, 1.0, f1);
+  float uncover1 = smoothstep(fold1X - 0.9 - 0.012, fold1X - 0.9 + 0.012, fold1Line);
+  float fold1 = cover1 * (1.0 - uncover1 * peel1);
+  // Phase D (1.75-2.65s): fold 2 from the top-left corner, mirrored diagonal.
+  float f2 = clamp((t3 - 1.75) / 0.9, 0.0, 1.0);
+  float fold2X = mix(-0.10, 1.35, ease(f2));
+  float fold2Line = uv.x - 0.45 * (uv.y - 0.5);
+  float cover2 = 1.0 - smoothstep(fold2X - 0.012, fold2X + 0.012, fold2Line);
+  float peel2 = smoothstep(0.55, 1.0, f2);
+  float uncover2 = smoothstep(fold2X - 0.9 - 0.012, fold2X - 0.9 + 0.012, fold2Line);
+  float fold2 = cover2 * (1.0 - uncover2 * peel2);
+  // held clean frames between the folds and before the loop restarts
+  float folds = max(fold1, fold2);
+  // crease shadows and a bright lifted edge along each active fold line
+  float crease1 = (1.0 - smoothstep(0.0, 0.05, abs(fold1Line - fold1X))) * step(0.001, fold1) * (1.0 - step(0.999, fold1));
+  float crease2 = (1.0 - smoothstep(0.0, 0.05, abs(fold2Line - fold2X))) * step(0.001, fold2) * (1.0 - step(0.999, fold2));
+  float crease = max(crease1, crease2);
+  float lift = max(1.0 - smoothstep(0.0, 0.02, abs(fold1Line - fold1X - 0.015)),
+                   1.0 - smoothstep(0.0, 0.02, abs(fold2Line - fold2X - 0.015)));
+  vec3 col = c;
+  col = mix(col, paperCol, folds * A);
+  col = mix(col, paperCol, cover * A);
+  col = mix(col, shadeCol, crease * folds * (1.0 - folds * 0.5) * 0.6 * A);
+  col += vec3(0.25) * lift * folds * A;
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
         "PageTurn",
@@ -7038,24 +7127,45 @@ def spec_seamlesssequence() -> String:
     uniforms += param_line("amount", "float", "0.9", "0.0", "1.0", "How strong the wipe is")
     var body = """vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
-  // Seamless Sequence: the picture is split into vertical panels behind black
-  // gaps; each panel replays the same picture at a different point of the
-  // sequence (a shifted sample plus a per-panel smear), like a strip of frames.
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float t3 = fract(time / T) * T;
+  // Global scale-up from a sliver to the full frame, then a cut back to black.
+  float scaleUp = smoothstep(0.0, 1.2, t3);
+  float scale = mix(0.15, 1.0, scaleUp);
+  float toBlack = smoothstep(2.7, 3.0, t3);
+  vec2 suv = (uv - 0.5) / scale + 0.5;
+  // The picture is split into panels that slide, offset and converge.
   float cols = 3.0;
   float fx = uv.x * cols;
   float panel = floor(fx);
   float lx = fract(fx);
-  float gapW = 0.05 + 0.05 * amt;
+  // panels drift left at staggered rates, then converge as they merge
+  float drift = (1.0 - scaleUp) * 0.4;
+  float converge = smoothstep(1.6, 2.6, t3);
+  vec2 offset = vec2(drift * (panel - 1.0) * 0.3,
+                     drift * 0.2 * sin(panel * 2.1 + 1.0 * w0 * time));
+  offset *= (1.0 - converge);
+  // fragmented duplicate panels slide horizontally and vertically against
+  // each other before merging
+  float frag = smoothstep(0.6, 1.2, t3) * (1.0 - converge);
+  vec2 fragOff = vec2(sin(1.0 * w0 * time + panel * 2.1) * 0.10,
+                      cos(1.0 * w0 * time + panel * 1.7) * 0.08) * frag * amt;
+  float gapW = (0.05 + 0.05 * amt) * (1.0 - converge);
   float inPanel = smoothstep(gapW, gapW + 0.03, lx)
                 * (1.0 - smoothstep(1.0 - gapW - 0.03, 1.0 - gapW, lx));
-  // Every panel sits at a different moment of the looping sequence.
-  float phase = fract(time * 0.45 + panel * 0.37);
-  vec2 suv = fold(vec2(lx + phase * 0.5, uv.y));
-  // The smear breathes per panel; later panels read more blurred, as in the
-  // CapCut frame.
-  float smear = amt * (0.02 + 0.08 * panel / 2.0) * (0.6 + 0.4 * sin(time * 1.7 + panel * 2.1));
-  vec3 c = motionBlur(suv, vec2(0.0, 1.0), smear).rgb;
+  // Every panel replays the same picture at a different moment.
+  float phase = fract(time * 4.0 / 3.0 + panel * 0.37);
+  vec2 psuv = fold(vec2(lx + phase * 0.5, uv.y) + offset + fragOff);
+  // blurred smear seam between panels
+  float smear = amt * (0.02 + 0.08 * panel / 2.0) * (0.6 + 0.4 * sin(1.0 * w0 * time + panel * 2.1))
+              * (1.0 - converge * 0.7);
+  vec3 c = motionBlur(psuv, vec2(0.0, 1.0), smear).rgb;
   c = mix(vec3(0.045, 0.045, 0.05), c, inPanel);
+  // panels expand and merge into one clean image near the end
+  c = mix(c, getColor(fold(suv)).rgb, converge * inPanel * 0.8);
+  // cut back to black to loop
+  c *= 1.0 - toBlack;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

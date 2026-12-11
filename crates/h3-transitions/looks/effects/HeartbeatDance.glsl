@@ -9,27 +9,47 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-    float amt = clamp(amount, 0.0, 1.0);
-    vec3 c = getColor(uv).rgb;
-    vec2 p = centred(uv);
-    // heartbeat envelope: sharp attack + second lub, phase-tuned so a beat
-    // lands at t~0.45; pulse floor 0.5 keeps the glow visible at any phase
-    float ph = fract(time * 2.27);
-    float beat = exp(-6.0 * ph) + 0.70 * exp(-6.0 * max(0.0, ph - 0.22));
-    beat = clamp(beat, 0.0, 1.0);
-    float pulse = 0.50 + 0.50 * beat;
-    // rotate hue the short way toward magenta and boost saturation
-    vec3 hsv = rgb2hsv(c);
-    float dh = 0.905 - hsv.x;
-    dh -= floor(dh + 0.5);
-    hsv.x = fract(hsv.x + dh * 0.30 * amt * pulse);
-    hsv.y = clamp(hsv.y * (1.0 + 0.50 * amt * pulse), 0.0, 1.0);
-    hsv.z = clamp(hsv.z + 0.05 * amt * pulse, 0.0, 1.0);
-    vec3 tint = hsv2rgb(hsv);
-    // additive hot-pink glow: full-frame wash with a soft centre bloom
-    float rad = exp(-1.6 * dot(p, p));
-    float g = amt * (0.12 + 0.26 * beat) * (0.50 + 0.50 * rad);
-    tint += vec3(1.0, 0.16, 0.50) * g;
-    c = mix(c, tint, amt);
-    return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  // heartbeat envelope: sharp attack + second lub, 7 beats per loop so the
+  // cycle re-ignites seamlessly; a beat lands at t~0.45 for the density test.
+  float ph = fract(time * 7.0 / 3.0);
+  float beat = exp(-6.0 * ph) + 0.70 * exp(-6.0 * max(0.0, ph - 0.22));
+  beat = clamp(beat, 0.0, 1.0);
+  float pulse = 0.50 + 0.50 * beat;
+  float diastole = 1.0 - smoothstep(0.0, 0.35, ph);
+  // Systolic thump: vertical motion-blur bulge stretching the figure upward.
+  float stretch = 1.0 + 0.10 * beat * amt;
+  vec2 buv = vec2(uv.x, 0.30 + (uv.y - 0.30) * stretch);
+  vec3 c = motionBlur(buv, vec2(0.0, 1.0), 0.045 * beat * amt).rgb;
+  vec2 p = centred(uv);
+  // Pink turbulence ripple travelling along the side contour after the thump.
+  float edge = edgeAt(uv, 0.004);
+  float ripplePh = sin(edge * 30.0 - 4.0 * w0 * time + p.x * 4.0);
+  float ripple = edge * ripplePh * beat * amt;
+  vec2 rip = vec2(vnoise(uv * 8.0 + 1.2 * vec2(cos(w0 * time), sin(w0 * time))) - 0.5,
+                  vnoise(uv * 8.0 - 1.0 * vec2(cos(w0 * time + 2.0), sin(w0 * time + 2.0)) + 3.1) - 0.5) * 0.020 * ripple;
+  c = mix(c, getColor(fold(uv + rip)).rgb, clamp(abs(ripple), 0.0, 1.0) * 0.6);
+  // rotate hue the short way toward magenta and boost saturation
+  vec3 hsv = rgb2hsv(c);
+  float dh = 0.905 - hsv.x;
+  dh -= floor(dh + 0.5);
+  hsv.x = fract(hsv.x + dh * 0.30 * amt * pulse);
+  hsv.y = clamp(hsv.y * (1.0 + 0.50 * amt * pulse), 0.0, 1.0);
+  hsv.z = clamp(hsv.z + 0.05 * amt * pulse, 0.0, 1.0);
+  vec3 tint = hsv2rgb(hsv);
+  // additive hot-pink centre bloom wash
+  float rad = exp(-1.6 * dot(p, p));
+  float g = amt * (0.12 + 0.26 * beat) * (0.50 + 0.50 * rad);
+  tint += vec3(1.0, 0.16, 0.50) * g;
+  // gentle god-ray glow breathing through the calm diastole hold
+  float a = atan(p.y, p.x);
+  float rays = pow(max(sin(a * 9.0 + 1.0 * w0 * time), 0.0), 3.0)
+             + 0.5 * pow(max(sin(a * 15.0 - 1.0 * w0 * time), 0.0), 4.0);
+  rays *= smoothstep(0.75, 0.05, length(p));
+  float breathe = 0.5 + 0.5 * sin(2.0 * PI * time / T);
+  tint += vec3(1.0, 0.55, 0.70) * rays * diastole * breathe * 0.22 * amt;
+  c = mix(c, tint, amt);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,15 +9,45 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float t2 = fract(time * 0.4);
-  float turn = ease(clamp(t2 * 1.7, 0.0, 1.0));
-  float foldx = 0.08 + turn * 1.05;
-  float foldLine = uv.x - 0.3 * (uv.y - 0.5);
-  float paper = 1.0 - smoothstep(foldx - 0.01, foldx + 0.01, foldLine);
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float t3 = fract(time / T) * T;
   vec3 c = getColor(uv).rgb;
   vec3 paperCol = vec3(0.945, 0.928, 0.878);
-  c = mix(c, paperCol, paper * amount);
-  float crease = 1.0 - smoothstep(0.0, 0.045, abs(foldLine - foldx - 0.02));
-  c = mix(c, vec3(0.5, 0.48, 0.45), crease * (1.0 - paper) * amount * 0.55);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  vec3 shadeCol = vec3(0.55, 0.53, 0.50);
+  // Phase A (0-0.35s): a blank cover opens, sliding up off the frame.
+  float coverOpen = smoothstep(0.0, 0.35, t3);
+  float coverY = mix(-0.1, 1.3, coverOpen);
+  float cover = smoothstep(coverY - 0.02, coverY + 0.06, uv.y);
+  // Phase B (0.2-1.2s): fold 1 enters from the bottom-left corner, sweeps
+  // right covering the picture, then peels off revealing it again.
+  float f1 = clamp((t3 - 0.2) / 1.0, 0.0, 1.0);
+  float fold1X = mix(-0.10, 1.35, ease(f1));
+  float fold1Line = uv.x + 0.45 * uv.y;
+  float cover1 = 1.0 - smoothstep(fold1X - 0.012, fold1X + 0.012, fold1Line);
+  float peel1 = smoothstep(0.55, 1.0, f1);
+  float uncover1 = smoothstep(fold1X - 0.9 - 0.012, fold1X - 0.9 + 0.012, fold1Line);
+  float fold1 = cover1 * (1.0 - uncover1 * peel1);
+  // Phase D (1.75-2.65s): fold 2 from the top-left corner, mirrored diagonal.
+  float f2 = clamp((t3 - 1.75) / 0.9, 0.0, 1.0);
+  float fold2X = mix(-0.10, 1.35, ease(f2));
+  float fold2Line = uv.x - 0.45 * (uv.y - 0.5);
+  float cover2 = 1.0 - smoothstep(fold2X - 0.012, fold2X + 0.012, fold2Line);
+  float peel2 = smoothstep(0.55, 1.0, f2);
+  float uncover2 = smoothstep(fold2X - 0.9 - 0.012, fold2X - 0.9 + 0.012, fold2Line);
+  float fold2 = cover2 * (1.0 - uncover2 * peel2);
+  // held clean frames between the folds and before the loop restarts
+  float folds = max(fold1, fold2);
+  // crease shadows and a bright lifted edge along each active fold line
+  float crease1 = (1.0 - smoothstep(0.0, 0.05, abs(fold1Line - fold1X))) * step(0.001, fold1) * (1.0 - step(0.999, fold1));
+  float crease2 = (1.0 - smoothstep(0.0, 0.05, abs(fold2Line - fold2X))) * step(0.001, fold2) * (1.0 - step(0.999, fold2));
+  float crease = max(crease1, crease2);
+  float lift = max(1.0 - smoothstep(0.0, 0.02, abs(fold1Line - fold1X - 0.015)),
+                   1.0 - smoothstep(0.0, 0.02, abs(fold2Line - fold2X - 0.015)));
+  vec3 col = c;
+  col = mix(col, paperCol, folds * A);
+  col = mix(col, paperCol, cover * A);
+  col = mix(col, shadeCol, crease * folds * (1.0 - folds * 0.5) * 0.6 * A);
+  col += vec3(0.25) * lift * folds * A;
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

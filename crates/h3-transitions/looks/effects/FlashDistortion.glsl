@@ -10,30 +10,27 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  float t = time;
-  float beat = 0.5 + 0.5 * sin(t * 2.2);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  // Flash beat: two pulses per loop, strong at the density-test instant.
+  float beat = 0.5 + 0.5 * sin(2.0 * w0 * time - 1.5708);
   float flash = beat * beat;
-  // vertical motion-blur smear of the picture - organic texture for the streak
-  vec3 sm = vec3(0.0);
-  float wsum = 0.0;
-  for (int i = 0; i < 9; i++) {
-    float fi = (float(i) - 4.0) / 4.0;
-    float o = fi * 0.10 * A;
-    float w = 1.0 - abs(fi) * 0.5;
-    sm += getColor(fold(vec2(uv.x, uv.y + o))).rgb * w;
-    wsum += w;
-  }
-  sm /= wsum;
-  // one soft dark vertical smear down the centre on a WHITE field: narrow,
-  // irregular width, fading toward the top edge - no other content
-  float centre = 0.5 + (vnoise(vec2(t * 0.8, 3.7)) - 0.5) * 0.04;
-  float widthVar = 0.070 + 0.022 * vnoise(vec2(uv.y * 3.0 + 1.3, t * 0.7));
-  float band = 1.0 - smoothstep(0.0, widthVar, abs(uv.x - centre));
-  band = band * band;
-  float vert = 1.0 - smoothstep(0.45, 1.0, uv.y);
-  float smear = band * (0.30 + 0.70 * vert);
-  vec3 smearCol = mix(vec3(0.12, 0.12, 0.15), vec3(0.42), luma(sm));
-  vec3 c = mix(vec3(1.0), smearCol, smear * (0.55 + 0.45 * A));
-  c = mix(c, vec3(1.0), flash * 0.10 * A);
+  // Directional blur smear whose direction rotates once per loop (never fixed
+  // vertical): the picture streaks along the moving direction as the flash fires.
+  float ang = w0 * time;
+  vec2 dir = vec2(cos(ang), sin(ang));
+  float smearLen = (0.02 + 0.10 * flash) * A;
+  vec3 sm = motionBlur(uv, dir, smearLen).rgb;
+  // Per-channel exposure overdrive: the flash fires the picture bright with a
+  // slight channel split for colour fringing at the peak.
+  float ex = flash * A * 2.2;
+  vec3 over = sm * vec3(exp2(ex * 1.10), exp2(ex * 1.00), exp2(ex * 0.88));
+  // Between flashes the picture stays visible, gently smeared.
+  vec3 base = motionBlur(uv, dir, 0.012 * A).rgb;
+  vec3 c = mix(base, over, clamp(flash * 1.2, 0.0, 1.0));
+  // Soft dark directional band riding the smear direction, for depth.
+  vec2 pp = centred(uv);
+  float band = 1.0 - smoothstep(0.0, 0.10, abs(dot(pp, vec2(-dir.y, dir.x))));
+  c = mix(c, c * 0.55, band * band * flash * 0.35 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

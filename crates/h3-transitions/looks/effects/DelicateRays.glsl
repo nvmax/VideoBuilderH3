@@ -9,15 +9,30 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  // Soft rays breathe out from the centre, slowly turning.
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float rays = pow(max(sin(a * 7.0 + time * 0.22), 0.0), 4.0)
-             + 0.5 * pow(max(sin(a * 13.0 - time * 0.15), 0.0), 6.0);
-  rays *= smoothstep(0.85, 0.05, r);
-  c += vec3(1.0, 0.95, 0.82) * rays * 0.2 * amount;
-  c += vec3(1.0, 0.98, 0.9) * smoothstep(0.25, 0.0, r) * 0.12 * amount * (0.7 + 0.3 * sin(time * 1.3));
+  float T = 3.0;
+  float w = fract(time / T);
+  // One breath per loop: brightness/size rise and fall together, dark at the
+  // loop boundary so the cycle reads as a single pulse per ~3s.
+  float breath = pow(sin(PI * w), 2.0);
+  float glow = 0.25 + 0.75 * breath;
+  // Soft elliptical halo, upper-middle-left, fixed position, cool blue-white.
+  vec2 hc = vec2(-0.16, 0.20);
+  vec2 hq = (p - hc) / vec2(0.30, 0.16) * (1.0 + 0.20 * breath);
+  float halo = exp(-dot(hq, hq) * 1.6);
+  c += vec3(0.72, 0.82, 1.0) * halo * 0.45 * glow * A;
+  // Thin bright horizontal streak, lower-middle-right, fixed position with a
+  // slight rightward drift that resets while the breath is dark.
+  float drift = 0.20 * w * (1.0 - w);
+  vec2 sc = vec2(0.20 + drift, -0.22);
+  vec2 sq = (p - sc) / vec2(0.34, 0.020) * (1.0 + 0.15 * breath);
+  float streak = exp(-sq.y * sq.y) * exp(-sq.x * sq.x * 0.55);
+  float core = exp(-sq.y * sq.y * 6.0) * exp(-sq.x * sq.x * 0.9);
+  c += vec3(0.80, 0.88, 1.0) * streak * 0.33 * glow * A;
+  c += vec3(0.95, 0.97, 1.0) * core * 0.45 * glow * A;
+  // Faint cool wash so the rays read over bright pictures too.
+  c += vec3(0.55, 0.65, 0.85) * (halo * 0.15 + streak * 0.12) * glow * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

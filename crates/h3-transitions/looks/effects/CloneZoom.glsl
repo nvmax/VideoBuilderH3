@@ -9,25 +9,59 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // black field carrying five equal opaque copies (quincunx: 4 corners + centre)
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  // LumiSShake jitter applied to every lookup.
+  vec2 shake = vec2(0.004 * sin(11.0 * w0 * time), 0.003 * cos(9.0 * w0 * time)) * A;
+  vec2 suv0 = uv + shake;
+  // black field carrying the clones
   vec3 c = vec3(0.0);
-  vec2 h = vec2(0.14, 0.16);
-  for (int i = 0; i < 5; i++) {
+  // Centre copy: recursive zoom that inverts polarity at each fill frame, with
+  // a radial-blur zoom smear (double exposure at two zoom levels).
+  {
+    float cyc = fract(time / T * 2.0);
+    float z = 1.0 + 1.8 * cyc * A;
+    float inv = step(0.5, cyc);
+    float rot = 0.3 * sin(1.0 * w0 * time) * A;
+    vec3 cc = vec3(0.0);
+    for (int j = 0; j < 3; j++) {
+      float fj = float(j);
+      float zj = z * (1.0 + 0.10 * (fj - 1.0) * A);
+      vec2 local = (suv0 - 0.5) / zj + 0.5;
+      local = rot2(local - 0.5, rot) + 0.5;
+      cc += getColor(fold(local)).rgb;
+    }
+    cc /= 3.0;
+    cc = mix(cc, vec3(1.0) - cc, inv * A);
+    float cover = 1.0 - smoothstep(0.30, 0.42, max(abs(suv0.x - 0.5) * ratio, abs(suv0.y - 0.5)));
+    c = mix(c, cc, cover);
+  }
+  // Four corner clones: pushed out to the corners and shrinking, fading at reset.
+  for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    vec2 ctr;
-    if (i == 0) ctr = vec2(0.21, 0.76);
-    else if (i == 1) ctr = vec2(0.79, 0.76);
-    else if (i == 2) ctr = vec2(0.50, 0.50);
-    else if (i == 3) ctr = vec2(0.21, 0.24);
-    else ctr = vec2(0.79, 0.24);
-    ctr += 0.008 * vec2(sin(time * 1.1 + fi), cos(time * 0.9 + fi * 1.3));
+    vec2 base;
+    if (i == 0) base = vec2(0.21, 0.76);
+    else if (i == 1) base = vec2(0.79, 0.76);
+    else if (i == 2) base = vec2(0.21, 0.24);
+    else base = vec2(0.79, 0.24);
+    float cyc = fract(time / T + fi * 0.25);
+    vec2 cornerDir = normalize(base - vec2(0.5));
+    vec2 ctr = base + cornerDir * 0.18 * cyc * A;
+    ctr += 0.008 * vec2(sin(1.0 * w0 * time + fi), cos(1.0 * w0 * time + fi * 1.3));
+    float sc = mix(1.0, 0.45, cyc) * A;
+    float inv = step(0.5, cyc);
+    vec2 h = vec2(0.14, 0.16) * sc;
     vec2 lo = ctr - h;
-    if (uv.x >= lo.x && uv.x <= lo.x + 2.0 * h.x && uv.y >= lo.y && uv.y <= lo.y + 2.0 * h.y) {
-      vec2 local = (uv - lo) / (2.0 * h);
-      // per-clone staggered zoom, always animating at t~0.45
-      float z = 1.0 + 0.30 * amount * (0.5 + 0.5 * sin(time * 1.4 + fi * 1.2566));
-      vec2 suv = (local - 0.5) / z + 0.5;
-      c = getColor(fold(suv)).rgb;
+    if (suv0.x >= lo.x && suv0.x <= lo.x + 2.0 * h.x && suv0.y >= lo.y && suv0.y <= lo.y + 2.0 * h.y) {
+      vec2 local = (suv0 - lo) / (2.0 * h);
+      float z = 1.0 + 0.6 * cyc * A;
+      vec3 cc = getColor(fold((local - 0.5) / z + 0.5)).rgb
+              + getColor(fold((local - 0.5) / (z * 1.12) + 0.5)).rgb;
+      cc *= 0.5;
+      cc = mix(cc, vec3(1.0) - cc, inv * A);
+      float fade = smoothstep(0.0, 0.08, cyc) * (1.0 - smoothstep(0.92, 1.0, cyc));
+      c = mix(c, cc, fade);
     }
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);

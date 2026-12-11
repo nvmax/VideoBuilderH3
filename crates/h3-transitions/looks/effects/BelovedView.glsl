@@ -9,40 +9,99 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(fold(uv)).rgb;
-  vec2 p = centred(uv);
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float w = fract(time / T);
+  float w0 = 6.2831853 / T;
+  // Shake bursts (ampRatio) at three loop phases, smoothstep-faded.
+  float burst = smoothstep(0.06, 0.10, w) * (1.0 - smoothstep(0.14, 0.20, w))
+              + smoothstep(0.46, 0.50, w) * (1.0 - smoothstep(0.54, 0.60, w))
+              + smoothstep(0.86, 0.90, w) * (1.0 - smoothstep(0.94, 1.00, w));
+  vec2 shakeUv = uv + vec2(0.006 * sin(15.0 * w0 * time), 0.005 * cos(13.0 * w0 * time)) * burst * A;
+  // Page-turn fold: inFoldPosition sweeps 0 -> 1 over the first second, then fades.
+  float foldP = ease(clamp(w * 3.0, 0.0, 1.0));
+  float foldFade = 1.0 - smoothstep(0.33, 0.45, w);
+  float foldLine = shakeUv.x + 0.35 * (shakeUv.y - 0.5);
+  float foldX = mix(-0.15, 1.15, foldP);
+  float folded = 1.0 - smoothstep(foldX - 0.012, foldX + 0.012, foldLine);
+  vec3 c = getColor(fold(shakeUv)).rgb;
+  vec2 p = centred(shakeUv);
   p.y -= 0.05;
-  // The photo card sways: the picture turns gently to and fro.
-  float tilt = 0.07 * sin(time * 0.8);
-  vec3 pc = getColor(fold(uncentred(rot2(centred(uv), tilt)))).rgb;
+  // The photo card sways gently to and fro.
+  float tilt = 0.07 * sin(1.0 * w0 * time);
+  vec3 pc = getColor(fold(uncentred(rot2(centred(shakeUv), tilt)))).rgb;
   // Heart mask, scaling in a reveal pulse.
-  vec2 hp = p * (2.6 * (1.0 + 0.24 * sin(time * 2.1)));
+  vec2 hp = p * (2.6 * (1.0 + 0.24 * sin(1.0 * w0 * time)));
   float hx = abs(hp.x);
   float hy = hp.y;
   float d = hx * hx + hy * hy - 0.5;
   float field = d * d * d - hx * hx * hy * hy * hy;
   float heart = smoothstep(0.02, -0.02, field);
   // Outside the heart: a blurred, dimmed echo of the picture.
-  vec3 blurBg = blurDisc(uv, 0.03 + 0.012 * sin(time * 0.7)).rgb;
+  vec3 blurBg = blurDisc(shakeUv, 0.03 + 0.012 * sin(1.0 * w0 * time)).rgb;
   vec3 outer = blurBg * 0.15 + vec3(0.16, 0.05, 0.09) * 0.6;
   vec3 col = mix(outer, pc, heart);
-  // A rim glow on the heart edge, pulsing with the mask.
+  // Page-turn paper covering the folded region, with a crease shadow.
+  vec3 paper = vec3(0.945, 0.928, 0.878) * (0.85 + 0.15 * smoothstep(0.0, 0.3, foldLine));
+  col = mix(col, paper, folded * foldFade * A);
+  float crease = 1.0 - smoothstep(0.0, 0.05, abs(foldLine - foldX - 0.02));
+  col = mix(col, vec3(0.5, 0.48, 0.45), crease * foldFade * (1.0 - folded) * 0.5 * A);
+  // Rim glow on the heart edge, pulsing with the mask.
   float rim = clamp(1.0 - abs(field) / 0.06, 0.0, 1.0);
-  col += vec3(1.0, 0.35, 0.55) * rim * (0.30 + 0.22 * sin(time * 1.5)) * amount;
-  col += vec3(1.0, 0.3, 0.5) * (1.0 - heart) * 0.1 * amount;
+  col += vec3(1.0, 0.35, 0.55) * rim * (0.30 + 0.22 * sin(1.0 * w0 * time)) * A;
+  col += vec3(1.0, 0.3, 0.5) * (1.0 - heart) * 0.1 * A;
+  // Radial-blur amount pulses twice per loop (60 -> 0 -> 60), with a floor.
+  float rbPulse = 0.010 + 0.045 * pow(0.5 + 0.5 * cos(4.0 * PI * w), 2.0);
+  col = mix(col, radialBlur(shakeUv, vec2(0.5), rbPulse * A).rgb, 0.55 * A);
   // Soft bokeh blooms drifting over the frame.
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
-    float sp = 0.22 + hash11(fi * 9.0 + 2.0) * 0.30;
+    float sp = w0 * (1.0 + floor(hash11(fi * 9.0 + 2.0) * 2.0));
     vec2 bp = vec2(sin(time * sp + fi * 2.1) * (0.16 + 0.05 * fi),
-                   cos(time * sp * 0.8 + fi * 1.7) * 0.15 + 0.05);
+                   cos(time * sp + fi * 1.7 + 1.0) * 0.15 + 0.05);
     float disc = 1.0 - smoothstep(0.008, 0.075 + 0.03 * fi, length(p - bp));
-    col += vec3(1.0, 0.85, 0.72) * disc * (0.14 + 0.08 * sin(time * 1.2 + fi)) * amount;
+    col += vec3(1.0, 0.85, 0.72) * disc * (0.14 + 0.08 * sin(1.0 * w0 * time + fi)) * A;
+  }
+  // Particle layer A: hearts + bokeh drifting slowly up-and-right, twinkling.
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float nwrp = 1.0 + floor(hash11(fi * 4.1 + 0.7) * 2.0);
+    vec2 base = vec2(hash11(fi * 6.3 + 1.1), hash11(fi * 8.9 + 3.3));
+    vec2 pos = fract(base + vec2(1.0, 1.0) * w * nwrp) * 1.2 - 0.1;
+    vec2 lp = (pos - shakeUv) * vec2(ratio, 1.0);
+    float sz = 0.020 + 0.014 * hash11(fi * 2.7 + 5.5);
+    vec2 hq = lp / (sz * 0.30);
+    float hxx = abs(hq.x);
+    float hf = (hxx * hxx + hq.y * hq.y - 0.5);
+    hf = hf * hf * hf - hxx * hxx * hq.y * hq.y * hq.y;
+    float hm = smoothstep(0.06, -0.06, hf);
+    float tw = 0.5 + 0.5 * sin(time * w0 * (3.0 + floor(hash11(fi * 3.9) * 3.0)) + fi * 2.0);
+    col += vec3(1.0, 0.45, 0.60) * hm * (0.20 + 0.25 * tw) * A;
+    col += vec3(1.0, 0.85, 0.72) * (1.0 - smoothstep(0.0, sz * 1.6, length(lp))) * 0.10 * tw * A;
+  }
+  // Particle layer B: hearts sliding horizontally left-to-right with wrap, pulsing/rotating.
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float nwrp = 1.0 + floor(hash11(fi * 5.7 + 2.2) * 2.0);
+    vec2 base = vec2(hash11(fi * 7.1 + 4.4), hash11(fi * 9.3 + 6.6));
+    vec2 pos = fract(vec2(base.x + w * nwrp, base.y)) * 1.2 - 0.1;
+    pos.y += 0.03 * sin(1.0 * w0 * time + fi * 2.0);
+    vec2 lp = (pos - shakeUv) * vec2(ratio, 1.0);
+    float rot = w * 6.2831853 * (1.0 + floor(hash11(fi * 3.1) * 2.0)) + fi;
+    vec2 rq = rot2(lp, rot);
+    float sz = 0.016 + 0.012 * hash11(fi * 4.9 + 8.8);
+    vec2 hq = rq / (sz * 0.30);
+    float hxx = abs(hq.x);
+    float hf = (hxx * hxx + hq.y * hq.y - 0.5);
+    hf = hf * hf * hf - hxx * hxx * hq.y * hq.y * hq.y;
+    float hm = smoothstep(0.06, -0.06, hf);
+    float pulse = 0.5 + 0.5 * sin(time * w0 * (2.0 + floor(hash11(fi * 6.1) * 2.0)) + fi);
+    col += vec3(1.0, 0.35, 0.55) * hm * (0.15 + 0.25 * pulse) * A;
   }
   // A gentle flash per loop with a steady baseline under it.
-  float pulse = pow(0.5 + 0.5 * sin(time * 1.49 - 1.3), 6.0);
-  col += vec3(1.0, 0.78, 0.8) * (0.07 + 0.38 * pulse) * amount;
+  float pulse = pow(0.5 + 0.5 * sin(1.0 * w0 * time - 1.3), 6.0);
+  col += vec3(1.0, 0.78, 0.8) * (0.07 + 0.38 * pulse) * A;
   col *= 1.0 + 0.10 * pulse;
-  col = mix(c, col, amount);
+  col = mix(c, col, A);
   return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

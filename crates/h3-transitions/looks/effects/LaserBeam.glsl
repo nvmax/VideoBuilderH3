@@ -9,15 +9,45 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  for (int i = 0; i < 4; i++) {
+  vec2 p = centred(uv);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  // Undulating horizontal stripe contours translating sideways: each stripe's
+  // phase scrolls a whole number of spatial periods per loop, so the pattern
+  // is seamless. The noise field morphs underneath.
+  float w = fract(time / T);
+  float morph = vnoise(vec2(p.x * 2.0 + 1.5 * cos(w0 * time), p.y * 3.0 + 1.5 * sin(w0 * time)));
+  float field = 0.0;
+  float glowF = 0.0;
+  for (int i = 0; i < 5; i++) {
     float fi = float(i);
-    float a = time * 1.0 * (0.5 + hash11(fi * 3.7)) + fi * 1.57;
-    vec2 dir = vec2(cos(a), sin(a));
-    vec2 pp = centred(uv);
-    float d = abs(pp.x * dir.y - pp.y * dir.x);
-    float beam = smoothstep(0.008, 0.0, d) * step(0.0, dot(pp, dir));
-    c += vec3(1.0, 0.2, 0.3) * beam * amount;
+    float baseY = -0.30 + fi * 0.15;
+    float k = 5.0 + fi * 1.7;
+    float amp = 0.045 + 0.020 * hash11(fi * 3.3 + 1.1);
+    float y = baseY
+            + amp * sin(p.x * k + time * w0 * (2.0 + fi) + fi * 2.1)
+            + amp * 0.5 * sin(p.x * k * 2.3 - time * w0 * (3.0 + fi) + fi)
+            + 0.030 * (morph - 0.5);
+    float d = abs(p.y - y);
+    // thin bright line plus a wider glow halo
+    field += smoothstep(0.010, 0.0, d);
+    glowF += exp(-d * d / 0.0016);
+    // drips: vertical tails hanging below the line at hashed positions
+    float dripX = fract(hash11(fi * 7.7 + 2.2) * 3.0 + w * (1.0 + fi)) * 2.0 - 1.0;
+    float dripLen = 0.06 + 0.10 * hash11(fi * 5.1 + 4.4);
+    float drip = smoothstep(0.012, 0.0, abs(p.x - dripX))
+               * smoothstep(0.0, 0.02, p.y - y)
+               * (1.0 - smoothstep(0.0, dripLen, p.y - y));
+    field += drip * 0.8;
+    glowF += drip * 0.5;
   }
+  // glow pulses through the bloom, whole cycles per loop
+  float pulse = 0.55 + 0.45 * sin(2.0 * w0 * time);
+  vec3 lineCol = vec3(1.0, 0.97, 0.92);
+  vec3 glowCol = vec3(1.0, 0.35, 0.45);
+  c += lineCol * field * 0.85 * A * pulse;
+  c += glowCol * glowF * 0.30 * A * pulse;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

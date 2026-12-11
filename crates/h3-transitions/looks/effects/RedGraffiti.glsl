@@ -9,21 +9,89 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 3.0);
-  for (int s = 0; s < 8; s++) {
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float w = fract(time / T);
+  // Dense wall of graffiti tags: each element is a short letterform polyline
+  // that pops in and out, scales, slides, flips and tumbles on whole cycles.
+  float tick = floor(w * 9.0);
+  for (int s = 0; s < 10; s++) {
     float fs = float(s);
-    vec2 a = vec2(hash11(fs * 3.1 + tick), hash11(fs * 7.7 + tick));
-    vec2 b = vec2(hash11(fs * 5.3 + tick), hash11(fs * 9.1 + tick));
-    a = a * 0.8 + 0.1; b = b * 0.8 + 0.1;
-    vec2 pa = (a - 0.5) * vec2(ratio, 1.0);
-    vec2 pb = (b - 0.5) * vec2(ratio, 1.0);
+    // life cycle: each tag lives a fraction of the loop, staggered
+    float life = fract(time / T * 2.0 + fs * 0.1);
+    float pop = smoothstep(0.0, 0.08, life) * (1.0 - smoothstep(0.85, 1.0, life));
+    if (pop < 0.01) continue;
+    // anchor and slide
+    vec2 anchor = vec2(hash11(fs * 3.1 + tick * 0.0), hash11(fs * 7.7 + 2.0));
+    anchor = anchor * 0.8 + 0.1;
+    float slide = sin(time * w0 * (1.0 + floor(hash11(fs * 5.3) * 2.0)) + fs) * 0.06;
+    anchor.x += slide;
+    // scale pulse and tumble
+    float sc = 0.6 + 0.5 * pop + 0.2 * sin(time * w0 * 2.0 + fs * 2.0);
+    float tumble = time * w0 * (1.0 + floor(hash11(fs * 9.1) * 2.0)) + fs * 1.7;
+    float flip = step(0.5, fract(tumble / 6.2831853));
+    // palette: red/magenta dominant, golden-yellow, olive/teal accents
+    float pal = hash11(fs * 4.7 + 1.3);
+    vec3 col = vec3(0.90, 0.12, 0.22);
+    col = mix(col, vec3(0.95, 0.75, 0.15), step(0.55, pal));
+    col = mix(col, vec3(0.45, 0.55, 0.20), step(0.80, pal));
+    col = mix(col, vec3(0.15, 0.60, 0.55), step(0.92, pal));
+    // letterform: 3-4 connected strokes in a local glyph space
     vec2 pp = centred(uv);
-    vec2 ab = pb - pa;
-    float h = clamp(dot(pp - pa, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
-    float d = length(pp - pa - ab * h);
-    float stroke = smoothstep(0.012, 0.0, d);
-    c = mix(c, vec3(0.9, 0.15, 0.2), stroke * amount * 0.85);
+    vec2 local = pp - (anchor - 0.5) * vec2(ratio, 1.0);
+    local = rot2(local, tumble * flip);
+    local.x *= flip;
+    local /= sc;
+    float stroke = 0.0;
+    for (int k = 0; k < 4; k++) {
+      float fk = float(k);
+      vec2 a = vec2(hash11(fs * 11.3 + fk * 2.1), hash11(fs * 13.7 + fk * 3.3)) - 0.5;
+      vec2 b = vec2(hash11(fs * 17.1 + fk * 5.7), hash11(fs * 19.3 + fk * 7.9)) - 0.5;
+      a *= 0.5; b *= 0.5;
+      vec2 ab = b - a;
+      float h = clamp(dot(local - a, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
+      float d = length(local - a - ab * h);
+      stroke = max(stroke, smoothstep(0.045, 0.020, d));
+    }
+    // black outline under the colour
+    float outline = 0.0;
+    for (int k = 0; k < 4; k++) {
+      float fk = float(k);
+      vec2 a = vec2(hash11(fs * 11.3 + fk * 2.1), hash11(fs * 13.7 + fk * 3.3)) - 0.5;
+      vec2 b = vec2(hash11(fs * 17.1 + fk * 5.7), hash11(fs * 19.3 + fk * 7.9)) - 0.5;
+      a *= 0.5; b *= 0.5;
+      vec2 ab = b - a;
+      float h = clamp(dot(local - a, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
+      float d = length(local - a - ab * h);
+      outline = max(outline, smoothstep(0.065, 0.045, d));
+    }
+    c = mix(c, vec3(0.05), outline * pop * A * 0.85);
+    c = mix(c, col, stroke * pop * A);
+    // motion-blur ghosting: a faded offset copy trailing the tag
+    vec2 ghost = local + vec2(0.05, 0.02) * sin(time * w0 + fs);
+    float gstroke = 0.0;
+    for (int k = 0; k < 4; k++) {
+      float fk = float(k);
+      vec2 a = vec2(hash11(fs * 11.3 + fk * 2.1), hash11(fs * 13.7 + fk * 3.3)) - 0.5;
+      vec2 b = vec2(hash11(fs * 17.1 + fk * 5.7), hash11(fs * 19.3 + fk * 7.9)) - 0.5;
+      a *= 0.5; b *= 0.5;
+      vec2 ab = b - a;
+      float h = clamp(dot(ghost - a, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
+      float d = length(ghost - a - ab * h);
+      gstroke = max(gstroke, smoothstep(0.045, 0.020, d));
+    }
+    c = mix(c, col, gstroke * pop * A * 0.30);
   }
+  // constant halftone dot screen and grain over everything
+  vec2 hg = fract(uv * vec2(ratio, 1.0) * 90.0) - 0.5;
+  float dots = smoothstep(0.32, 0.18, length(hg));
+  c *= 1.0 - 0.10 * dots * A;
+  float grain = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + floor(w * 72.0) * 13.0);
+  c += (grain - 0.5) * 0.05 * A;
+  // brightness/saturation throb, whole cycles per loop
+  float throb = 0.5 + 0.5 * sin(2.0 * w0 * time);
+  c = mix(c, c * (1.0 + 0.15 * throb), A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,31 +9,51 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float A = amount;
-  // Contortion warp: animated wobble applied to every lookup
-  float wob = sin(uv.y * 7.0 + time * 2.1) * 0.014 * A;
-  vec2 wuv = uv + vec2(wob, sin(uv.x * 5.0 - time * 1.6) * 0.008 * A);
-  // Smeared vertical shadow trailing behind the subject
-  vec3 sm = getColor(fold(wuv + vec2(-0.020, 0.022))).rgb
-          + getColor(fold(wuv + vec2(-0.020, 0.000))).rgb
-          + getColor(fold(wuv + vec2(-0.020, -0.022))).rgb;
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float t3 = fract(time / T) * T;
+  // One-shot pulse: builds from sharp, peaks around 0.8-1.0 s, resolves back
+  // to sharp by ~2.2 s, then holds clean until the loop re-ignites.
+  float env = smoothstep(0.0, 0.8, t3) * (1.0 - smoothstep(1.0, 2.2, t3));
+  env = env * A;
+  // Vertical stretch-squash wobble about the centre.
+  float squash = 1.0 + 0.10 * env * sin(3.0 * w0 * time);
+  vec2 wuv = vec2(uv.x, 0.5 + (uv.y - 0.5) / squash);
+  // Turbulence displacement ripple.
+  wuv += vec2(vnoise(wuv * 6.0 + time * 1.5) - 0.5,
+              vnoise(wuv * 6.0 - time * 1.2 + 7.3) - 0.5) * 0.030 * env;
+  // Lens bulge: radial push from the centre at the peak.
+  vec2 pc = wuv - 0.5;
+  wuv += pc * 0.10 * env * exp(-dot(pc, pc) * 3.0);
+  // Contortion wobble on every lookup.
+  float wob = sin(wuv.y * 7.0 + 1.0 * w0 * time) * 0.014 * env;
+  wuv.x += wob;
+  vec3 c = getColor(fold(wuv)).rgb;
+  // Doubled ghost duplicate trailing left, vertically smeared.
+  vec3 sm = getColor(fold(wuv + vec2(-0.045 * env, 0.025))).rgb
+          + getColor(fold(wuv + vec2(-0.045 * env, 0.000))).rgb
+          + getColor(fold(wuv + vec2(-0.045 * env, -0.025))).rgb;
   sm *= 0.3333;
   sm = mix(sm, vec3(luma(sm)), 0.30) * vec3(0.88, 0.94, 1.06);
   float ms = 1.0 - smoothstep(0.25, 0.55, luma(sm));
-  vec3 c = getColor(uv).rgb;
-  c = mix(c, sm, 0.50 * A * (0.30 + 0.70 * ms));
-  // Echo trails: progressively faded, smeared copies stacked to one side
-  for (int e = 1; e <= 5; e++) {
+  c = mix(c, sm, 0.55 * env * (0.30 + 0.70 * ms));
+  // Echo trails stacked to the left, faded and swaying, scaled by the pulse.
+  for (int e = 1; e <= 4; e++) {
     float fe = float(e);
-    float sway = sin(time * 1.8 + fe * 0.9) * 0.5 + 0.5;
-    vec2 off = vec2((0.030 + 0.018 * sway) * fe * A,
-                    sin(time * 1.3 + fe * 1.7) * 0.012 * A);
+    float sway = sin(1.0 * w0 * time + fe * 0.9) * 0.5 + 0.5;
+    vec2 off = vec2(-(0.030 + 0.018 * sway) * fe * env,
+                    sin(1.0 * w0 * time + fe * 1.7) * 0.012 * env);
     vec3 tc = getColor(fold(wuv + off)).rgb;
-    tc = mix(tc, getColor(fold(wuv + off + vec2(0.010 * fe, 0.0))).rgb, 0.45);
+    tc = mix(tc, getColor(fold(wuv + off + vec2(-0.010 * fe, 0.0))).rgb, 0.45);
     tc = mix(tc, vec3(luma(tc)), 0.30) * vec3(0.90, 0.95, 1.05);
     float m = 1.0 - smoothstep(0.25, 0.55, luma(tc));
-    float w = (0.52 / fe) * A * (0.45 + 0.55 * sway) * (0.30 + 0.70 * m);
-    c = mix(c, tc, w);
+    float wt = (0.50 / fe) * env * (0.45 + 0.55 * sway) * (0.30 + 0.70 * m);
+    c = mix(c, tc, wt);
   }
+  // Glow/bokeh blur swelling at the peak.
+  vec3 bl = blurDisc(wuv, 0.030 * env).rgb;
+  c = mix(c, bl, 0.35 * env);
+  c += vec3(0.9, 0.93, 1.0) * max(luma(bl) - luma(c), 0.0) * 0.20 * env;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

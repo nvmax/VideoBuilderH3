@@ -9,20 +9,49 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 3.0);
-  vec3 c = getColor(uv).rgb;
-  float l = luma(c);
-  c = vec3(l);
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float w = fract(time / T);
+  float w0 = 6.2831853 / T;
+  float tick = floor(w * 9.0);
+  // Slow push-in that breathes in and out over the loop (whole cycle).
+  float zoom = 1.0 + 0.05 * (0.5 + 0.5 * cos(2.0 * w0 * time)) * A;
+  vec2 zuv = (uv - 0.5) / zoom + 0.5;
+  // Red/cyan RGB-split jitter, offset jumps on the beat.
+  float split = 0.004 * A * (0.5 + 0.5 * sin(9.0 * w0 * time)) * step(0.5, hash11(tick));
+  vec3 c;
+  c.r = luma(getColor(fold(zuv + vec2(split, 0.0))).rgb);
+  c.g = luma(getColor(fold(zuv)).rgb);
+  c.b = luma(getColor(fold(zuv - vec2(split, 0.0))).rgb);
+  // Green scan-lines scrolling vertically.
+  float scan = 0.5 + 0.5 * sin(uv.y * 420.0 - 11.0 * w0 * time);
+  c = mix(c, c * vec3(0.4, 1.0, 0.5), scan * 0.35 * A);
+  c *= 1.0 - 0.06 * A * scan;
+  // Green swirl accent: rotating angular noise in a localised region.
+  vec2 sp = (uv - vec2(0.72, 0.30)) * vec2(ratio, 1.0);
+  float sr = length(sp);
+  float sa = atan(sp.y, sp.x);
+  float swirl = vnoise(vec2(sa * 3.0 + time * 2.0, sr * 8.0 - time * 1.5));
+  float swirlM = smoothstep(0.30, 0.05, sr) * smoothstep(0.45, 0.70, swirl);
+  c = mix(c, vec3(0.2, 0.9, 0.4), swirlM * 0.5 * A);
   // Error blocks flash in colour over the monochrome picture.
   vec2 cell = floor(uv * vec2(ratio * 7.0, 7.0));
   float pick = hash21(cell + tick * 3.0);
-  float hit = step(0.87, pick) * amount;
+  float hit = step(0.87, pick) * A;
   vec3 err = vec3(hash21(cell + tick), hash21(cell + tick + 1.0), hash21(cell + tick + 2.0));
-  c = mix(c, clamp(err * l * 2.2 + 0.15, 0.0, 1.0), hit * 0.75);
+  c = mix(c, clamp(err * luma(c) * 2.2 + 0.15, 0.0, 1.0), hit * 0.75);
   // Block borders glitch bright.
   vec2 fp = fract(uv * vec2(ratio * 7.0, 7.0));
   float border = smoothstep(0.05, 0.0, min(min(fp.x, 1.0 - fp.x), min(fp.y, 1.0 - fp.y)));
   c += vec3(0.9, 0.95, 1.0) * border * hit * 0.4;
-  c *= 1.0 - 0.06 * amount * (0.5 + 0.5 * sin(uv.y * 420.0));
+  // White flash bars sweeping on the beat (smoothstep, never a hard snap).
+  float barY = fract(time * 8.0 / 3.0);
+  float bar = 1.0 - smoothstep(0.0, 0.06, abs(uv.y - barY));
+  float barOn = smoothstep(0.0, 0.1, fract(time * 8.0 / 3.0)) * (1.0 - smoothstep(0.5, 0.6, fract(time * 8.0 / 3.0)));
+  c += vec3(1.0) * bar * barOn * 0.5 * A;
+  // Black blink frames: brief full-black windows, faded with smoothstep.
+  float blinkPh = fract(time * 8.0 / 3.0);
+  float blink = smoothstep(0.42, 0.46, blinkPh) * (1.0 - smoothstep(0.50, 0.54, blinkPh));
+  c *= 1.0 - blink * 0.9 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

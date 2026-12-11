@@ -124,9 +124,82 @@ def spec_moneyfalling() -> String:
     uniforms += param_line("fall", "float", "0.18", "0.05", "0.5", "How fast the notes fall")
     uniforms += param_line("sway", "float", "0.7", "0.0", "1.0", "How much the notes weave side to side")
     uniforms += param_line("size", "float", "0.035", "0.015", "0.06", "How big the notes are")
-    var body = h_fall_particles("""40""", """count""", """fall""", """sway""", """size""", """2.0""", """float d = max(abs(q.x) / (sz * 1.6), abs(q.y) / (sz * 0.8));
+    var body = """vec4 effect(vec2 uv) {
+  vec3 c = getColor(uv).rgb;
+  vec2 p = centred(uv);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float w = fract(time / T);
+  // Dense field of banknotes: several dozen, multiple denominations, each
+  // tumbling in 3-D (face-on / edge-on / folded) with parallax by scale.
+  for (int i = 0; i < 40; i++) {
+    float alive = step(float(i) + 0.5, float(count));
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    float depth = h4;
+    float nwrp = max(1.0, round(fall * (0.5 + depth) * T));
+    float phase = fract(h2 + w * nwrp);
+    float sway_x = sin(time * w0 * (1.0 + floor(h3 * 2.0)) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float x = (h1 * 2.0 - 1.0) * 0.56 * ratio + sway_x;
+    float y = 0.56 - phase * 1.12;
+    float sz = size * (0.55 + 0.9 * depth) * 1.25;
+    // 3-D tumble: whole revolutions per loop so the tumble is seamless.
+    float tumble = time * w0 * (2.0 + floor(h3 * 3.0)) + h4 * 6.2831853;
+    float faceOn = cos(tumble);
+    // folded state: one half of the note flips against the other
+    float foldPh = sin(tumble * 0.5 + h1 * 6.2831853);
+    float foldAmt = smoothstep(0.55, 0.95, abs(foldPh));
+    // denomination variety: green, tan, blue-grey, reddish-brown
+    float denom = hash11(fi * 2.9 + 0.7);
+    vec3 colF = vec3(0.45, 0.68, 0.38);
+    colF = mix(colF, vec3(0.82, 0.76, 0.50), step(0.30, denom));
+    colF = mix(colF, vec3(0.50, 0.58, 0.72), step(0.62, denom));
+    colF = mix(colF, vec3(0.72, 0.48, 0.38), step(0.85, denom));
+    vec3 colB = colF * 0.55 + vec3(0.10, 0.10, 0.08);
+    // project the note: width compresses edge-on, fold splits shading
+    float wFac = max(abs(faceOn), 0.12);
+    vec2 q = p - vec2(x, y);
+    q = rot2(q, time * w0 * (1.0 + floor(h2 * 2.0)) + h1 * 6.2831853);
+    float halfX = q.x;
+    float foldShade = (halfX > 0.0) ? 1.0 : mix(1.0, 0.62, foldAmt);
+    float wq = abs(halfX) / (sz * 1.6 * wFac);
+    float hq = abs(q.y) / (sz * 0.8);
+    float d = max(wq, hq);
     float mask = smoothstep(1.0, 0.85, d);
-    float inner = smoothstep(0.8, 0.95, max(abs(q.x) / (sz * 1.1), abs(q.y) / (sz * 0.5)));""", """vec3 col = mix(vec3(0.45, 0.68, 0.38), vec3(0.82, 0.78, 0.5), inner);""", """float alpha = mask * (0.75 + 0.25 * depth);""", """mix""", """0""")
+    float inner = smoothstep(0.8, 0.95, max(abs(halfX) / (sz * 1.1 * wFac), abs(q.y) / (sz * 0.5)));
+    vec3 col = mix(colF, colB, step(0.0, -faceOn) * 0.7);
+    col *= foldShade;
+    col = mix(col, col * 1.3 + vec3(0.06), inner);
+    float alpha = mask * (0.80 + 0.20 * depth);
+    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+  }
+  // curled confetti slivers falling with the notes
+  for (int j = 0; j < 24; j++) {
+    float fj = float(j);
+    float g1 = hash11(fj * 4.3 + 1.9);
+    float g2 = hash11(fj * 6.7 + 3.1);
+    float g3 = hash11(fj * 8.1 + 5.5);
+    float depth = g3;
+    float nwrp = max(1.0, round(fall * (0.6 + depth) * 1.3 * T));
+    float phase = fract(g2 + w * nwrp);
+    float x = (g1 * 2.0 - 1.0) * 0.56 * ratio + sin(time * w0 * (1.0 + floor(g3 * 2.0)) + g1 * 15.0) * 0.06 * sway;
+    float y = 0.56 - phase * 1.12;
+    float curl = sin(time * w0 * (3.0 + floor(g1 * 3.0)) + g2 * 6.2831853);
+    float sz = size * 0.45 * (0.5 + depth);
+    vec2 q = p - vec2(x, y);
+    q = rot2(q, time * w0 * (2.0 + floor(g2 * 3.0)) + g3 * 6.2831853);
+    float wFac = max(abs(curl), 0.15);
+    float d = max(abs(q.x) / (sz * 2.2 * wFac), abs(q.y) / (sz * 0.5));
+    float mask = smoothstep(1.0, 0.8, d);
+    vec3 col = mix(vec3(0.85, 0.75, 0.45), vec3(0.55, 0.70, 0.50), step(0.5, g1));
+    col *= 0.7 + 0.3 * abs(curl);
+    c = mix(c, col, mask * (0.7 + 0.3 * depth));
+  }
+  return vec4(c, 1.0);
+}"""
     return assemble_effect(
         "MoneyFalling",
         "Banknotes tumble down the picture, flipping as they fall",
@@ -1309,21 +1382,50 @@ def spec_bwerror() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the error blocks are")
     var body = """vec4 effect(vec2 uv) {
-  float tick = floor(time * 3.0);
-  vec3 c = getColor(uv).rgb;
-  float l = luma(c);
-  c = vec3(l);
+  float A = clamp(amount, 0.0, 1.0);
+  float T = 3.0;
+  float w = fract(time / T);
+  float w0 = 6.2831853 / T;
+  float tick = floor(w * 9.0);
+  // Slow push-in that breathes in and out over the loop (whole cycle).
+  float zoom = 1.0 + 0.05 * (0.5 + 0.5 * cos(2.0 * w0 * time)) * A;
+  vec2 zuv = (uv - 0.5) / zoom + 0.5;
+  // Red/cyan RGB-split jitter, offset jumps on the beat.
+  float split = 0.004 * A * (0.5 + 0.5 * sin(9.0 * w0 * time)) * step(0.5, hash11(tick));
+  vec3 c;
+  c.r = luma(getColor(fold(zuv + vec2(split, 0.0))).rgb);
+  c.g = luma(getColor(fold(zuv)).rgb);
+  c.b = luma(getColor(fold(zuv - vec2(split, 0.0))).rgb);
+  // Green scan-lines scrolling vertically.
+  float scan = 0.5 + 0.5 * sin(uv.y * 420.0 - 11.0 * w0 * time);
+  c = mix(c, c * vec3(0.4, 1.0, 0.5), scan * 0.35 * A);
+  c *= 1.0 - 0.06 * A * scan;
+  // Green swirl accent: rotating angular noise in a localised region.
+  vec2 sp = (uv - vec2(0.72, 0.30)) * vec2(ratio, 1.0);
+  float sr = length(sp);
+  float sa = atan(sp.y, sp.x);
+  float swirl = vnoise(vec2(sa * 3.0 + time * 2.0, sr * 8.0 - time * 1.5));
+  float swirlM = smoothstep(0.30, 0.05, sr) * smoothstep(0.45, 0.70, swirl);
+  c = mix(c, vec3(0.2, 0.9, 0.4), swirlM * 0.5 * A);
   // Error blocks flash in colour over the monochrome picture.
   vec2 cell = floor(uv * vec2(ratio * 7.0, 7.0));
   float pick = hash21(cell + tick * 3.0);
-  float hit = step(0.87, pick) * amount;
+  float hit = step(0.87, pick) * A;
   vec3 err = vec3(hash21(cell + tick), hash21(cell + tick + 1.0), hash21(cell + tick + 2.0));
-  c = mix(c, clamp(err * l * 2.2 + 0.15, 0.0, 1.0), hit * 0.75);
+  c = mix(c, clamp(err * luma(c) * 2.2 + 0.15, 0.0, 1.0), hit * 0.75);
   // Block borders glitch bright.
   vec2 fp = fract(uv * vec2(ratio * 7.0, 7.0));
   float border = smoothstep(0.05, 0.0, min(min(fp.x, 1.0 - fp.x), min(fp.y, 1.0 - fp.y)));
   c += vec3(0.9, 0.95, 1.0) * border * hit * 0.4;
-  c *= 1.0 - 0.06 * amount * (0.5 + 0.5 * sin(uv.y * 420.0));
+  // White flash bars sweeping on the beat (smoothstep, never a hard snap).
+  float barY = fract(time * 8.0 / 3.0);
+  float bar = 1.0 - smoothstep(0.0, 0.06, abs(uv.y - barY));
+  float barOn = smoothstep(0.0, 0.1, fract(time * 8.0 / 3.0)) * (1.0 - smoothstep(0.5, 0.6, fract(time * 8.0 / 3.0)));
+  c += vec3(1.0) * bar * barOn * 0.5 * A;
+  // Black blink frames: brief full-black windows, faded with smoothstep.
+  float blinkPh = fract(time * 8.0 / 3.0);
+  float blink = smoothstep(0.42, 0.46, blinkPh) * (1.0 - smoothstep(0.50, 0.54, blinkPh));
+  c *= 1.0 - blink * 0.9 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(
@@ -2039,16 +2141,31 @@ def spec_delicaterays() -> String:
     var uniforms = ""
     uniforms += param_line("amount", "float", "0.8", "0.0", "1.0", "How strong the rays are")
     var body = """vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  // Soft rays breathe out from the centre, slowly turning.
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float rays = pow(max(sin(a * 7.0 + time * 0.22), 0.0), 4.0)
-             + 0.5 * pow(max(sin(a * 13.0 - time * 0.15), 0.0), 6.0);
-  rays *= smoothstep(0.85, 0.05, r);
-  c += vec3(1.0, 0.95, 0.82) * rays * 0.2 * amount;
-  c += vec3(1.0, 0.98, 0.9) * smoothstep(0.25, 0.0, r) * 0.12 * amount * (0.7 + 0.3 * sin(time * 1.3));
+  float T = 3.0;
+  float w = fract(time / T);
+  // One breath per loop: brightness/size rise and fall together, dark at the
+  // loop boundary so the cycle reads as a single pulse per ~3s.
+  float breath = pow(sin(PI * w), 2.0);
+  float glow = 0.25 + 0.75 * breath;
+  // Soft elliptical halo, upper-middle-left, fixed position, cool blue-white.
+  vec2 hc = vec2(-0.16, 0.20);
+  vec2 hq = (p - hc) / vec2(0.30, 0.16) * (1.0 + 0.20 * breath);
+  float halo = exp(-dot(hq, hq) * 1.6);
+  c += vec3(0.72, 0.82, 1.0) * halo * 0.45 * glow * A;
+  // Thin bright horizontal streak, lower-middle-right, fixed position with a
+  // slight rightward drift that resets while the breath is dark.
+  float drift = 0.20 * w * (1.0 - w);
+  vec2 sc = vec2(0.20 + drift, -0.22);
+  vec2 sq = (p - sc) / vec2(0.34, 0.020) * (1.0 + 0.15 * breath);
+  float streak = exp(-sq.y * sq.y) * exp(-sq.x * sq.x * 0.55);
+  float core = exp(-sq.y * sq.y * 6.0) * exp(-sq.x * sq.x * 0.9);
+  c += vec3(0.80, 0.88, 1.0) * streak * 0.33 * glow * A;
+  c += vec3(0.95, 0.97, 1.0) * core * 0.45 * glow * A;
+  // Faint cool wash so the rays read over bright pictures too.
+  c += vec3(0.55, 0.65, 0.85) * (halo * 0.15 + streak * 0.12) * glow * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

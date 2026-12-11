@@ -9,53 +9,76 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float A = amount;
+  float A = clamp(amount, 0.0, 1.0);
   vec2 p = centred(uv);
-  // Dark void with a cool glow bleeding out around the pedestal
+  float T = 3.0;
+  float w = fract(time / T);
+  float w0 = 6.2831853 / T;
+  // Continuous tumble: yaw spins two full turns per loop (180deg -> -540deg).
+  float yaw = PI - (time / T) * 4.0 * PI;
+  // rotateZ triangle wobble 0 -> 15deg -> 0 each loop.
+  float tri = 1.0 - abs(2.0 * w - 1.0);
+  float wobZ = (15.0 / 180.0) * PI * tri;
+  // rotateX eases 10deg -> 0 -> 10deg over the loop (one whole cycle).
+  float pitch = (10.0 / 180.0) * PI * (0.5 + 0.5 * cos(2.0 * w0 * time));
+  // SShake jitter at whole-cycle frequencies so the loop stays seamless.
+  vec2 shake = vec2(0.006 * sin(9.0 * w0 * time) + 0.004 * sin(13.0 * w0 * time + 1.7),
+                    0.005 * sin(11.0 * w0 * time + 0.6) + 0.003 * sin(17.0 * w0 * time)) * A;
+  // Slow position drift of the cube over the pedestal.
+  vec2 drift = vec2(0.020 * sin(2.0 * w0 * time), 0.015 * cos(3.0 * w0 * time)) * A;
+  // Soft-glow exposure ramps up then back down across the loop (bounded).
+  float expo = 0.70 + 0.55 * pow(sin(PI * w), 2.0);
+  // Radial-blur amount decays across the loop, fading in at the boundary.
+  float rb = 0.05 * (1.0 - smoothstep(0.0, 0.80, w)) * smoothstep(0.0, 0.08, w) * A;
+  // Dark void with a cool glow bleeding out around the pedestal; halo pulses.
+  float halo = 0.5 + 0.5 * sin(2.0 * w0 * time);
   vec3 c = vec3(0.035, 0.040, 0.050);
   vec2 ped = vec2(0.0, -0.30);
   vec2 gp = (p - ped) / vec2(0.42, 0.16);
-  c += vec3(0.30, 0.34, 0.42) * exp(-dot(gp, gp) * 2.2) * 0.55;
-  // Elliptical platform
+  c += vec3(0.30, 0.34, 0.42) * exp(-dot(gp, gp) * 2.2) * (0.40 + 0.30 * halo);
+  // Elliptical platform.
   float pd = length((p - ped) / vec2(0.34, 0.075));
   float plat = 1.0 - smoothstep(0.86, 1.0, pd);
   float platShade = 1.0 - smoothstep(0.10, 1.0, pd);
   c = mix(c, vec3(0.13, 0.14, 0.17) * (0.40 + 0.60 * platShade), plat);
-  // Phone lying on the platform, screen showing the source image
+  // Phone lying on the platform, screen showing the source; screen glow ramps.
   vec2 ph = p - vec2(0.0, -0.295);
   float inPhone = (1.0 - smoothstep(0.115, 0.130, abs(ph.x)))
                 * (1.0 - smoothstep(0.030, 0.045, abs(ph.y)));
   float inScreen = (1.0 - smoothstep(0.100, 0.115, abs(ph.x)))
                  * (1.0 - smoothstep(0.020, 0.030, abs(ph.y)));
   vec2 suv = clamp(ph / vec2(0.21, 0.052) + 0.5, 0.0, 1.0);
-  vec3 scr = getColor(suv).rgb * 0.45 + vec3(0.04, 0.07, 0.13);
+  vec3 scr = getColor(suv).rgb * (0.40 + 0.35 * expo) + vec3(0.04, 0.07, 0.13);
   c = mix(c, vec3(0.08, 0.085, 0.105), inPhone);
   c = mix(c, scr, inScreen);
-  // Projector beam rising out of the phone
+  // Projector beam rising out of the phone.
   float beam = (1.0 - smoothstep(0.02, 0.075, abs(p.x)))
              * smoothstep(-0.28, -0.10, p.y)
              * (1.0 - smoothstep(0.05, 0.30, p.y));
-  c += vec3(0.35, 0.45, 0.60) * beam * 0.30;
-  // Rotating 3D cube rising from the phone (front + right + top faces)
-  float yaw = -0.42 + sin(time * 0.70) * 0.20 * A;
-  float pitch = 0.45;
-  float cy = 0.11 + sin(time * 1.20) * 0.018 * A;
+  c += vec3(0.35, 0.45, 0.60) * beam * (0.30 + 0.20 * halo);
+  // Rotating 3D cube rising from the phone (top + right + front faces).
+  float cy = 0.11 + sin(1.0 * w0 * time) * 0.018 * A + drift.y + shake.y;
+  float cx = drift.x + shake.x;
   float s = 0.21;
   float ca = cos(yaw), sa = sin(yaw);
   float cp = cos(pitch), sp = sin(pitch);
-  float glarePos = 1.05 + 0.30 * sin(time * 1.10);
-  // --- top face (y = +s), painted first ---
+  float glarePos = 1.05 + 0.30 * sin(1.0 * w0 * time + 1.0);
+  vec2 ctr = vec2(cx, cy);
+  // --- top face (y = +s) ---
   {
     float x1, z1, y2, z2;
     x1 = ca * (-s) + sa * (-s); z1 = -sa * (-s) + ca * (-s);
     y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
-    vec2 A0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 A0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
     x1 = ca * s + sa * (-s);    z1 = -sa * s + ca * (-s);
     y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
-    vec2 B0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 B0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
     x1 = ca * (-s) + sa * s;    z1 = -sa * (-s) + ca * s;
     y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
-    vec2 C0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 C0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
+    A0 += normalize(A0 - ctr + vec2(1e-5)) * rb * 0.5;
+    B0 += normalize(B0 - ctr + vec2(1e-5)) * rb * 0.5;
+    C0 += normalize(C0 - ctr + vec2(1e-5)) * rb * 0.5;
     float ex = B0.x - A0.x, ey = B0.y - A0.y;
     float fx = C0.x - A0.x, fy = C0.y - A0.y;
     float det = ex * fy - fx * ey;
@@ -77,13 +100,16 @@ vec4 effect(vec2 uv) {
     float x1, z1, y2, z2;
     x1 = ca * s + sa * (-s);    z1 = -sa * s + ca * (-s);
     y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
-    vec2 A0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 A0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
     x1 = ca * s + sa * s;       z1 = -sa * s + ca * s;
     y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
-    vec2 B0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 B0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
     x1 = ca * s + sa * (-s);    z1 = -sa * s + ca * (-s);
     y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
-    vec2 C0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 C0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
+    A0 += normalize(A0 - ctr + vec2(1e-5)) * rb * 0.5;
+    B0 += normalize(B0 - ctr + vec2(1e-5)) * rb * 0.5;
+    C0 += normalize(C0 - ctr + vec2(1e-5)) * rb * 0.5;
     float ex = B0.x - A0.x, ey = B0.y - A0.y;
     float fx = C0.x - A0.x, fy = C0.y - A0.y;
     float det = ex * fy - fx * ey;
@@ -105,13 +131,16 @@ vec4 effect(vec2 uv) {
     float x1, z1, y2, z2;
     x1 = ca * (-s) + sa * s;    z1 = -sa * (-s) + ca * s;
     y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
-    vec2 A0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 A0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
     x1 = ca * s + sa * s;       z1 = -sa * s + ca * s;
     y2 = (-s) * cp - z1 * sp;   z2 = (-s) * sp + z1 * cp;
-    vec2 B0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 B0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
     x1 = ca * (-s) + sa * s;    z1 = -sa * (-s) + ca * s;
     y2 = s * cp - z1 * sp;      z2 = s * sp + z1 * cp;
-    vec2 C0 = vec2(x1, y2) / (1.0 - 0.14 * z2 / s) + vec2(0.0, cy);
+    vec2 C0 = rot2(vec2(x1, y2) / (1.0 - 0.14 * z2 / s), wobZ) + ctr;
+    A0 += normalize(A0 - ctr + vec2(1e-5)) * rb * 0.5;
+    B0 += normalize(B0 - ctr + vec2(1e-5)) * rb * 0.5;
+    C0 += normalize(C0 - ctr + vec2(1e-5)) * rb * 0.5;
     float ex = B0.x - A0.x, ey = B0.y - A0.y;
     float fx = C0.x - A0.x, fy = C0.y - A0.y;
     float det = ex * fy - fx * ey;
@@ -130,6 +159,8 @@ vec4 effect(vec2 uv) {
       c = mix(c, tc, al);
     }
   }
+  // Exposure ramp over the whole scene, then mix over the source picture.
+  c *= expo;
   vec3 src = getColor(uv).rgb;
   c = mix(src, c, clamp(A * 1.15, 0.0, 1.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);

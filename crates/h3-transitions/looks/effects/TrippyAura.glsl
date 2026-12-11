@@ -9,9 +9,45 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float w = fract(time / T);
+  // Brightness envelope: fades in from near-black to a bright saturated peak
+  // then fades back out, once per loop.
+  float env = pow(sin(PI * w), 1.5);
+  // Small dark convergence node at the centre.
+  float node = exp(-dot(p, p) * 60.0);
+  // Diagonal light streaks / spokes radiating from the node, slowly swirling.
+  float swirl = time * w0;
+  float a = atan(p.y, p.x) - swirl;
+  float r = length(p);
+  float spokes = pow(max(sin(a * 7.0), 0.0), 3.0)
+               + 0.6 * pow(max(sin(a * 13.0 + 1.3), 0.0), 4.0);
+  spokes *= smoothstep(0.75, 0.02, r);
+  // Soft bokeh blobs drifting around the node.
+  float bokeh = 0.0;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float ba = fi * 1.047 + time * w0 * (1.0 + floor(hash11(fi * 3.3) * 2.0));
+    float br = 0.15 + 0.20 * hash11(fi * 5.1);
+    vec2 bp = vec2(cos(ba), sin(ba)) * br;
+    float bs = 0.05 + 0.04 * hash11(fi * 7.7);
+    bokeh += 1.0 - smoothstep(bs * 0.4, bs, length(p - bp));
+  }
+  // Hue cycling within the teal-green-blue-magenta range.
+  float hue = 0.50 + 0.18 * sin(1.0 * w0 * time) + 0.06 * sin(2.0 * w0 * time);
+  vec3 col = hsv2rgb(vec3(hue, 0.75, 1.0));
+  vec3 col2 = hsv2rgb(vec3(fract(hue + 0.12), 0.85, 1.0));
+  // Grayscale-mask aura: spokes + bokeh + centre glow, colourized.
+  float mask = spokes * 0.8 + bokeh * 0.5 + exp(-r * r * 3.0) * 0.7;
+  mask *= env;
+  mask *= 1.0 - node * 0.8;
+  vec3 aura = mix(col, col2, bokeh * 0.6 + 0.3 * sin(1.0 * w0 * time));
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float g = exp(-d * d / (0.4 * 0.4)) * (0.6 + 0.4 * sin(time * 1.6));
-  c += vec3(1.0, 0.4, 0.9) * clamp(g * amount, 0.0, 1.0);
+  c += aura * clamp(mask, 0.0, 1.0) * 0.85 * A;
+  // dark convergence node stays dark over the picture
+  c *= 1.0 - node * 0.5 * env * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

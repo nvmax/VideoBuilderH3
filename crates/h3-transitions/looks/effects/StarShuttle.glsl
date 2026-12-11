@@ -15,53 +15,70 @@ uniform float sway; // = 0.2 (0.0 .. 1.0)
 uniform float size; // = 0.032 (0.008 .. 0.035)
 
 vec4 effect(vec2 uv) {
-    vec2 q = centred(uv);
-    float r = length(q);
-    float a = atan(q.y, q.x + 1e-5);
-    float cnt = float(count);
-    float seg = 6.2831853 / max(cnt, 2.0);
-    float cell = floor((a + 3.1415927) / seg);
-    // dark navy space, slightly lighter toward the centre
-    float bgG = exp(-3.0 * r * r);
-    vec3 c = mix(vec3(0.004, 0.006, 0.02), vec3(0.05, 0.075, 0.14), bgG);
-    c += getColor(uv).rgb * 0.07;
-    // elongated light streaks: one bright per angular cell plus a faint twin
-    float streak = 0.0;
-    vec3 streakCol = vec3(0.0);
-    for (int j = 0; j < 2; j++) {
-        float fj = float(j);
-        float h1 = hash11(cell * 3.7 + fj * 17.3 + 2.0);
-        float h2 = hash11(cell * 5.1 + fj * 23.9 + 9.0);
-        float h3 = hash11(cell * 9.3 + fj * 31.1 + 4.0);
-        float h4 = hash11(cell * 11.7 + fj * 43.7 + 6.0);
-        float aCell = (cell + 0.5) * seg - 3.1415927
-                    + (h1 - 0.5) * seg * 0.7
-                    + sway * 0.04 * sin(time * 1.7 + h1 * 6.2831);
-        float travel = fract(h2 * 0.97 + time * (0.22 + fall * 0.85));
-        float r0 = travel * 0.85;
-        float len = (0.07 + 0.40 * h3) * (0.55 + fall) * (0.6 + size);
-        float tAlong = (r - r0) / max(len, 0.02);
-        float ta = clamp(tAlong, 0.0, 1.0);
-        float rEff = max(r, 0.045);
-        float th = (0.0030 + 0.0035 * size) * (0.7 + 0.6 * ta) / rEff;
-        float da = a - aCell;
-        da = da - 6.2831853 * floor(da / 6.2831853 + 0.5);
-        float angF = 1.0 - smoothstep(th * 0.3, th, abs(da));
-        float radF = smoothstep(0.0, 0.30, tAlong) * (1.0 - smoothstep(0.90, 1.05, tAlong));
-        float s = angF * radF * (0.35 + 0.65 * ta) * (0.55 + 0.45 * h4);
-        s *= mix(1.0, 0.40, step(0.5, fj));
-        if (s > streak) {
-            streak = s;
-            streakCol = mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.96, 0.92), h4);
-        }
+  vec2 q = centred(uv);
+  float r = length(q);
+  float a = atan(q.y, q.x + 1e-5);
+  float cnt = float(count);
+  float seg = 6.2831853 / max(cnt, 2.0);
+  float cell = floor((a + 3.1415927) / seg);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float t3 = fract(time / T) * T;
+  // Crescendo: sparse streaks build denser and accelerate into the node.
+  float build = smoothstep(0.0, 2.2, t3);
+  float accel = 1.0 + 2.5 * build;
+  // White-out flash near the end, then streaks decay over the scene.
+  float flash = smoothstep(2.2, 2.5, t3) * (1.0 - smoothstep(2.5, 2.9, t3));
+  float decay = 1.0 - smoothstep(2.5, 3.0, t3);
+  // dark navy space, slightly lighter toward the centre
+  float bgG = exp(-3.0 * r * r);
+  vec3 c = mix(vec3(0.004, 0.006, 0.02), vec3(0.05, 0.075, 0.14), bgG);
+  c += getColor(uv).rgb * 0.07 * decay;
+  // elongated light streaks radiating outward, one bright per cell plus a faint twin
+  float streak = 0.0;
+  vec3 streakCol = vec3(0.0);
+  for (int j = 0; j < 2; j++) {
+    float fj = float(j);
+    float h1 = hash11(cell * 3.7 + fj * 17.3 + 2.0);
+    float h2 = hash11(cell * 5.1 + fj * 23.9 + 9.0);
+    float h3 = hash11(cell * 9.3 + fj * 31.1 + 4.0);
+    float h4 = hash11(cell * 11.7 + fj * 43.7 + 6.0);
+    float aCell = (cell + 0.5) * seg - 3.1415927
+                + (h1 - 0.5) * seg * 0.7
+                + sway * 0.04 * sin(1.0 * w0 * time + h1 * 6.2831);
+    float travel = fract(h2 * 0.97 + time * (0.22 + fall * 0.85) * accel);
+    float r0 = travel * 0.85;
+    float len = (0.07 + 0.40 * h3) * (0.55 + fall) * (0.6 + size) * (0.6 + 0.8 * build);
+    float tAlong = (r - r0) / max(len, 0.02);
+    float ta = clamp(tAlong, 0.0, 1.0);
+    float rEff = max(r, 0.045);
+    float th = (0.0030 + 0.0035 * size) * (0.7 + 0.6 * ta) / rEff;
+    float da = a - aCell;
+    da = da - 6.2831853 * floor(da / 6.2831853 + 0.5);
+    float angF = 1.0 - smoothstep(th * 0.3, th, abs(da));
+    float radF = smoothstep(0.0, 0.30, tAlong) * (1.0 - smoothstep(0.90, 1.05, tAlong));
+    float s = angF * radF * (0.35 + 0.65 * ta) * (0.55 + 0.45 * h4);
+    s *= mix(1.0, 0.40, step(0.5, fj));
+    s *= decay * (0.4 + 0.6 * build);
+    if (s > streak) {
+      streak = s;
+      streakCol = mix(vec3(0.82, 0.90, 1.0), vec3(1.0, 0.96, 0.92), h4);
     }
-    c += streakCol * streak * (0.75 + 0.55 * size);
-    // vanishing-point nucleus: tight cluster of pinpoint dots
-    c += vec3(1.0, 0.98, 0.95) * exp(-r * r * 900.0) * 1.1;
-    for (int kk = 0; kk < 3; kk++) {
-        float fk = float(kk);
-        vec2 dp = q - (vec2(hash11(fk * 7.7 + 1.3), hash11(fk * 11.1 + 4.9)) - 0.5) * 0.14;
-        c += vec3(1.0) * exp(-dot(dp, dp) * 2600.0) * 0.85;
-    }
-    return vec4(clamp(c, 0.0, 1.0), 1.0);
+  }
+  c += streakCol * streak * (0.75 + 0.55 * size);
+  // bright central node with spikes and a lens-flare line
+  float node = exp(-r * r * 900.0) * (0.5 + 2.5 * build);
+  c += vec3(1.0, 0.98, 0.95) * node * 1.1;
+  float spikeH = exp(-q.y * q.y * 4000.0) * exp(-abs(q.x) * 8.0);
+  float spikeV = exp(-q.x * q.x * 4000.0) * exp(-abs(q.y) * 8.0);
+  c += vec3(0.9, 0.95, 1.0) * (spikeH + spikeV) * build * 0.5;
+  // pinpoint dots
+  for (int kk = 0; kk < 3; kk++) {
+    float fk = float(kk);
+    vec2 dp = q - (vec2(hash11(fk * 7.7 + 1.3), hash11(fk * 11.1 + 4.9)) - 0.5) * 0.14;
+    c += vec3(1.0) * exp(-dot(dp, dp) * 2600.0) * 0.85 * decay;
+  }
+  // white-out flash bloom
+  c += vec3(1.0) * flash * 1.2;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

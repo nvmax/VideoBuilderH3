@@ -17,6 +17,11 @@ uniform float size; // = 0.035 (0.015 .. 0.06)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float T = 3.0;
+  float w0 = 6.2831853 / T;
+  float w = fract(time / T);
+  // Dense field of banknotes: several dozen, multiple denominations, each
+  // tumbling in 3-D (face-on / edge-on / folded) with parallax by scale.
   for (int i = 0; i < 40; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -25,19 +30,63 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float d = max(abs(q.x) / (sz * 1.6), abs(q.y) / (sz * 0.8));
+    float nwrp = max(1.0, round(fall * (0.5 + depth) * T));
+    float phase = fract(h2 + w * nwrp);
+    float sway_x = sin(time * w0 * (1.0 + floor(h3 * 2.0)) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    float x = (h1 * 2.0 - 1.0) * 0.56 * ratio + sway_x;
+    float y = 0.56 - phase * 1.12;
+    float sz = size * (0.55 + 0.9 * depth) * 1.25;
+    // 3-D tumble: whole revolutions per loop so the tumble is seamless.
+    float tumble = time * w0 * (2.0 + floor(h3 * 3.0)) + h4 * 6.2831853;
+    float faceOn = cos(tumble);
+    // folded state: one half of the note flips against the other
+    float foldPh = sin(tumble * 0.5 + h1 * 6.2831853);
+    float foldAmt = smoothstep(0.55, 0.95, abs(foldPh));
+    // denomination variety: green, tan, blue-grey, reddish-brown
+    float denom = hash11(fi * 2.9 + 0.7);
+    vec3 colF = vec3(0.45, 0.68, 0.38);
+    colF = mix(colF, vec3(0.82, 0.76, 0.50), step(0.30, denom));
+    colF = mix(colF, vec3(0.50, 0.58, 0.72), step(0.62, denom));
+    colF = mix(colF, vec3(0.72, 0.48, 0.38), step(0.85, denom));
+    vec3 colB = colF * 0.55 + vec3(0.10, 0.10, 0.08);
+    // project the note: width compresses edge-on, fold splits shading
+    float wFac = max(abs(faceOn), 0.12);
+    vec2 q = p - vec2(x, y);
+    q = rot2(q, time * w0 * (1.0 + floor(h2 * 2.0)) + h1 * 6.2831853);
+    float halfX = q.x;
+    float foldShade = (halfX > 0.0) ? 1.0 : mix(1.0, 0.62, foldAmt);
+    float wq = abs(halfX) / (sz * 1.6 * wFac);
+    float hq = abs(q.y) / (sz * 0.8);
+    float d = max(wq, hq);
     float mask = smoothstep(1.0, 0.85, d);
-    float inner = smoothstep(0.8, 0.95, max(abs(q.x) / (sz * 1.1), abs(q.y) / (sz * 0.5)));
-    vec3 col = mix(vec3(0.45, 0.68, 0.38), vec3(0.82, 0.78, 0.5), inner);
-    float alpha = mask * (0.75 + 0.25 * depth);
+    float inner = smoothstep(0.8, 0.95, max(abs(halfX) / (sz * 1.1 * wFac), abs(q.y) / (sz * 0.5)));
+    vec3 col = mix(colF, colB, step(0.0, -faceOn) * 0.7);
+    col *= foldShade;
+    col = mix(col, col * 1.3 + vec3(0.06), inner);
+    float alpha = mask * (0.80 + 0.20 * depth);
     c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+  }
+  // curled confetti slivers falling with the notes
+  for (int j = 0; j < 24; j++) {
+    float fj = float(j);
+    float g1 = hash11(fj * 4.3 + 1.9);
+    float g2 = hash11(fj * 6.7 + 3.1);
+    float g3 = hash11(fj * 8.1 + 5.5);
+    float depth = g3;
+    float nwrp = max(1.0, round(fall * (0.6 + depth) * 1.3 * T));
+    float phase = fract(g2 + w * nwrp);
+    float x = (g1 * 2.0 - 1.0) * 0.56 * ratio + sin(time * w0 * (1.0 + floor(g3 * 2.0)) + g1 * 15.0) * 0.06 * sway;
+    float y = 0.56 - phase * 1.12;
+    float curl = sin(time * w0 * (3.0 + floor(g1 * 3.0)) + g2 * 6.2831853);
+    float sz = size * 0.45 * (0.5 + depth);
+    vec2 q = p - vec2(x, y);
+    q = rot2(q, time * w0 * (2.0 + floor(g2 * 3.0)) + g3 * 6.2831853);
+    float wFac = max(abs(curl), 0.15);
+    float d = max(abs(q.x) / (sz * 2.2 * wFac), abs(q.y) / (sz * 0.5));
+    float mask = smoothstep(1.0, 0.8, d);
+    vec3 col = mix(vec3(0.85, 0.75, 0.45), vec3(0.55, 0.70, 0.50), step(0.5, g1));
+    col *= 0.7 + 0.3 * abs(curl);
+    c = mix(c, col, mask * (0.7 + 0.3 * depth));
   }
   return vec4(c, 1.0);
 }
