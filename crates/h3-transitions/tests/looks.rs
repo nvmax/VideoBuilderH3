@@ -168,6 +168,9 @@ fn look_sheet() {
     let mut renderer = TransitionRenderer::new().expect("a graphics adapter");
     let mut frame = Vec::new();
     let only = std::env::var("H3_SHEET_ONLY").ok();
+    let time: f32 = std::env::var("H3_SHEET_TIME").ok().and_then(|s| s.parse().ok()).unwrap_or(0.45);
+    let progress: f32 = std::env::var("H3_SHEET_PROGRESS").ok().and_then(|s| s.parse().ok()).unwrap_or(0.5);
+    let suffix = std::env::var("H3_SHEET_SUFFIX").unwrap_or_default();
     for kind in [Kind::Effect, Kind::Filter] {
         for entry in look_catalog(kind) {
             let id = entry["id"].as_str().unwrap();
@@ -175,8 +178,8 @@ fn look_sheet() {
                 continue;
             }
             let params = params_from_json(look(kind, id).unwrap(), &json!({})).unwrap();
-            renderer.render_look(&params, w, h, picture.as_raw(), 0.5, 1.0, 0.45, &mut frame).unwrap();
-            RgbaImage::from_raw(w, h, frame.clone()).unwrap().save(std::path::Path::new(&dir).join(format!("{}_{id}.png", kind.name()))).unwrap();
+            renderer.render_look(&params, w, h, picture.as_raw(), progress, 1.0, time, &mut frame).unwrap();
+            RgbaImage::from_raw(w, h, frame.clone()).unwrap().save(std::path::Path::new(&dir).join(format!("{}_{}{}.png", kind.name(), id, suffix))).unwrap();
         }
     }
 }
