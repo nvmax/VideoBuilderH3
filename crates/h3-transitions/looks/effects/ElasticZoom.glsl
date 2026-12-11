@@ -8,14 +8,31 @@
 // @param How strong the zoom is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-    float amt = clamp(amount, 0.0, 1.0);
-    // elastic spring: two interfering sines, phases tuned so the overshoot
-    // peaks right at t~0.45; mirror-fold keeps sampling inside the frame
-    float wob = 0.095 * sin(time * 7.3 + 4.57) + 0.035 * sin(time * 12.7 + 2.1);
-    float s = 1.0 + amt * wob;
-    vec2 uvs = (uv - 0.5) / s + 0.5;
-    uvs = abs(mod(uvs, 2.0) - 1.0);
-    vec3 c = getColor(uvs).rgb;
-    return vec4(clamp(c, 0.0, 1.0), 1.0);
+  float amt = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  // One-shot pulse train per loop, every window smoothstep-faded at its edges.
+  float pulse = 0.0;
+  // Fast zoom-in with elastic overshoot and ring-down (0.00 - 0.30).
+  float wIn = smoothstep(0.0, 0.02, ph) * (1.0 - smoothstep(0.22, 0.30, ph));
+  float u = clamp(ph, 0.0, 1.0);
+  float el = 1.0 - exp(-7.0 * u) * cos(16.0 * u);
+  pulse += wIn * 0.50 * el;
+  // Fast zoom-out overshooting slightly below baseline (0.60 - 0.88).
+  float wOut = smoothstep(0.60, 0.66, ph) * (1.0 - smoothstep(0.78, 0.88, ph));
+  pulse += wOut * (-0.22) * (1.0 + 0.30 * sin((ph - 0.62) * 30.0));
+  // Slow rotational rock during the hold (0.30 - 0.60), zero at both ends.
+  float hu = clamp((ph - 0.30) / 0.30, 0.0, 1.0);
+  float rock = amt * 0.09 * sin(3.14159265 * hu) * sin(12.5663706 * hu + 0.7);
+  float s = 1.0 + amt * pulse;
+  vec2 d = rot2(centred(uv), rock);
+  vec2 uvs = fold(d / s + 0.5);
+  // Motion blur throughout: radial smear about the centre scaled by zoom speed.
+  float ph2 = fract(ph + 0.006);
+  float pulse2 = 0.50 * (1.0 - exp(-7.0 * ph2) * cos(16.0 * ph2)) * smoothstep(0.0, 0.02, ph2) * (1.0 - smoothstep(0.22, 0.30, ph2));
+  float vel = abs(pulse - pulse2) * 60.0;
+  float blurAmt = clamp(vel * 0.35, 0.0, 0.10) * amt;
+  vec3 c = radialBlur(uvs, vec2(0.5), blurAmt).rgb;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

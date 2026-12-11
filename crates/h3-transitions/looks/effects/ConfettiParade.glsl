@@ -14,29 +14,61 @@ uniform float sway; // = 0.7 (0.0 .. 1.0)
 // @param How big the confetti is
 uniform float size; // = 0.03 (0.014 .. 0.05)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
+  // Density envelope: peaks shortly after the burst, then thins across the loop.
+  float env = 0.30 + 0.70 * smoothstep(0.0, 0.10, lt) * (1.0 - smoothstep(0.30, 0.92, lt));
+  // Ambient confetti falling top to bottom; the live count follows the envelope
+  // so pieces thin out and the seam stays continuous.
   for (int i = 0; i < 60; i++) {
-    float alive = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(count) * (0.35 + 0.65 * env));
     float fi = float(i);
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
+    // Whole fall cycles per loop so the rain wraps seamlessly.
+    float cyc = 1.0 + floor(h3 * 2.0 + fall * 2.0);
+    float phase = fract(h2 + lt * cyc);
+    float sway_x = sin(lt * 2.0 * PI * (1.0 + floor(h2 * 3.0)) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
     float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
     float y = 0.52 - phase * 1.04;
     float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
+    float spin = lt * 2.0 * PI * (2.0 + floor(h3 * 3.0)) + h4 * 6.2831;
     vec2 q = rot2(p - vec2(x, y), spin);
     float d = max(abs(q.x) / (sz * 1.6), abs(q.y) / (sz * 0.8));
     float mask = smoothstep(1.0, 0.82, d);
-    vec3 col = hsv2rgb(vec3(fract(h1 * 3.0 + time * 0.25), 0.85, 1.0));
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+    vec3 col = hsv2rgb(vec3(fract(h1 * 3.0 + lt), 0.85, 1.0));
+    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth) * alive * env;
+    c = mix(c, col, clamp(alpha, 0.0, 1.0));
+  }
+  // One-shot burst: cannons at the bottom corners fire multicolour confetti
+  // upward/outward, then gravity tumbles it back down.
+  for (int i = 0; i < 26; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 4.3 + 2.2);
+    float h2 = hash11(fi * 8.1 + 5.5);
+    float h3 = hash11(fi * 6.7 + 9.1);
+    float side = step(0.5, h1);
+    vec2 origin = mix(vec2(0.05, 0.02), vec2(0.95, 0.02), side);
+    float t0 = 0.015 + 0.09 * h2;
+    float age = lt - t0;
+    float launched = step(0.0, age) * (1.0 - smoothstep(0.84, 0.97, lt));
+    float vx = (side * 2.0 - 1.0) * (0.08 + 0.26 * h3) + (h2 - 0.5) * 0.14;
+    float vy = 0.85 + 0.45 * h1;
+    vec2 pos = origin + vec2(vx * age, vy * age - 1.10 * age * age);
+    float spin = age * (5.0 + 9.0 * h3) + h1 * 6.2831;
+    vec2 q = rot2(p - (pos - 0.5) * vec2(ratio, 1.0), spin);
+    float sz = size * (0.5 + 0.8 * h3);
+    float d = max(abs(q.x) / (sz * 1.5), abs(q.y) / (sz * 0.7));
+    float mask = smoothstep(1.0, 0.80, d);
+    vec3 col = hsv2rgb(vec3(fract(h2 * 3.0 + age * 0.5), 0.85, 1.0));
+    float alpha = mask * launched * inside(pos) * 0.95;
+    c = mix(c, col, clamp(alpha, 0.0, 1.0));
   }
   return vec4(c, 1.0);
 }

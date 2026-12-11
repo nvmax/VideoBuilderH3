@@ -8,31 +8,90 @@
 // @param How strong the lightning is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 2.0);
-  float flash = pow(max(0.0, sin(time * 2.0 * 3.0)), 8.0);
-  for (int b = 0; b < 5; b++) {
-    float fb = float(b);
-    float x = (hash11(fb * 3.7 + tick) - 0.5) * ratio;
-    float y = 0.5;
-    float glow = 0.0;
-    vec2 pp = centred(uv);
-    for (int s = 0; s < 16; s++) {
-      float fs = float(s);
-      float y0 = 0.5 - fs * 0.06;
-      float y1 = 0.5 - (fs + 1.0) * 0.06;
-      float j0 = (hash11(fb * 7.1 + fs + tick) - 0.5) * 0.07;
-      float j1 = (hash11(fb * 7.1 + fs + 1.0 + tick) - 0.5) * 0.07;
-      vec2 a = vec2(x + j0, y0);
-      vec2 e = vec2(x + j1, y1) - a;
-      vec2 w = pp - a;
-      float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
-      float d = length(w - e * h);
-      glow += exp(-d * d / 0.0015) * (1.0 - 0.5 * fs / 16.0);
-    }
-    c += vec3(0.75, 0.85, 1.0) * glow * (flash + 0.45) * amount;
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  vec2 pp = centred(uv);
+  // Strobe schedule over the 3 s loop: peak strike, black gap, dimmer re-strike,
+  // decaying afterglow that thins into hair-lines, then dark until the loop.
+  float peak = smoothstep(0.00, 0.02, lt) * (1.0 - smoothstep(0.07, 0.10, lt));
+  float restrike = smoothstep(0.13, 0.16, lt) * (1.0 - smoothstep(0.22, 0.26, lt));
+  float agAge = clamp((lt - 0.26) / 0.50, 0.0, 1.0);
+  float after = exp(-2.6 * agAge) * step(0.26, lt) * (1.0 - smoothstep(0.76, 0.84, lt));
+  float thin = smoothstep(0.26, 0.60, lt);
+  float strike = peak + restrike * 0.55;
+  // Fixed path: a vertical channel right of centre, jitter fixed per segment.
+  float coreW = mix(0.0055, 0.0016, thin);
+  float bloomW = 0.030;
+  float mainGlow = 0.0;
+  float bloomGlow = 0.0;
+  float branchGlow = 0.0;
+  float netGlow = 0.0;
+  float prevX = 0.12 * ratio + (hash11(1.0) - 0.5) * 0.05;
+  float prevY = 0.95;
+  for (int s = 0; s < 16; s++) {
+    float fs = float(s);
+    float x1 = 0.12 * ratio + (hash11(fs * 7.1 + 1.0) - 0.5) * 0.10;
+    float y1 = 0.95 - (fs + 1.0) * 0.056;
+    vec2 a = vec2(prevX, prevY);
+    vec2 b = vec2(x1, y1);
+    prevX = x1;
+    prevY = y1;
+    vec2 w = pp - a;
+    vec2 e = b - a;
+    float h = clamp(dot(w, e) / max(dot(e, e), 0.00001), 0.0, 1.0);
+    float d = length(w - e * h);
+    float segT = fs / 16.0;
+    // Dashed echoes during the afterglow: gaps widen as it decays.
+    float dash = mix(1.0, step(0.30 + 0.45 * agAge, fract(segT * 5.0 - lt)), after);
+    float taper = 1.0 - 0.55 * segT;
+    mainGlow += exp(-d * d / (coreW * coreW)) * taper * dash;
+    bloomGlow += exp(-d * d / (bloomW * bloomW)) * taper * dash;
   }
-  c += vec3(0.95, 1.0, 1.0) * flash * amount * 0.15;
+  // Left forking branch off the main channel.
+  float bx = 0.12 * ratio;
+  float by = 0.55;
+  for (int s = 0; s < 6; s++) {
+    float fs = float(s);
+    float x1 = bx - (fs + 1.0) * 0.075 * ratio;
+    float y1 = 0.55 - (fs + 1.0) * 0.055 + (hash11(fs * 3.7 + 9.0) - 0.5) * 0.04;
+    vec2 a = vec2(bx, by);
+    vec2 b = vec2(x1, y1);
+    bx = x1;
+    by = y1;
+    vec2 w = pp - a;
+    vec2 e = b - a;
+    float h = clamp(dot(w, e) / max(dot(e, e), 0.00001), 0.0, 1.0);
+    float d = length(w - e * h);
+    branchGlow += exp(-d * d / (coreW * coreW * 1.6)) * (1.0 - 0.4 * fs / 6.0);
+  }
+  // Faint branching network that spreads during the afterglow.
+  for (int s = 0; s < 8; s++) {
+    float fs = float(s);
+    float y0 = 0.85 - fs * 0.10;
+    float x0 = 0.12 * ratio + (hash11(fs * 5.1 + 4.0) - 0.5) * 0.08;
+    float x1 = x0 + (hash11(fs * 8.3 + 6.0) - 0.5) * 0.30 * ratio;
+    float y1 = y0 - 0.06 - 0.05 * hash11(fs * 2.9 + 8.0);
+    vec2 a = vec2(x0, y0);
+    vec2 b = vec2(x1, y1);
+    vec2 w = pp - a;
+    vec2 e = b - a;
+    float h = clamp(dot(w, e) / max(dot(e, e), 0.00001), 0.0, 1.0);
+    float d = length(w - e * h);
+    netGlow += exp(-d * d / 0.000004) * 0.8;
+  }
+  // Compose: over-exposed peak strike with blue bloom, afterglow thinning.
+  float coreI = strike + after * (0.25 + 0.35 * (1.0 - thin));
+  float netI = 0.05 + after * 0.5 * smoothstep(0.30, 0.55, lt);
+  vec3 boltCol = vec3(0.78, 0.86, 1.0);
+  c += boltCol * mainGlow * coreI * 1.4 * A;
+  c += vec3(0.35, 0.5, 1.0) * bloomGlow * (peak * 1.1 + restrike * 0.4 + after * 0.25) * A;
+  c += boltCol * branchGlow * coreI * 0.9 * A;
+  c += vec3(0.6, 0.7, 1.0) * netGlow * netI * A;
+  // Full-frame flash at the peak strike and a faint sky tint on the re-strike.
+  c += vec3(0.9, 0.95, 1.0) * peak * 0.30 * A;
+  c += vec3(0.45, 0.55, 1.0) * restrike * 0.05 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

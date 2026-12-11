@@ -10,20 +10,69 @@ uniform float roll_speed; // = 0.25 (0.05 .. 1.0)
 // @param How strong the film strips are
 uniform float amount; // = 1.0 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  // Film strips scroll down both edges; the sprocket holes show the picture.
-  float scroll = time * roll_speed;
-  float side_d = min(uv.x, 1.0 - uv.x);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // Camera zoom cycle: zoom out with easeOut4 over the first third, hold pulled
+  // back, then zoom back in over the last third.
+  float zo = clamp(lt / 0.35, 0.0, 1.0);
+  float zoomOut = 1.0 - pow(1.0 - zo, 4.0);
+  float back = ease(clamp((lt - 0.65) / 0.35, 0.0, 1.0));
+  float zoom = mix(1.0, 0.62, zoomOut * (1.0 - back));
+  // Camera space: everything below is drawn in the zoomed frame.
+  vec2 suv = (uv - 0.5) / zoom + 0.5;
+  vec3 c = getColor(fold(suv)).rgb;
+  // Three horizontal film tracks scroll continuously, whole cell passes per loop.
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float yc = 0.24 + fk * 0.26;
+    if (fk == 0.0) yc += 0.10 * sin(PI * zoomOut); // track 1 arcs up on the zoom-out
+    float bandH = 0.15;
+    float inBand = smoothstep(bandH * 0.5, bandH * 0.5 - 0.012, abs(suv.y - yc));
+    float cells = 3.0 + fk;
+    float sx = suv.x / 0.11 + lt * cells;
+    float cellX = fract(sx);
+    vec3 frameCol = getColor(fold(suv)).rgb * vec3(0.82, 0.78, 0.70) + vec3(0.03);
+    float divider = clamp(smoothstep(0.06, 0.02, cellX) + smoothstep(0.94, 0.98, cellX), 0.0, 1.0);
+    vec3 trackCol = frameCol * (1.0 - 0.7 * divider);
+    // Sprocket holes along the band edges.
+    float holeRow = smoothstep(0.030, 0.012, abs(abs(suv.y - yc) - bandH * 0.36));
+    float holeX = smoothstep(0.30, 0.12, abs(fract(sx + 0.5) - 0.5));
+    trackCol = mix(trackCol, vec3(0.75, 0.72, 0.66), holeRow * holeX * 0.9);
+    float edge = smoothstep(0.010, 0.0, abs(abs(suv.y - yc) - bandH * 0.5));
+    trackCol = mix(trackCol, vec3(0.85, 0.83, 0.78), edge * 0.6);
+    c = mix(c, trackCol, inBand * A);
+  }
+  // Two vertical edge strips with sprocket holes, scrolling whole periods per loop.
+  float periods = floor(33.0 * roll_speed + 0.5);
+  float side_d = min(suv.x, 1.0 - suv.x);
   float strip = smoothstep(0.082, 0.072, side_d);
   float hole_x = (side_d - 0.041) * ratio;
-  float hole_y = fract((uv.y + scroll) * 11.0) - 0.5;
+  float hole_y = fract(suv.y * 11.0 + lt * periods) - 0.5;
   float hole = smoothstep(1.0, 0.75, max(abs(hole_x) / 0.16, abs(hole_y) / 0.34));
   float frame_line = smoothstep(0.0045, 0.0, abs(side_d - 0.082));
   vec3 film = vec3(0.05, 0.045, 0.045);
-  c = mix(c, film, strip * (1.0 - hole) * amount);
-  c = mix(c, vec3(0.88, 0.86, 0.8), frame_line * 0.55 * amount);
-  // A faint flicker on the film.
-  c *= 1.0 - 0.05 * amount * hash21(vec2(floor(time * 10.0), 3.0));
+  c = mix(c, film, strip * (1.0 - hole) * A);
+  c = mix(c, vec3(0.88, 0.86, 0.8), frame_line * 0.55 * A);
+  // Five labelled strip plates above and below at per-aspect offsets.
+  for (int k = 0; k < 5; k++) {
+    float fk = float(k);
+    float sideY = fk < 2.5 ? 0.055 : 0.945;
+    float plateX = (fk < 2.5 ? (fk - 1.0) : (fk - 3.5)) * 0.20 * ratio;
+    vec2 d = abs(suv - vec2(plateX, sideY)) - vec2(0.085, 0.026);
+    float plate = 1.0 - smoothstep(0.0, 0.006, length(max(d, vec2(0.0))) + min(max(d.x, d.y), 0.0));
+    vec3 plateCol = vec3(0.10, 0.095, 0.09);
+    // Fake label text: two rows of light dashes.
+    float rows = smoothstep(0.006, 0.0, abs(abs(suv.y - sideY) - 0.010));
+    float dashes = step(0.4, fract((suv.x - plateX) * 30.0 + fk));
+    plateCol = mix(plateCol, vec3(0.85, 0.83, 0.78), rows * dashes * 0.8);
+    // A small coloured tab on each plate.
+    float tab = 1.0 - smoothstep(0.010, 0.014, length(suv - vec2(plateX - 0.065, sideY)));
+    plateCol = mix(plateCol, hsv2rgb(vec3(0.08 + 0.16 * fk, 0.8, 0.95)), tab);
+    c = mix(c, plateCol, plate * A);
+  }
+  // A faint flicker on the film, ticks wrapping over the loop.
+  c *= 1.0 - 0.05 * A * hash21(vec2(mod(floor(time * 10.0), 30.0), 3.0));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,8 +9,34 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float f = (step(0.5, fract(time * 3.6))) + (0.0);
-  c = mix(c, vec3(1.0, 1.0, 1.0), clamp(f * amount, 0.0, 1.0));
+  // Uneven shot states: each shot carries its own exposure, contrast,
+  // rotation and opacity, with edge extraction, fill and glow between them.
+  // Ten shots per package loop so the shot sequence repeats seamlessly.
+  float loopT = fract(time / 2.76667);
+  float shot = floor(loopT * 10.0);
+  float h1 = hash11(shot * 1.37 + 0.7);
+  float h2 = hash11(shot * 2.11 + 3.1);
+  float h3 = hash11(shot * 3.71 + 5.3);
+  float h4 = hash11(shot * 5.13 + 9.7);
+  float within = fract(loopT * 10.0);
+  // Transform animation between shot states: rotation eases in per shot.
+  float rot = (h1 - 0.5) * 0.06 * amount * ease(min(within * 4.0, 1.0));
+  vec2 p = rot2(uv - 0.5, rot) + 0.5;
+  vec3 c = getColor(fold(p)).rgb;
+  // Exposure and contrast variation per shot.
+  c *= 0.45 + 1.0 * h3;
+  float l = luma(c);
+  c = (c - vec3(l)) * (1.0 + 0.5 * h4) + vec3(l) * (1.0 + 0.3 * h1);
+  // Edge extraction, fill and glow: the shot flickers along its edges.
+  float e = edgeAt(p, 0.006);
+  float fill = smoothstep(0.25, 0.6, e);
+  c = mix(c, c * 0.3 + vec3(0.9, 0.85, 0.7) * 0.25, fill * 0.5 * amount);
+  c += vec3(1.0, 0.95, 0.85) * e * (0.35 + 0.4 * h2) * amount;
+  // Blur smear on some shots.
+  if (h4 > 0.6) {
+    c = mix(c, blurDisc(p, 0.012 * amount).rgb, 0.5);
+  }
+  // A flash floor keeps the frame alive between shots.
+  c += vec3(1.0) * 0.05 * amount * step(0.7, h1);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

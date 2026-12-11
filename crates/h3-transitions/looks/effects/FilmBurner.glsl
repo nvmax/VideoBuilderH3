@@ -8,16 +8,51 @@
 // @param How far the burn has crept
 uniform float amount; // = 0.55 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // The edges of the picture char away, a noisy burn front creeping inward.
-  float n = vnoise(uv * vec2(ratio, 1.0) * 5.0 + time * 0.25) * 0.6 + vnoise(uv * vec2(ratio, 1.0) * 13.0 - time * 0.45) * 0.4;
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  // Noisy burn front creeping inward from the edges (kept from the family look).
+  float n = vnoise(uv * vec2(ratio, 1.0) * 5.0 + 0.6 * sin(time * 2.0943951)) * 0.6 + vnoise(uv * vec2(ratio, 1.0) * 13.0 - 0.9 * sin(time * 2.0943951)) * 0.4;
   float edge_d = min(min(uv.x, 1.0 - uv.x) * ratio, min(uv.y, 1.0 - uv.y));
-  float front = amount * 0.42 - (n - 0.5) * 0.16 + 0.02 * sin(time * 0.8);
+  float front = A * 0.42 - (n - 0.5) * 0.16 + 0.02 * sin(time * 2.0943951);
   float burned = smoothstep(front + 0.035, front - 0.02, edge_d);
   float glow_band = smoothstep(front + 0.06, front + 0.005, edge_d) * (1.0 - smoothstep(front + 0.005, front - 0.03, edge_d));
   c = mix(c, vec3(0.07, 0.045, 0.04), burned * 0.92);
   c += vec3(1.0, 0.42, 0.08) * glow_band * 1.3;
-  c += vec3(1.0, 0.75, 0.3) * glow_band * 0.4 * (0.6 + 0.4 * sin(time * 6.0 + n * 20.0));
+  c += vec3(1.0, 0.75, 0.3) * glow_band * 0.4 * (0.6 + 0.4 * sin(time * 8.3775804 + n * 20.0));
+  // Warm light leak sweeping across the frame once per loop.
+  float leakX = -0.25 + 1.5 * ph;
+  float leak = exp(-pow((uv.x - leakX) * 2.4, 2.0));
+  leak *= 0.55 + 0.45 * vnoise(uv * vec2(ratio, 1.0) * 3.0 + vec2(0.6 * sin(time * 2.0943951), 0.0));
+  leak *= smoothstep(0.0, 0.12, ph) * (1.0 - smoothstep(0.88, 1.0, ph));
+  c += vec3(1.0, 0.45, 0.18) * leak * 0.55 * A;
+  c += vec3(1.0, 0.8, 0.5) * leak * leak * 0.30 * A;
+  // Red-to-black field pulsation, two cycles per loop.
+  float wave = 0.5 + 0.5 * sin(time * 4.1887902);
+  vec3 pulseCol = mix(vec3(0.16, 0.03, 0.04), vec3(1.0, 0.55, 0.35), wave);
+  c *= mix(vec3(1.0), pulseCol, 0.55 * A);
+  // Film scratches: thin warm-white hairlines on lifecycles that wrap the loop.
+  for (int s = 0; s < 3; s++) {
+    float fs = float(s);
+    float life = fract(ph * 2.0 + hash11(fs * 9.3));
+    float on = smoothstep(0.0, 0.03, life) * (1.0 - smoothstep(0.22, 0.30, life));
+    float sx = hash11(fs * 7.0) + life * 0.05 * (hash11(fs * 2.2) - 0.5);
+    float d = abs(uv.x - sx - 0.004 * sin(uv.y * 22.0 + fs));
+    c += vec3(1.0, 0.9, 0.75) * smoothstep(0.0018, 0.0, d) * on * A * (0.4 + 0.6 * hash11(fs * 5.1));
+  }
+  // Dust specks popping in and out, drifting during their lifetime.
+  for (int d2 = 0; d2 < 10; d2++) {
+    float fd = float(d2);
+    float life = fract(ph * 3.0 + hash11(fd * 9.7));
+    float on = step(life, 0.18);
+    vec2 dp = vec2(hash11(fd * 5.3), hash11(fd * 8.1)) + (life - 0.09) * vec2(0.03, -0.02);
+    float dark = step(0.5, hash11(fd * 2.7));
+    float dd = length((uv - dp) * vec2(ratio, 1.0));
+    float speck = smoothstep(0.006, 0.001, dd) * on * A;
+    c = mix(c, vec3(0.05, 0.04, 0.04), speck * dark);
+    c += vec3(0.9, 0.85, 0.8) * speck * (1.0 - dark) * 0.7;
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

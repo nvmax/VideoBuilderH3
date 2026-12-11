@@ -8,31 +8,67 @@
 // @param How strong the galaxy tint is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
-  float t = time * 0.5;
-  vec2 q = p;
-  q.x += q.y * 0.5 * sin(t * 0.7);
-  q = rot2(q, 0.2 * cos(t * 0.5));
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  // Deep space backdrop with a faint nebula wash (oscillating drift, seamless).
+  vec3 c = vec3(0.02, 0.025, 0.06);
+  float neb = vnoise((p + 3.5) * 2.0 + vec2(sin(time * 2.0943951) * 0.3, 0.0));
+  c += vec3(0.10, 0.08, 0.22) * neb * neb * 0.6;
+  // Drifting, twinkling starfield (whole cycles per loop).
+  for (int i = 0; i < 60; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 5.3 + 1.7);
+    float h2 = hash11(fi * 8.1 + 4.2);
+    float h3 = hash11(fi * 3.9 + 9.4);
+    vec2 sp = vec2((h1 * 2.0 - 1.0) * 0.55 * ratio, (h2 * 2.0 - 1.0) * 0.55);
+    sp.x += sin(time * 2.0943951 + h3 * 6.28) * 0.03;
+    sp.y += cos(time * 2.0943951 + h1 * 6.28) * 0.02;
+    float tw = 0.4 + 0.6 * (0.5 + 0.5 * sin(time * 6.2831853 * (1.0 + floor(h3 * 2.99)) + h2 * 6.28));
+    float sd = length(p - sp);
+    c += vec3(0.8, 0.85, 1.0) * exp(-sd * sd * 26000.0) * tw * (0.4 + 0.6 * h3);
+  }
+  // Burst windows inside the loop: skew, zoom-out card, tears, rotation.
+  float burst = smoothstep(0.30, 0.36, ph) * (1.0 - smoothstep(0.74, 0.82, ph));
+  float skewWin = smoothstep(0.34, 0.40, ph) * (1.0 - smoothstep(0.44, 0.50, ph));
+  float cardWin = smoothstep(0.44, 0.50, ph) * (1.0 - smoothstep(0.56, 0.62, ph));
+  float vTearWin = smoothstep(0.56, 0.60, ph) * (1.0 - smoothstep(0.64, 0.68, ph));
+  float hTearWin = smoothstep(0.64, 0.68, ph) * (1.0 - smoothstep(0.72, 0.76, ph));
+  float rotWin = smoothstep(0.68, 0.72, ph) * (1.0 - smoothstep(0.76, 0.80, ph));
+  // Panel transform stack.
+  float panelScale = 1.0 - 0.62 * cardWin;
+  float skew = 0.55 * skewWin * sin(time * 8.3775804);
+  float rot = 0.12 * rotWin * sin(time * 8.3775804);
+  vec2 q = rot2(p, rot);
+  q.x += q.y * skew;
+  q /= panelScale;
+  // Vertical split-offset tear and horizontal tear.
+  float vOff = 0.16 * vTearWin * sin(time * 12.5663706);
+  float hOff = 0.14 * hTearWin * sin(time * 12.5663706 + 2.0);
+  q.y += step(0.0, q.x) * vOff;
+  q.x += step(0.0, q.y) * hOff;
+  // Perspective cube face over the footage (kept family look).
   vec2 hs = vec2(0.30 * ratio, 0.33);
   vec2 nd = q / hs;
   float persp = 1.0 + nd.y * 0.40;
   nd.x /= persp;
   float m = max(abs(nd.x), abs(nd.y));
   float mask = 1.0 - smoothstep(0.985, 1.0, m);
-  // The face is glitched: one half is pushed sideways.
-  float side = step(0.0, q.x);
-  vec2 glitch = vec2(side * (0.05 + 0.04 * sin(t * 1.7)), 0.0);
+  vec2 glitch = vec2(step(0.0, q.x) * (0.05 + 0.04 * sin(time * 4.1887902)), 0.0);
   vec2 sn = nd + glitch / hs;
-  vec3 c = getColor(fold(uncentred(sn * hs * 0.9))).rgb;
-  // A faint animated galaxy tint, not a full rainbow.
-  float hue = fract(0.62 + 0.08 * sin(t * 0.9) + length(nd) * 0.15);
+  vec3 panel = getColor(fold(uncentred(sn * hs * 0.9))).rgb;
+  // Motion blur during the burst smears the panel along the glitch direction.
+  panel = mix(panel, motionBlur(uncentred(sn * hs * 0.9), vec2(1.0, 0.0), 0.03 * burst * A).rgb, burst * 0.6);
+  // Animated galaxy tint, seam darkening and border glow (kept).
+  float hue = fract(0.62 + 0.08 * sin(time * 2.0943951) + length(nd) * 0.15);
   vec3 gal = hsv2rgb(vec3(hue, 0.5, 1.0));
-  c = mix(c, c * gal * 1.5 + gal * 0.04, 0.28 * amount);
+  panel = mix(panel, panel * gal * 1.5 + gal * 0.04, 0.28 * A);
   float seam = 1.0 - smoothstep(0.0, 0.02, abs(nd.x));
-  c *= 1.0 - seam * 0.6;
+  panel *= 1.0 - seam * 0.6;
   float border = smoothstep(0.94, 1.0, m) * mask;
-  c += vec3(0.5, 0.55, 1.0) * border * 0.5;
-  c *= mask;
+  panel += vec3(0.5, 0.55, 1.0) * border * 0.5;
+  c = mix(c, panel, mask);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -8,23 +8,52 @@
 // @param How strong the grade is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
   // faded, desaturated grade with a faint cool-green tint
   float l = luma(c);
   vec3 graded = mix(c, vec3(l), 0.55);
   graded = graded * vec3(0.93, 1.00, 0.96) + vec3(0.025, 0.040, 0.035);
-  c = mix(c, graded, amount);
-  // horizontal scanlines with slow drift
-  float sl = 0.5 + 0.5 * sin(uv.y * 620.0 + time * 1.5);
-  c *= 1.0 - 0.11 * amount * sl;
-  // animated film grain
-  float g = hash21(uv * vec2(ratio, 1.0) * 540.0 + floor(time * 16.0) * 17.3);
-  c += (g - 0.5) * 0.15 * amount;
-  // projector flicker
-  c *= 1.0 + 0.05 * amount * sin(time * 10.0) * sin(time * 6.3 + 1.7);
+  c = mix(c, graded, A);
+  // horizontal scanlines with slow drift, whole cycles per loop
+  float sl = 0.5 + 0.5 * sin(uv.y * 620.0 + lt * 2.0 * PI * 2.0);
+  c *= 1.0 - 0.11 * A * sl;
+  // animated film grain, ticks wrapping over the loop
+  float g = hash21(uv * vec2(ratio, 1.0) * 540.0 + mod(floor(time * 16.0), 48.0) * 17.3);
+  c += (g - 0.5) * 0.15 * A;
+  // projector flicker, whole cycles per loop
+  c *= 1.0 + 0.05 * A * sin(lt * 2.0 * PI * 5.0) * sin(lt * 2.0 * PI * 3.0 + 1.7);
   // vignette
   float d = length(centred(uv));
-  c *= 1.0 - smoothstep(0.30, 0.95, d) * 0.42 * amount;
+  c *= 1.0 - smoothstep(0.30, 0.95, d) * 0.42 * A;
+  // Bottom-edge tracking noise band: height and strength flicker per tick.
+  float bt = mod(floor(time * 8.0), 24.0);
+  float bandH = 0.05 + 0.09 * hash11(bt * 3.1);
+  float band = smoothstep(bandH, bandH * 0.35, uv.y);
+  float rowShift = (hash11(floor(uv.y * 160.0) + bt) - 0.5) * 0.08;
+  float sn = hash21((uv + vec2(rowShift, 0.0)) * vec2(ratio, 1.0) * 300.0 + bt * 11.0);
+  float flick = 0.55 + 0.45 * hash11(bt * 7.7);
+  c = mix(c, vec3(0.75, 0.78, 0.80), band * sn * flick * 0.85 * A);
+  // Thin bright tracking line at the top of the band.
+  float line = smoothstep(0.006, 0.0, abs(uv.y - bandH)) * step(0.3, hash11(bt * 5.3));
+  c = mix(c, vec3(0.95, 0.95, 0.93), line * 0.7 * A);
+  // Intermittent glitch-signal bursts: noise + slice shift + blur + channel split.
+  float burst = smoothstep(0.10, 0.13, lt) * (1.0 - smoothstep(0.19, 0.23, lt))
+              + smoothstep(0.62, 0.65, lt) * (1.0 - smoothstep(0.71, 0.75, lt));
+  if (burst > 0.01) {
+    float gt = mod(floor(time * 15.0), 45.0);
+    float slice = floor(uv.y * 14.0);
+    float sh = (hash11(slice * 3.3 + gt) - 0.5) * 0.12 * burst;
+    vec3 gb = getColor(fold(vec2(uv.x + sh, uv.y))).rgb;
+    c = mix(c, gb, burst * 0.7);
+    c.r = mix(c.r, getColor(fold(vec2(uv.x + sh + 0.012, uv.y))).r, burst * 0.5);
+    c.b = mix(c.b, getColor(fold(vec2(uv.x + sh - 0.012, uv.y))).b, burst * 0.5);
+    float gn = hash21(uv * vec2(ratio, 1.0) * 260.0 + gt * 5.0);
+    c = mix(c, vec3(gn), burst * 0.35);
+    c = mix(c, blurDisc(uv, 0.012 * burst).rgb, burst * 0.5);
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,17 +9,38 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.4);
-  float open = ease(clamp(t2 * 1.8, 0.0, 1.0));
-  float over = open + 0.12 * sin(t2 * 12.0) * (1.0 - t2);
+  float loopT = fract(time / 2.9667);
+  // Elastic open with overshoot (kept), restaged on the package clock.
+  float open = ease(clamp(loopT * 1.8, 0.0, 1.0));
+  float over = open + 0.12 * sin(loopT * 12.0) * (1.0 - loopT);
   float gap = (1.0 - over) * 0.5;
-  float inL = smoothstep(gap - 0.03, gap, uv.x);
-  float inR = 1.0 - smoothstep(1.0 - gap, 1.0 - gap + 0.03, uv.x);
+  // Turbulence displacement evolves over the swing for a wobbly edge.
+  float turb = 0.030 * amount * smoothstep(0.0, 0.4, loopT) * (1.0 - smoothstep(0.75, 1.0, loopT));
+  float tick = floor(time * 9.0);
+  float wob = (vnoise(vec2(uv.y * 8.0, tick * 1.31)) - 0.5) * 2.0 * turb;
+  float seamL = clamp(gap + wob, 0.02, 0.98);
+  float seamR = clamp(1.0 - gap - wob * 0.7, 0.02, 0.98);
+  // Scale staging: the view settles 150 -> 200 -> 100 over the open, then
+  // ramps back to 150 over the last tenth so the loop seam is continuous.
+  float z = mix(mix(1.5, 2.0, smoothstep(0.0, 0.3, loopT)), 1.0, smoothstep(0.35, 0.8, loopT));
+  z = mix(z, 1.5, smoothstep(0.90, 1.0, loopT));
+  vec2 suv = 0.5 + (uv - 0.5) / z;
+  // Directional-blur streaks pulse 10 -> 300 -> 0 -> 200 -> 0 during the swing;
+  // gated at the loop ends so the blur length matches across the seam.
+  float pulse = exp(-pow((loopT - 0.14) * 9.0, 2.0)) + 0.65 * exp(-pow((loopT - 0.42) * 8.0, 2.0));
+  pulse *= smoothstep(0.0, 0.06, loopT);
+  float blurLen = (0.010 + 0.045 * pulse) * amount;
+  vec3 c = motionBlur(suv, vec2(1.0, 0.0), blurLen).rgb;
+  float inL = smoothstep(seamL - 0.03, seamL, uv.x);
+  float inR = 1.0 - smoothstep(seamR - 0.03, seamR, uv.x);
   float revealed = inL * inR;
   float door = 1.0 - revealed;
-  float edge = smoothstep(0.02, 0.0, abs(uv.x - gap)) + smoothstep(0.02, 0.0, abs(uv.x - (1.0 - gap)));
-  c = mix(c, vec3(0.12, 0.1, 0.14), door * amount);
-  c = mix(c, vec3(0.85, 0.8, 0.7), edge * amount * 0.8);
+  // Opacity ramps in and blinks before the snap.
+  float op = smoothstep(0.0, 0.08, loopT);
+  op *= 1.0 - 0.45 * smoothstep(0.7, 0.85, loopT) * (0.5 + 0.5 * sin(loopT * 55.0));
+  op *= 1.0 - smoothstep(0.92, 1.0, loopT);
+  float edge = smoothstep(0.02, 0.0, abs(uv.x - seamL)) + smoothstep(0.02, 0.0, abs(uv.x - seamR));
+  c = mix(c, vec3(0.12, 0.10, 0.14), door * amount * op);
+  c = mix(c, vec3(0.85, 0.80, 0.70), edge * amount * 0.8 * op);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

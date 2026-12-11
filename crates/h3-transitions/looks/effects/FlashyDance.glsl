@@ -8,31 +8,55 @@
 // @param How strong the disco is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
-  // Flashy Dance: the picture is cut into a staggered grid of repeated copies;
-  // every tile plays its own (sometimes zoomed-in) copy and strobes on its own
-  // beat, over a pale backdrop showing through the seams.
+  float lt = fract(time / 3.0);
+  // Build-up and collapse envelope: the mosaic only exists mid-loop.
+  float gate = smoothstep(0.04, 0.20, lt) * (1.0 - smoothstep(0.78, 0.94, lt));
+  // The grid builds from the centre outward, then collapses back.
+  float buildR = smoothstep(0.05, 0.35, lt) * (1.0 - smoothstep(0.62, 0.86, lt));
   vec2 gu = uv * 3.0;
   vec2 cell = floor(gu);
   vec2 l = fract(gu);
   // Stagger alternate rows so the grid reads as a scattered collage.
   float stagger = mod(cell.y, 2.0) * 0.5;
   vec2 lu = l + vec2(stagger, 0.0);
+  float h = hash21(cell + mod(floor(time * 3.0), 9.0) * 7.31);
   // Per-tile beat: every copy flashes on a different moment of the loop.
-  float h = hash21(cell + floor(time * 3.0) * 7.31);
-  float beat = fract(time * 1.6 + h * 2.0);
+  float beat = fract(lt * 5.0 + h * 2.0);
   float flash = smoothstep(0.0, 0.10, beat) * (1.0 - smoothstep(0.10, 0.45, beat));
   // Some tiles are punched in so far they become colour blocks.
-  float zoom = 1.0 + amt * (0.4 + 1.8 * h) * step(0.55, fract(h * 5.0 + time * 0.4));
+  float zoom = 1.0 + amt * (0.4 + 1.8 * h) * step(0.55, fract(h * 5.0 + lt));
   vec2 suv = (lu - 0.5) / zoom + 0.5;
-  vec3 c = getColor(fold(suv)).rgb;
+  vec3 tileC = getColor(fold(suv)).rgb;
   // Strobe: flashing tiles glow and take a hue wash, content still readable.
-  vec3 wash = hsv2rgb(vec3(fract(h * 3.7 + time * 0.15), 0.6, 1.0));
-  c = mix(c, c * wash * 1.7 + vec3(0.06), flash * amt * 0.55);
+  vec3 wash = hsv2rgb(vec3(fract(h * 3.7 + lt), 0.6, 1.0));
+  tileC = mix(tileC, tileC * wash * 1.7 + vec3(0.06), flash * amt * 0.55);
+  // Tile presence: centre-out build, popping in and out on the beat.
+  vec2 cc = (cell + 0.5) / 3.0 - 0.5;
+  float dc = length(cc * vec2(ratio, 1.0)) / (0.60 * ratio);
+  float pop = 0.75 + 0.25 * sin(lt * 6.2831 * 4.0 + h * 6.2831);
+  float present = clamp(step(dc, buildR * 1.25) * gate * pop, 0.0, 1.0);
+  vec3 c = getColor(uv).rgb;
   // Seams: the pale backdrop shows between the copies.
   float e = min(min(l.x, 1.0 - l.x), min(l.y, 1.0 - l.y));
   float seam = smoothstep(0.015, 0.05, e);
-  c = mix(vec3(0.80, 0.86, 0.93), c, seam);
+  vec3 tiled = mix(vec3(0.80, 0.86, 0.93), tileC, seam);
+  c = mix(c, tiled, present);
+  // One white strobe flash marks the drop.
+  float drop = smoothstep(0.46, 0.50, lt) * (1.0 - smoothstep(0.52, 0.58, lt));
+  c = mix(c, vec3(1.0), drop * 0.95 * amt);
+  // A blurred foreground hand during the active phase.
+  vec2 pp = centred(uv);
+  vec2 hp = vec2(0.30 * ratio, -0.32)
+          + vec2(0.03 * sin(lt * 6.2831 * 2.0), 0.02 * cos(lt * 6.2831 * 3.0));
+  float hand = 1.0 - smoothstep(0.10, 0.17, length((pp - hp) / vec2(1.1, 0.8)));
+  for (int f = 0; f < 4; f++) {
+    float ff = float(f);
+    vec2 fp = hp + vec2((ff - 1.5) * 0.055, 0.10 + 0.02 * sin(lt * 6.2831 * 2.0 + ff));
+    hand = max(hand, 1.0 - smoothstep(0.030, 0.052, length(pp - fp)));
+  }
+  c = mix(c, vec3(0.35, 0.28, 0.30), hand * gate * 0.55 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

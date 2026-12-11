@@ -9,29 +9,57 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float loopT = fract(time / 1.2);
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float rr = clamp(r / 0.72, 0.0, 1.0);
-  // spin over time (visible at t~0.45) + vortex twist that grows toward the rim
-  float spin = time * 1.1 * amount;
-  float swirl = 2.4 * amount * smoothstep(0.0, 1.0, rr);
-  float zoom = 1.0 + 0.22 * amount * rr;
-  // tangential smear: average taps along an arc window
+  // Reveal phases: corner bubble -> ringed lens -> full frame -> hold -> black.
+  float move = ease(clamp((loopT - 0.18) / 0.30, 0.0, 1.0));
+  float grow = ease(clamp(loopT / 0.55, 0.0, 1.0));
+  float open = ease(clamp((loopT - 0.50) / 0.25, 0.0, 1.0));
+  float hold = smoothstep(0.72, 0.85, loopT);
+  float black = smoothstep(0.94, 1.0, loopT);
+  vec2 corner = vec2(-0.52, 0.30);
+  vec2 ctr = mix(corner, vec2(0.0), move);
+  float LR = mix(0.05, 0.52, grow) * (1.0 + 1.4 * open);
+  // The spin completes two whole turns per loop so it loops seamlessly.
+  float spin = loopT * 4.0 * PI;
+  vec2 lp = p - ctr;
+  float lr = length(lp);
+  float la = atan(lp.y, lp.x);
+  float lrr = clamp(lr / max(LR, 0.001), 0.0, 1.0);
+  // Sphere wrap inside the lens: polar mapping with vortex twist and zoom.
+  float swirl = 2.4 * smoothstep(0.0, 1.0, lrr);
+  float zoom = 1.0 + 0.22 * lrr;
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
   for (int i = 0; i < 12; i++) {
     float fi = float(i);
-    float jit = (fi / 11.0 - 0.5) * 0.75 * amount;
-    float aa = a + spin + swirl + jit;
-    vec2 sp = vec2(cos(aa), sin(aa)) * (r * zoom);
+    float jit = (fi / 11.0 - 0.5) * 0.75;
+    float aa = la + spin + swirl + jit;
+    vec2 sp = vec2(cos(aa), sin(aa)) * (lr * zoom);
     float w = 1.0 - 0.5 * abs(fi / 11.0 - 0.5);
-    acc += getColor(fold(uncentred(sp))).rgb * w;
+    acc += getColor(fold(uncentred(ctr + sp))).rgb * w;
     wsum += w;
   }
   vec3 c = acc / wsum;
-  // mild vignette; corners slightly darker, centre coherent
-  float vig = 1.0 - smoothstep(0.45, 1.05, r);
-  c *= mix(1.0, 0.84 + 0.16 * vig, amount);
-  return vec4(clamp(c, 0.0, 1.0), 1.0);
+  // Heavy radial blur while the lens grows, axes turning horizontal to vertical.
+  float blurAmt = 0.20 * sin(grow * PI) * (1.0 - hold);
+  if (blurAmt > 0.002) {
+    vec2 cuvC = uncentred(ctr);
+    vec4 rb = radialBlur(cuvC, cuvC, blurAmt);
+    float axAng = mix(0.0, 0.5 * PI, grow);
+    vec2 ax = vec2(cos(axAng), sin(axAng));
+    vec4 mb = motionBlur(cuvC, ax, blurAmt * 0.5);
+    vec3 smeared = mix(rb.rgb, mb.rgb, 0.5);
+    c = mix(c, smeared, smoothstep(0.0, 0.3, blurAmt));
+  }
+  // Ring border while the lens is a lens.
+  float ringBorder = smoothstep(0.02, 0.0, abs(lr - LR)) * (1.0 - open) * grow;
+  c = mix(c, vec3(0.9, 0.92, 0.95), ringBorder * 0.7);
+  // Lens mask: outside the lens the frame is black.
+  float lensMask = 1.0 - smoothstep(LR - 0.015, LR + 0.015, lr);
+  vec3 col = mix(vec3(0.0), c, lensMask);
+  col *= 1.0 - black;
+  // Fade in from black at the loop start so the restart meets the black-out.
+  col *= smoothstep(0.0, 0.05, loopT);
+  return vec4(clamp(col, 0.0, 1.0), 1.0);
 }

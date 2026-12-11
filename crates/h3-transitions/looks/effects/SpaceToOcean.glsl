@@ -8,44 +8,90 @@
 // @param How strong the grade is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  // Looping radial zoom-warp: content rushes outward past the frame, one journey
-  // per ~0.9 s, cross-fading into the next pass at the peak so the loop is seamless.
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
   vec2 centre = vec2(0.5);
-  float q = fract(time * 0.8);
-  float z0 = exp(-2.2 * q);
-  float z1 = exp(-2.2 * fract(q + 0.5));
+  vec2 pp = centred(uv);
+  float rad = length(pp);
+  // One-way dive: continuous forward zoom, two interleaved passes crossfaded at
+  // the seam so the loop restarts without a jump.
+  float q = lt;
+  float z0 = exp(-2.6 * q);
+  float z1 = exp(-2.6 * fract(q + 0.5));
   vec3 cA = getColor(fold((uv - centre) * z0 + centre)).rgb;
   vec3 cB = getColor(fold((uv - centre) * z1 + centre)).rgb;
-  vec3 zoomed = mix(cA, cB, smoothstep(0.75, 1.0, q));
-  // Radial smear building to the warp peak: taps at deeper zooms, like a tunnel.
+  vec3 c = mix(cA, cB, smoothstep(0.75, 1.0, q));
+  // Radial smear building to the warp peak, like a tunnel.
   float warp = smoothstep(0.25, 0.8, q) * (1.0 - smoothstep(0.8, 1.0, q));
   if (warp > 0.02) {
     vec3 smeared = vec3(0.0);
     float wSum = 0.0;
     for (int i = 0; i < 12; i++) {
       float u = float(i) / 11.0;
-      float zi = exp(-2.2 * q - 1.2 * warp * u);
+      float zi = exp(-2.6 * q - 1.2 * warp * u);
       float wt = 1.0 - 0.6 * u;
       smeared += getColor(fold((uv - centre) * zi + centre)).rgb * wt;
       wSum += wt;
     }
-    zoomed = mix(zoomed, smeared / wSum, 0.65 * warp);
+    c = mix(c, smeared / wSum, 0.65 * warp);
   }
-  // A saturation lift, then the colour cycle: cool space-blue to warm sunset once per loop.
-  float sat = luma(zoomed);
-  zoomed = mix(vec3(sat), zoomed, 1.18);
-  float hot = 0.5 + 0.5 * sin(time * 1.4960 - 1.9);
-  vec3 shadowCol = mix(vec3(0.30, 0.20, 0.46), vec3(0.32, 0.26, 0.20), hot);
-  vec3 highCol = mix(vec3(0.46, 0.68, 1.08), vec3(1.16, 0.82, 0.56), hot);
-  float zL = luma(zoomed);
-  vec3 tone = mix(shadowCol, highCol, smoothstep(0.15, 0.85, zL));
-  vec3 toned = zoomed * tone * 2.0;
-  toned *= (zL + 0.002) / (luma(toned) + 0.002);
-  vec3 c = mix(zoomed, toned, 0.65 * amount);
-  // A glint at the centre of the tunnel, always on, swelling with the warp.
-  float rad = length(centred(uv));
+  // Stage weights with circle-wipe reveals between them.
+  float cloudR = smoothstep(0.28, 0.42, lt) * 1.35;
+  float oceanR = smoothstep(0.55, 0.68, lt) * 1.35;
+  float underR = smoothstep(0.78, 0.90, lt) * 1.35;
+  float spaceW = 1.0 - smoothstep(0.30, 0.42, lt);
+  float cloudW = smoothstep(0.28, 0.40, lt) * (1.0 - smoothstep(0.55, 0.68, lt)) * smoothstep(cloudR, cloudR - 0.18, rad);
+  float oceanW = smoothstep(0.55, 0.68, lt) * (1.0 - smoothstep(0.78, 0.90, lt)) * smoothstep(oceanR, oceanR - 0.18, rad);
+  float underW = smoothstep(0.78, 0.90, lt) * smoothstep(underR, underR - 0.18, rad);
+  // Space: star speckles, an Earth limb glow below, a sun glare upper-left.
+  vec2 cellUv = floor(uv * vec2(ratio, 1.0) * 220.0);
+  float stars = step(0.9965, hash21(cellUv));
+  float tw = 0.6 + 0.4 * sin(lt * 2.0 * PI * 6.0 + hash21(cellUv) * 40.0);
+  c += vec3(0.9, 0.93, 1.0) * stars * tw * spaceW * 0.8 * A;
+  float limb = exp(-pow((uv.y - 0.16) / 0.11, 2.0)) * (0.6 + 0.4 * smoothstep(0.0, 0.6, uv.x));
+  c += vec3(0.25, 0.45, 0.95) * limb * spaceW * 0.55 * A;
+  float glare = exp(-length(pp - vec2(-0.30 * ratio, 0.26)) * 3.2);
+  c += vec3(1.0, 0.92, 0.75) * glare * spaceW * 0.75 * A;
+  // Cloud layer: drifting noise banks on circular paths so the loop is seamless.
+  vec2 cd1 = vec2(cos(lt * 2.0 * PI), sin(lt * 2.0 * PI)) * 0.9;
+  vec2 cd2 = vec2(cos(lt * 2.0 * PI + 2.4), sin(lt * 2.0 * PI + 2.4)) * 1.4;
+  float cl = vnoise(uv * vec2(ratio, 1.0) * 4.0 + cd1 + vec2(0.4, 0.0));
+  float cl2 = vnoise(uv * vec2(ratio, 1.0) * 9.0 - cd2 + vec2(0.0, 5.0));
+  float clouds = smoothstep(0.45, 0.75, cl * 0.7 + cl2 * 0.3);
+  c = mix(c, vec3(0.88, 0.90, 0.94), clouds * cloudW * 0.75 * A);
+  c += vec3(0.10) * cloudW * A;
+  // Ocean surface: blue-green grade with caustic shimmer.
+  float ca = vnoise(uv * vec2(ratio, 1.0) * 9.0 + cd1 * 1.5 + vec2(9.0, 0.0));
+  float caustic = pow(max(ca, 0.0), 3.0) * 2.2;
+  c = mix(c, c * vec3(0.55, 0.85, 0.95) + vec3(0.0, 0.06, 0.08), oceanW * 0.8 * A);
+  c += vec3(0.4, 0.75, 0.85) * caustic * oceanW * 0.35 * A;
+  // Underwater: deep blue, god rays from above, rising bubbles.
+  c = mix(c, c * vec3(0.35, 0.55, 0.85), underW * 0.75 * A);
+  float rays = pow(0.5 + 0.5 * sin((pp.x * 3.0 + pp.y * 0.8) * 6.0 + lt * 2.0 * PI * 2.0), 8.0);
+  c += vec3(0.5, 0.7, 0.9) * rays * (1.0 - smoothstep(0.1, 0.9, rad)) * underW * 0.4 * A;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 5.1 + 2.0);
+    float h2 = hash11(fi * 7.9 + 6.0);
+    float by = fract(h1 + lt * (1.0 + floor(h2 * 2.0)));
+    vec2 bp = vec2((h2 * 2.0 - 1.0) * 0.45 * ratio + 0.03 * sin(lt * 2.0 * PI * 2.0 + fi), by * 1.1 - 0.05);
+    float bd = length(pp - bp);
+    float br = 0.006 + 0.010 * h1;
+    float bubble = smoothstep(br, br * 0.6, bd) - smoothstep(br * 0.75, br * 0.45, bd);
+    c += vec3(0.7, 0.85, 1.0) * bubble * underW * 0.8 * A;
+  }
+  // Saturation lift kept from the original grade.
+  float sat = luma(c);
+  c = mix(vec3(sat), c, 1.18);
+  // A glint at the centre of the tunnel, swelling with the warp.
   c += vec3(0.85, 0.92, 1.0) * (1.0 - smoothstep(0.0, 0.25, rad))
-       * (0.05 + 0.30 * warp + 0.03 * sin(time * 2.3)) * amount;
+       * (0.05 + 0.30 * warp + 0.03 * sin(lt * 2.0 * PI * 3.0)) * A;
+  // A splash and fade to black at the end; fade in from black at the start so
+  // the one-way dive loops seamlessly.
+  float splash = smoothstep(0.90, 0.94, lt) * (1.0 - smoothstep(0.95, 0.99, lt));
+  c += vec3(0.9, 0.95, 1.0) * splash * exp(-rad * 3.0) * 0.9 * A;
+  c *= smoothstep(0.0, 0.05, lt) * (1.0 - smoothstep(0.93, 1.0, lt));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

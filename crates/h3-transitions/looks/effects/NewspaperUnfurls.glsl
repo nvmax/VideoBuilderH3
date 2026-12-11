@@ -8,15 +8,46 @@
 // @param How strong the unfurl is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.35);
-  float unfurl = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float reveal = smoothstep(unfurl, unfurl - 0.08, uv.y);
-  float news = step(0.5, fract(uv.y * 40.0)) * step(0.7, fract(uv.x * 30.0));
-  vec3 paper = mix(vec3(0.92, 0.9, 0.85), vec3(0.2), news * 0.5);
-  c = mix(paper, c, reveal);
-  float curl = smoothstep(0.06, 0.0, abs(uv.y - unfurl));
-  c = mix(c, vec3(0.7), curl * amount * 0.6);
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  vec2 p = centred(uv);
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  // Unfold envelope: expands over the first half, holds, collapses over the last
+  // 12% so the radius returns to the tiny star and the loop is seamless.
+  float unfold = smoothstep(0.0, 0.50, ph);
+  float collapse = smoothstep(0.88, 1.0, ph);
+  float unfoldAmt = unfold * (1.0 - collapse);
+  float starR = 0.015;
+  float fullR = 1.35;
+  float R = mix(starR, fullR, unfoldAmt);
+  // Star spikes while collapsed, torn notches while expanded.
+  float starShape = 1.0 + 0.55 * (1.0 - unfoldAmt) * cos(a * 7.0);
+  float notch = starShape * (1.0 + 0.16 * vnoise(vec2(a * 3.0 + 7.0, floor(R * 8.0))) - 0.08);
+  float edge = smoothstep(R * notch, R * notch - 0.05, r);
+  // Footage shows through torn gaps in the sheet while it expands.
+  float tear = vnoise(vec2(a * 6.0 + 2.0, r * 9.0 - 0.7 * sin(time * 2.0943951)));
+  float gaps = smoothstep(0.62, 0.72, tear) * smoothstep(0.05, 0.25, unfoldAmt) * (1.0 - smoothstep(0.75, 0.95, unfoldAmt));
+  // Newspaper texture: cream stock, print lines, headline blocks, column rules.
+  float lines = step(0.45, fract(uv.y * 130.0)) * step(0.35, fract(uv.x * 46.0 + floor(uv.y * 130.0) * 0.13));
+  float block = step(0.75, hash21(floor(uv * vec2(ratio, 1.0) * 9.0)));
+  float rule = smoothstep(0.012, 0.0, abs(fract(uv.x * 6.0) - 0.5) - 0.47);
+  vec3 paper = vec3(0.92, 0.90, 0.84);
+  paper = mix(paper, vec3(0.25), lines * 0.35);
+  paper = mix(paper, vec3(0.15), block * 0.5);
+  paper = mix(paper, vec3(0.4), rule * 0.3);
+  paper *= 0.92 + 0.08 * vnoise((uv + 3.5) * vec2(ratio, 1.0) * 40.0);   // crumple
+  // Radial fold shading while the sheet opens.
+  float folds = 0.85 + 0.15 * cos(a * 8.0 + time * 2.0943951);
+  paper *= folds;
+  float paperA = edge * (1.0 - gaps) * A;
+  c = mix(c, paper, clamp(paperA, 0.0, 1.0));
+  // Curl line at the reveal front: shadow then highlight.
+  float front = smoothstep(0.05, 0.0, abs(r - R * notch));
+  c = mix(c, vec3(0.45), front * 0.5 * A * (1.0 - collapse));
+  c += vec3(1.0, 0.98, 0.9) * smoothstep(0.03, 0.0, abs(r - R * notch + 0.03)) * 0.3 * A * (1.0 - collapse);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

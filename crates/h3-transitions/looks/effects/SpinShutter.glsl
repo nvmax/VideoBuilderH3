@@ -8,25 +8,39 @@
 // @param How strong the slices are
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  float spin = amount * (0.55 + 0.45 * sin(time * 2.6));
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  // Continuous full turn per loop: rotate sweeps 0 -> 360 deg.
+  float rot = ph * 6.2831853;
+  // Scale pulses 1 -> 1.3 -> 1, two pulses per loop.
+  float pulse = pow(abs(sin(time * 4.1887902)), 3.0);
+  float scale = 1.0 + 0.30 * A * pulse;
+  // Ghost echo frames stack: the fusion count ramps 0 -> 6 -> 0 over the loop.
+  float echoEnv = sin(3.14159265 * ph);
+  int echoes = 1 + int(echoEnv * 6.0);
+  // Opacity fades 100 -> 2 and re-ignites, seamless at the boundary.
+  float op = 0.02 + 0.98 * (smoothstep(0.0, 0.10, ph) * (1.0 - smoothstep(0.78, 0.96, ph)));
   vec2 p = centred(uv);
-  float r = length(p);
-  float swirl = spin * (1.0 - 0.55 * clamp(r, 0.0, 1.0));
   vec3 acc = vec3(0.0);
   float wsum = 0.0;
   for (int k = 0; k < 7; k++) {
-    float fk = float(k) / 6.0;
-    float a = (fk - 0.5) * swirl;
-    vec2 sp = rot2(p, a);
-    vec2 duv = uncentred(sp) + vec2((fk - 0.5) * 0.11 * amount, 0.0);
+    float fk = float(k);
+    if (fk >= float(echoes)) break;
+    // Rotational smear taps trail the current rotation angle.
+    float a = rot - fk * 0.16 * A - (fk / 6.0) * 0.30 * A * (1.0 - 0.5 * clamp(length(p), 0.0, 1.0));
+    vec2 sp = rot2(p / scale, a);
+    vec2 duv = uncentred(sp);
     vec3 s = getColor(fold(duv)).rgb;
-    acc += s;
-    wsum += 1.0;
+    float w = 1.0 - fk * 0.08;
+    acc += s * w;
+    wsum += w;
   }
   vec3 c = acc / wsum;
   float g = luma(c);
-  c = mix(c, vec3(g), 0.35 * amount);
-  c += 0.012 * amount * sin(uv.x * ratio * 240.0);
+  c = mix(c, vec3(g), 0.35 * A);
+  c += 0.012 * A * sin(uv.x * ratio * 240.0);
+  c *= op;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

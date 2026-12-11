@@ -8,20 +8,60 @@
 // @param How hacked the picture is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 2.5);
-  // Interface panels slide and flash, as if the picture were a hacked window.
-  vec2 panel = floor(uv * vec2(ratio * 4.0, 4.0));
-  float pick = hash21(panel + tick * 7.0);
-  float hit = step(0.8, pick) * amount;
-  float slide = (hash21(panel + tick + 1.0) - 0.5) * 0.3 * hit;
-  vec3 c = getColor(fold(uv + vec2(slide, 0.0))).rgb;
-  vec2 fp = fract(uv * vec2(ratio * 4.0, 4.0));
-  float border = smoothstep(0.05, 0.0, min(min(fp.x, 1.0 - fp.x), min(fp.y, 1.0 - fp.y)));
-  c += vec3(0.25, 1.0, 0.55) * border * hit * 0.55;
-  // A scanning bright line.
-  float scan = exp(-pow((fract(uv.y - time * 0.5) - 0.5) * 8.0, 2.0));
-  c += vec3(0.4, 1.0, 0.7) * scan * 0.1 * amount;
-  c *= 1.0 - 0.07 * amount * (0.5 + 0.5 * sin(uv.y * 480.0));
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 4.0);
+  // The package runs a 4 s loop; the flash peaks at ~2.5 s (lt 0.625).
+  // Whole-frame shake rattling the picture, strongest around the flash.
+  float st = mod(floor(time * 12.0), 48.0);
+  float fl = (lt - 0.625) / 0.07;
+  float flash = exp(-fl * fl);
+  vec2 shake = (vec2(hash11(st * 1.9 + 3.0), hash11(st * 2.6 + 7.0)) - 0.5) * (0.010 + 0.014 * flash) * A;
+  vec2 suv = uv + shake;
+  vec3 c = getColor(suv).rgb;
+  // Diagonal white dashed/hatched stripe bands sliding vertically.
+  float d1 = fract((suv.x * ratio + suv.y) * 5.0 - lt * 4.0);
+  float dash1 = step(0.45, fract((suv.x * ratio - suv.y) * 22.0));
+  float band1 = smoothstep(0.0, 0.06, d1) * (1.0 - smoothstep(0.10, 0.16, d1)) * dash1;
+  float d2 = fract((suv.x * ratio + suv.y) * 5.0 - lt * 4.0 + 0.5);
+  float band2 = smoothstep(0.0, 0.05, d2) * (1.0 - smoothstep(0.08, 0.13, d2)) * (1.0 - dash1 * 0.6);
+  c += vec3(0.92, 0.94, 0.98) * (band1 * 0.5 + band2 * 0.35) * A;
+  // Red/magenta/blue vertical glitch columns growing and fragmenting.
+  float tick = mod(floor(time * 5.0), 20.0);
+  for (int k = 0; k < 7; k++) {
+    float fk = float(k);
+    float cx = hash11(fk * 4.1 + tick);
+    float cw = 0.03 + 0.09 * hash11(fk * 6.3 + tick);
+    float grow = smoothstep(0.0, 0.15, lt) * (1.0 - smoothstep(0.85, 1.0, lt)) * (0.4 + 0.6 * hash11(fk * 8.9 + tick));
+    float ch = grow * (0.5 + 0.5 * hash11(fk * 2.2 + tick));
+    float cy = hash11(fk * 9.7 + tick) * (1.0 - ch);
+    float colM = step(cx - cw, suv.x) * step(suv.x, cx + cw) * step(cy, suv.y) * step(suv.y, cy + ch);
+    // Fragment: slice the column content sideways.
+    float slice = floor(suv.y * 40.0);
+    float shift = (hash11(slice + fk * 3.0 + tick) - 0.5) * 0.06 * colM;
+    vec3 frag = getColor(fold(vec2(suv.x + shift, suv.y))).rgb;
+    float pickc = mod(fk, 3.0);
+    vec3 tint = pickc < 1.0 ? vec3(0.90, 0.12, 0.16) : (pickc < 2.0 ? vec3(0.85, 0.15, 0.70) : vec3(0.22, 0.32, 0.95));
+    c = mix(c, frag * 0.7 + tint * 0.5, colM * 0.8 * A);
+  }
+  // Black rectangular dropouts punching in.
+  float dt = mod(floor(time * 6.0), 24.0);
+  for (int k = 0; k < 6; k++) {
+    float fk = float(k);
+    vec2 d0 = vec2(hash11(fk * 5.1 + dt), hash11(fk * 7.3 + dt));
+    vec2 dsz = vec2(0.06 + 0.16 * hash11(fk * 3.7 + dt), 0.03 + 0.10 * hash11(fk * 9.1 + dt));
+    float drop = step(d0.x, suv.x) * step(suv.x, d0.x + dsz.x) * step(d0.y, suv.y) * step(suv.y, d0.y + dsz.y);
+    c = mix(c, vec3(0.0), drop * step(0.4, hash11(fk + dt)) * A);
+  }
+  // Fine scanlines and vertical line texture flicker, whole cycles per loop.
+  c *= 1.0 - 0.10 * A * (0.5 + 0.5 * sin(suv.y * 480.0 + lt * 2.0 * PI * 2.0));
+  c *= 1.0 - 0.06 * A * (0.5 + 0.5 * sin(suv.x * ratio * 320.0 + lt * 2.0 * PI * 5.0));
+  // Overexposed pale-magenta/white flash peaking at ~2.5 s, decaying to
+  // near-black between peaks: a smooth periodic gain over the loop.
+  float gc = (lt - 0.625) * 2.0 * PI;
+  float gain = 0.45 + 0.55 * pow(0.5 + 0.5 * cos(gc), 2.0);
+  c *= gain;
+  c = mix(c, vec3(1.0, 0.88, 0.96), flash * 0.85 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

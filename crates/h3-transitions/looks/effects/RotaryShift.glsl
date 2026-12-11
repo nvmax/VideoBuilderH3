@@ -9,15 +9,19 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float loopT = fract(time / 3.0);
   vec2 p = centred(uv);
   float r = length(p);
   float R = 0.46;
   float rr = clamp(r / R, 0.0, 1.0);
   float a = atan(p.y, p.x);
-  // swirl: zero at the eye, grows toward the rim; plus rotation over time
-  float swirl = amount * (3.2 * smoothstep(0.0, 1.0, rr) + time * 0.8);
-  float squeeze = 1.0 - 0.28 * amount * rr;
-  // tangential smear taps -> dark annulus of streaks
+  // A full 360-degree sweep over the loop plus the swirl toward the rim.
+  float sweep = loopT * 2.0 * PI;
+  float swirl = amount * (3.2 * smoothstep(0.0, 1.0, rr) + sweep);
+  // CCLens convergence pulses 0 -> 100 -> 0 over the loop.
+  float lens = sin(loopT * PI);
+  float squeeze = 1.0 - (0.28 * amount + 0.20 * lens) * rr;
+  // Tangential smear taps -> dark annulus of streaks.
   vec3 acc = vec3(0.0);
   for (int i = 0; i < 10; i++) {
     float fi = float(i);
@@ -27,10 +31,15 @@ vec4 effect(vec2 uv) {
     acc += getColor(fold(uncentred(sp))).rgb;
   }
   vec3 swirled = acc / 10.0;
-  // pale inner ring separating the core from the smeared annulus
+  // Counter-rotating masked layer: the same picture turned the other way.
+  float ca = a - sweep;
+  vec2 cp = vec2(cos(ca), sin(ca)) * (r * (1.0 - 0.15 * lens));
+  vec3 counter = getColor(fold(uncentred(cp))).rgb;
+  swirled = mix(swirled, counter, 0.35 * lens * amount);
+  // Pale inner ring separating the core from the smeared annulus (kept).
   float ring = smoothstep(0.16, 0.24, rr) * (1.0 - smoothstep(0.30, 0.40, rr));
   swirled = mix(swirled, vec3(0.93, 0.92, 0.90), ring * 0.40);
-  // disc mask: warm-white background in the corners
+  // Disc mask: warm-white background in the corners (kept).
   float disc = 1.0 - smoothstep(R - 0.005, R + 0.005, r);
   vec3 c = mix(vec3(0.965, 0.952, 0.930), swirled, disc);
   return vec4(clamp(c, 0.0, 1.0), 1.0);

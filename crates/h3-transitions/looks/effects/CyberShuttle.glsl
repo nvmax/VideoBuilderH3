@@ -8,19 +8,68 @@
 // @param How strong the tunnel is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   float r = length(p) + 0.0001;
   float a = atan(p.y, p.x);
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
   vec3 c = getColor(uv).rgb;
-  float n = vnoise(vec2((a + 3.1416) * 5.0, r * 6.0 - time * 2.0 + 3.5));
+  // Deep-blue nebula field under everything (oscillating drift, seamless).
+  vec2 nd1 = vec2(sin(time * 2.0943951) * 0.4, cos(time * 2.0943951) * 0.3);
+  vec2 nd2 = vec2(sin(time * 2.0943951 + 1.0) * 0.5, 0.0);
+  float neb = vnoise((p + 3.5) * 2.2 + nd1);
+  neb = neb * 0.6 + vnoise((p + 1.7) * 5.0 + nd2) * 0.4;
+  c = mix(c, vec3(0.03, 0.05, 0.16), 0.45 * A);
+  c += vec3(0.10, 0.14, 0.38) * neb * neb * 0.5 * A;
+  // Radial warp streaks flowing outward (star streaks).
+  float n = vnoise(vec2((a + 3.1416) * 5.0, r * 6.0 - 2.0 * sin(time * 2.0943951) + 3.5));
   float streak = smoothstep(0.52, 0.92, n);
   streak *= smoothstep(0.06, 0.28, r);
   streak *= 0.7 + 0.3 * cos(a * 11.0);
+  c += vec3(0.4, 0.8, 1.0) * streak * A * 0.9;
+  // Perspective grid floor sweeping toward the viewer.
+  float floorMask = smoothstep(0.02, -0.18, p.y);
+  float depth = 0.28 - p.y;
+  float gx = fract(p.x * (1.6 + depth * 3.0) * 2.0);
+  float gy = fract(depth * 4.0 - time * 1.3333333);
+  float grid = smoothstep(0.06, 0.0, abs(gx - 0.5) - 0.40) + smoothstep(0.08, 0.0, abs(gy - 0.5) - 0.42);
+  c += vec3(0.2, 0.55, 0.9) * grid * floorMask * 0.30 * A;
+  // Nested rectangular tunnel rings receding outward (whole cycles per loop).
   float rect = max(abs(p.x), abs(p.y));
-  float ring = smoothstep(0.44, 0.5, abs(fract(rect * 2.4 - time * 0.5) - 0.5));
+  float ring = smoothstep(0.44, 0.5, abs(fract(rect * 2.4 - time * 1.3333333) - 0.5));
   ring *= 1.0 - smoothstep(0.35, 0.75, rect);
-  c += vec3(0.4, 0.8, 1.0) * streak * amount * 0.9;
-  c += vec3(0.55, 0.9, 1.0) * ring * amount * 0.45;
+  c += vec3(0.55, 0.9, 1.0) * ring * A * 0.45;
+  // Discrete cyan flash pulses washing the frame out mid-clip.
+  float fl1 = smoothstep(0.30, 0.36, ph) * (1.0 - smoothstep(0.40, 0.50, ph));
+  float fl2 = smoothstep(0.76, 0.82, ph) * (1.0 - smoothstep(0.86, 0.96, ph));
+  float fl = fl1 + fl2;
+  c += vec3(0.55, 0.85, 1.0) * fl * 0.85 * A;
+  // Spinning quad portal between the flashes: a neon rectangle turning about its
+  // vertical axis (width follows |cos| of the spin), two turns per loop.
+  float spin = time * 4.1887902;
+  float wq = 0.10 + 0.30 * abs(cos(spin));
+  vec2 qd = abs(p) - vec2(wq, 0.34);
+  float qsd = length(max(qd, vec2(0.0))) + min(max(qd.x, qd.y), 0.0);
+  float portal = smoothstep(0.020, 0.0, abs(qsd)) * smoothstep(0.55, 0.75, ph) * (1.0 - smoothstep(0.92, 1.0, ph));
+  c += vec3(0.6, 0.95, 1.0) * portal * 0.9 * A;
+  // Horizontal lens flare with ghost dots along the axis.
+  float flare = exp(-abs(p.y) * 42.0) * exp(-abs(p.x) * 2.6);
+  float ghosts = exp(-abs(p.y) * 90.0) * (exp(-abs(p.x - 0.22) * 60.0) + exp(-abs(p.x + 0.34) * 45.0)) * 0.5;
+  float flarePulse = 0.5 + 0.5 * sin(time * 2.0943951 + 1.0);
+  c += vec3(0.65, 0.9, 1.0) * (flare + ghosts) * (0.35 + 0.65 * flarePulse) * 0.7 * A;
+  // Drifting bokeh particles.
+  for (int i = 0; i < 14; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 6.1 + 2.2);
+    float h2 = hash11(fi * 8.9 + 5.5);
+    float h3 = hash11(fi * 4.3 + 9.1);
+    vec2 pp = vec2((h1 * 2.0 - 1.0) * 0.5 * ratio, (h2 * 2.0 - 1.0) * 0.5);
+    pp += vec2(sin(time * 2.0943951 + h3 * 6.28), cos(time * 2.0943951 + h1 * 6.28)) * 0.05;
+    float tw = 0.5 + 0.5 * sin(time * 6.2831853 + h2 * 6.28);
+    float pr = length(p - pp);
+    c += vec3(0.6, 0.85, 1.0) * exp(-pr * pr / 0.0006) * tw * 0.5 * A;
+  }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

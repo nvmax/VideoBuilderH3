@@ -8,17 +8,37 @@
 // @param How strong the ripple is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  // fine multi-directional heat-shimmer turbulence: higher frequency, stronger
-  float t = time * 2.4;
+  float lt = fract(time / 3.0);
+  // Continuous heat-haze ripple warp: three noise octaves on circular drift
+  // paths so the shimmer wraps seamlessly around the loop.
   vec2 p = uv * vec2(ratio, 1.0) * 9.0;
-  float n1 = vnoise(p + vec2(t * 1.1, -t * 0.8) + 3.5);
-  float n2 = vnoise(p * 1.9 + vec2(-t * 1.4, t * 1.1) + 9.2);
-  float n3 = vnoise(p * 3.7 + vec2(t * 0.6, t * 1.7) + 15.3);
+  vec2 d1 = vec2(cos(lt * 2.0 * PI), sin(lt * 2.0 * PI)) * 1.6;
+  vec2 d2 = vec2(cos(lt * 2.0 * PI + 2.1), sin(lt * 2.0 * PI + 2.1)) * 2.4;
+  vec2 d3 = vec2(cos(lt * 2.0 * PI * 2.0 + 4.2), sin(lt * 2.0 * PI * 2.0 + 4.2)) * 3.2;
+  float n1 = vnoise(p + d1 + 3.5);
+  float n2 = vnoise(p * 1.9 + d2 + 9.2);
+  float n3 = vnoise(p * 3.7 + d3 + 15.3);
   vec2 warp = (vec2(n1 - 0.5, n2 - 0.5) * 1.0 + vec2(n3 - 0.5) * 0.6) * 0.045 * A;
-  warp += vec2(sin(time * 2.6), cos(time * 2.1)) * 0.007 * A;
-  vec2 duv = uv + warp;
+  // Slow whole-cycle drift of the whole lookup.
+  warp += vec2(sin(lt * 2.0 * PI), cos(lt * 2.0 * PI * 2.0)) * 0.007 * A;
+  // Stepped horizontal jitter, wrapping over the loop.
+  float jt = mod(floor(time * 9.0), 27.0);
+  warp.x += (hash11(jt * 1.7 + 0.3) - 0.5) * 0.016 * A;
+  // LumiSShake style positional shake over the loop.
+  float st = mod(floor(time * 12.0), 36.0);
+  vec2 shake = (vec2(hash11(st * 2.3 + 5.0), hash11(st * 3.9 + 8.0)) - 0.5) * 0.012 * A;
+  vec2 duv = uv + warp + shake;
   vec3 c = getColor(fold(duv)).rgb;
+  // Two brightness pulses (~0.1 s and ~1.6 s into the 3 s loop), each revealing
+  // a narrow glowing vertical white bar.
+  float pulse1 = smoothstep(0.005, 0.030, lt) * (1.0 - smoothstep(0.055, 0.105, lt));
+  float pulse2 = smoothstep(0.500, 0.525, lt) * (1.0 - smoothstep(0.550, 0.600, lt));
+  c += vec3(1.0) * (pulse1 + pulse2) * 0.20 * A;
+  float b1 = (uv.x - 0.34) / 0.016;
+  float b2 = (uv.x - 0.68) / 0.014;
+  c += vec3(0.95, 0.98, 1.0) * (exp(-b1 * b1) * pulse1 + exp(-b2 * b2) * pulse2) * 0.90 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

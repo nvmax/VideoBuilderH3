@@ -9,8 +9,19 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float r = 0.03 * (0.5 + 0.5 * sin(time * 2.0)) * amount;
-  c = blurDisc(uv, r).rgb;
-  return vec4(c, 1.0);
+  float loopT = fract(time / 3.0);
+  // 23 discrete spike windows fire across the loop, each 0 -> peak -> 0.
+  float spikePos = fract(loopT * 23.0);
+  float spike = pow(sin(spikePos * PI), 3.0);
+  // The layer scale oscillates 100 <-> 130, eight turns over the loop.
+  float scl = 1.0 + 0.30 * (0.5 - 0.5 * cos(loopT * 8.0 * 2.0 * PI));
+  vec2 suv = 0.5 + (uv - 0.5) / scl;
+  // Directional smear along a slowly turning axis.
+  float ang = loopT * 2.0 * PI;
+  vec2 dir = vec2(cos(ang), sin(ang) * 0.35);
+  float len = spike * 0.11 * amount;
+  vec3 c = motionBlur(suv, dir, max(len, 0.0005)).rgb;
+  // A faint isotropic floor keeps the picture alive between spikes.
+  c = mix(c, blurDisc(suv, 0.006 * amount).rgb, 0.35 * (1.0 - spike));
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

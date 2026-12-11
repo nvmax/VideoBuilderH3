@@ -9,18 +9,33 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Dolly-zoom vertigo: radial smear PULSES from the centre while a
-  // counter-zoom pulls the picture back as the blur grows, and a warm
-  // magenta wash floods the frame (with a floor so it never drops out).
-  vec2 ctr = vec2(0.5);
-  float pulse = pow(0.5 + 0.5 * sin(time * 1.8), 2.0);
-  float amt = amount * (0.12 + 0.30 * pulse);
-  float ang = 0.022 * amount * sin(time * 0.7);
-  vec2 pp = rot2(uv - ctr, ang);
-  vec2 uvz = fold(ctr + pp / (1.0 - 0.06 * pulse));
-  vec4 c = radialBlur(uvz, ctr, amt);
-  vec3 col = c.rgb;
-  float mag = (0.45 + 0.25 * pulse) * amount;
-  col = mix(col, col * vec3(1.30, 0.70, 0.95) + vec3(0.08, 0.0, 0.05), mag);
-  return vec4(clamp(col, 0.0, 1.0), 1.0);
+  float loopT = fract(time / 3.0);
+  // Scale pulses 100 -> 157 -> 208 -> 255 -> 208 -> 100 over the loop.
+  float s;
+  if (loopT < 0.149) s = mix(1.000, 1.573, ease(loopT / 0.149));
+  else if (loopT < 0.360) s = mix(1.573, 2.087, ease((loopT - 0.149) / 0.211));
+  else if (loopT < 0.561) s = mix(2.087, 2.551, ease((loopT - 0.360) / 0.201));
+  else if (loopT < 0.759) s = mix(2.551, 2.088, ease((loopT - 0.561) / 0.198));
+  else s = mix(2.088, 1.000, ease((loopT - 0.759) / 0.241));
+  // Position wanders through the keyframed waypoints.
+  vec2 pos;
+  if (loopT < 0.134) pos = mix(vec2(50.0, 50.0), vec2(87.6, -13.0), ease(loopT / 0.134));
+  else if (loopT < 0.346) pos = mix(vec2(87.6, -13.0), vec2(285.6, -274.1), ease((loopT - 0.134) / 0.212));
+  else if (loopT < 0.546) pos = mix(vec2(285.6, -274.1), vec2(-83.5, -241.8), ease((loopT - 0.346) / 0.200));
+  else if (loopT < 0.746) pos = mix(vec2(-83.5, -241.8), vec2(315.9, 364.4), ease((loopT - 0.546) / 0.200));
+  else pos = mix(vec2(315.9, 364.4), vec2(50.0, 50.0), ease((loopT - 0.746) / 0.254));
+  // Rotation sweeps two full turns (0 -> 720 degrees) over the loop.
+  float ang = 4.0 * PI * loopT;
+  vec2 off = vec2((pos.x - 50.0) * 0.0030 * ratio, (50.0 - pos.y) * 0.0030);
+  vec2 pu = rot2(uv - off - 0.5, ang) + 0.5;
+  pu = 0.5 + (pu - 0.5) / s;
+  // Motion-blur smear along the rotational transform.
+  vec2 rel = pu - 0.5;
+  vec2 tang = vec2(-rel.y, rel.x);
+  float smearLen = clamp(length(rel) * 0.30 * amount, 0.0, 0.08);
+  vec3 c = motionBlur(pu, tang, max(smearLen, 0.001)).rgb;
+  // A mild magenta wash keeps the family colour.
+  float mag = 0.18 * amount;
+  c = mix(c, c * vec3(1.25, 0.78, 0.98) + vec3(0.05, 0.0, 0.03), mag);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

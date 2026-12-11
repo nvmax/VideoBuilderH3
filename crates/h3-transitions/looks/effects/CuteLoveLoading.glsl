@@ -9,14 +9,44 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float loopT = fract(time / 3.0);
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float ring = smoothstep(0.02, 0.0, abs(r - 0.3));
-  float spin = fract(a / 6.28318 + time * 0.8);
-  float dotm = smoothstep(0.06, 0.0, abs(spin - 0.5) - 0.3);
-  c = mix(c, c * 0.4, ring * amount * 0.5);
-  c += vec3(1.0, 0.35, 0.55) * ring * dotm * amount;
+  // Pink pill/lozenge outline, horizontally centred.
+  float hw = 0.30;
+  float rr = 0.085;
+  vec2 ap = abs(p);
+  float pillD = length(max(ap - vec2(hw - rr, 0.0), vec2(0.0))) - rr;
+  float outline = smoothstep(0.013, 0.0, abs(pillD));
+  float insidePill = smoothstep(0.012, -0.012, pillD);
+  // Stepped stop-motion fill: one heart glyph per step, left to right.
+  float steps = 7.0;
+  float fillCount = floor(loopT * steps);
+  float within = fract(loopT * steps);
+  vec3 c = getColor(uv).rgb;
+  // Fade the whole card in at the loop start and cut it away at the end so
+  // the loop restarts clean.
+  float appear = smoothstep(0.0, 0.04, loopT);
+  float cut = 1.0 - smoothstep(0.90, 0.98, loopT);
+  // Darken the pill interior so the glyphs read.
+  c = mix(c, c * 0.45 + vec3(0.10, 0.02, 0.05), insidePill * 0.65 * amount * appear * cut);
+  // Heart glyphs filling the pill.
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float slotX = -0.20 + fi * 0.08;
+    float shown = step(fi + 0.5, fillCount);
+    float isNew = shown * step(abs(fi - (fillCount - 1.0)), 0.5);
+    float pop = 1.0 + 0.7 * exp(-within * 7.0) * isNew;
+    vec2 hq = (p - vec2(slotX, 0.0)) / (0.028 * pop);
+    float q2 = dot(hq, hq);
+    float t1 = q2 - 1.0;
+    float hf = t1 * t1 * t1 - hq.x * hq.x * hq.y * hq.y * hq.y;
+    float glyph = (1.0 - smoothstep(-0.5, 0.0, hf)) * shown;
+    c = mix(c, vec3(1.0, 0.32, 0.52) * 1.15, glyph * amount * cut);
+  }
+  // Outline on top.
+  c = mix(c, vec3(1.0, 0.45, 0.62), outline * appear * cut * amount);
+  // A soft pink glow around the pill.
+  float glowP = exp(-max(pillD, 0.0) * 22.0) * (1.0 - insidePill);
+  c += vec3(1.0, 0.40, 0.58) * glowP * 0.35 * appear * cut * amount;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

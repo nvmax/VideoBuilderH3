@@ -8,18 +8,61 @@
 // @param How strong the shatter is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  // The picture freezes and shatters for a beat, then recovers, on a loop.
-  float burst = pow(max(sin(time * 2.5), 0.0), 6.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  vec2 pp = centred(uv);
+  // Beat structure over the 3 s loop: freeze-shatter hit, resolve into a soft
+  // gradient with a drifting orange band, collapse to black, snap back.
+  float burst = (1.0 - smoothstep(0.18, 0.30, lt)) + smoothstep(0.965, 1.0, lt);
+  float resolve = smoothstep(0.24, 0.40, lt) * (1.0 - smoothstep(0.86, 0.97, lt));
+  float collapse = smoothstep(0.55, 0.90, lt) * (1.0 - smoothstep(0.94, 1.0, lt));
+  // Opening vertical-smear freeze frame.
+  vec3 c = motionBlur(uv, vec2(0.0, 1.0), 0.05 * burst * A).rgb;
+  // Block displacement shatter on an 11x11 grid, ticks wrapping over the loop.
   vec2 block = floor(uv * vec2(ratio * 11.0, 11.0));
-  float pick = hash21(block + floor(time * 14.0));
-  float hit = step(0.55, pick) * burst * amount;
+  float pick = hash21(block + mod(floor(time * 14.0), 42.0));
+  float hit = step(0.55, pick) * burst * A;
   vec2 off = vec2((hash21(block + 1.0) - 0.5) * 0.12, (hash21(block + 2.0) - 0.5) * 0.06) * hit;
-  vec3 c = getColor(fold(uv + off)).rgb;
+  vec3 cs = getColor(fold(uv + off)).rgb;
+  c = mix(c, cs, step(0.001, hit));
   // Channels split inside the shattered blocks.
   c.r = mix(c.r, getColor(fold(uv + off + vec2(0.01, 0.0))).r, hit * 0.6);
   c.b = mix(c.b, getColor(fold(uv + off - vec2(0.01, 0.0))).b, hit * 0.6);
+  // Diagonal crack/scratch lines with dash gaps, re-picked each burst tick.
+  float ctick = mod(floor(time * 5.0), 15.0);
+  float cracks = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float fk = float(k);
+    float hx = hash11(fk * 4.3 + ctick) * 1.4 - 0.2;
+    vec2 w = pp - vec2(hx, 0.0);
+    float d = abs(w.x - w.y) * 0.7071;
+    float along = (w.x + w.y) * 0.7071;
+    float dash = step(0.30, fract(along * 9.0 + fk));
+    cracks = max(cracks, smoothstep(0.006, 0.0, d) * dash);
+  }
+  c = mix(c, vec3(0.92, 0.93, 0.95), cracks * clamp(burst * 0.8 + resolve * 0.3, 0.0, 1.0) * A);
+  // A spark at the hit, with radial spikes.
+  float sparkT = smoothstep(0.0, 0.02, lt) * (1.0 - smoothstep(0.05, 0.12, lt));
+  vec2 sp = pp - vec2(0.12 * ratio, 0.10);
+  float sl = length(sp);
+  float spark = exp(-sl * 30.0) * 2.0 + exp(-sl * 8.0) * 0.6
+              + (exp(-abs(sp.x) * 60.0) + exp(-abs(sp.y) * 60.0)) * exp(-sl * 10.0) * 0.8;
+  c += vec3(1.0, 0.95, 0.85) * spark * sparkT * A;
+  // Resolve: a soft gradient whose bright orange band drifts downward while the
+  // top darkens, with a flickering pulse, collapsing to black.
+  float bandY = 0.75 - 0.85 * ease(clamp((lt - 0.28) / 0.55, 0.0, 1.0));
+  float by = (uv.y - bandY) / 0.13;
+  float band = exp(-by * by);
+  float flick = 0.72 + 0.28 * sin(lt * 2.0 * PI * 8.0);
+  vec3 soft = mix(vec3(0.10, 0.09, 0.12), vec3(0.30, 0.22, 0.18), smoothstep(0.0, 1.0, uv.y));
+  c = mix(c, soft, resolve * 0.55 * A);
+  c += vec3(1.0, 0.45, 0.12) * band * resolve * flick * 0.85 * A;
+  c *= 1.0 - resolve * smoothstep(0.35, 1.0, uv.y) * 0.55 * A;
+  c *= 1.0 - collapse * 0.92 * A;
   // A white snap as each burst starts.
-  c += vec3(1.0) * pow(max(sin(time * 2.5), 0.0), 40.0) * 0.35 * amount;
+  float snap = smoothstep(0.0, 0.012, lt) * (1.0 - smoothstep(0.03, 0.06, lt));
+  c += vec3(1.0) * snap * 0.35 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

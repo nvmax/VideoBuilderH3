@@ -8,36 +8,72 @@
 // @param How bright the arcs are
 uniform float amount; // = 1.0 (0.0 .. 2.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  // Three arcs, each flickering on its own cycle so the sky never goes dark.
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  float r = length(p) + 0.0001;
+  float a = atan(p.y, p.x);
+  // Dark field of radial motion-blur streaks (zoom-blur rain), flowing outward.
+  float rn = vnoise(vec2((a + 3.1416) * 26.0, r * 3.0 - 1.5 * sin(time * 2.0943951) + 3.5));
+  float streak = smoothstep(0.55, 0.95, rn) * smoothstep(0.04, 0.20, r);
+  c = mix(c, c * 0.30 + vec3(0.02, 0.03, 0.07), 0.7 * A);
+  c += vec3(0.35, 0.5, 0.9) * streak * 0.35 * A;
+  // One dominant bolt per loop: spark -> grow -> flash -> strobe -> fade.
+  float grow = smoothstep(0.10, 0.45, ph);
+  float flash = smoothstep(0.45, 0.50, ph) * (1.0 - smoothstep(0.52, 0.62, ph));
+  float strobeWin = smoothstep(0.55, 0.62, ph) * (1.0 - smoothstep(0.90, 0.98, ph));
+  float boltWin = smoothstep(0.02, 0.08, ph) * (1.0 - smoothstep(0.90, 0.99, ph));
+  float strobe = 0.55 + 0.45 * sin(time * 87.9645943);   // 14 cycles per loop
+  float spark = exp(-r * r * 9000.0) * smoothstep(0.0, 0.05, ph) * (1.0 - smoothstep(0.10, 0.20, ph));
+  c += vec3(0.7, 0.8, 1.0) * spark * 1.2 * A;
+  float seed = floor(ph * 12.0);
   float core = 0.0;
   float glow = 0.0;
-  for (int k = 0; k < 3; k++) {
-    float fk = float(k);
-    float seed = floor(time * (1.2 + fk * 0.4) + fk * 7.0);
-    float flick = 0.55 + 0.45 * sin(time * (14.0 + fk * 5.0) + fk * 2.0);
-    float x0 = (hash11(seed * 3.7 + fk) * 2.0 - 1.0) * 0.45 * ratio;
-    float x1 = x0 + (hash11(seed * 5.1 + fk * 2.0) * 2.0 - 1.0) * 0.14 * ratio;
-    for (int i = 0; i < 12; i++) {
-      float fi = float(i);
-      float t0 = fi / 12.0;
-      float t1 = (fi + 1.0) / 12.0;
-      float j0 = (hash21(vec2(fi + fk * 13.0, seed)) * 2.0 - 1.0) * 0.07;
-      float j1 = (hash21(vec2(fi + 1.0 + fk * 13.0, seed)) * 2.0 - 1.0) * 0.07;
-      vec2 a = vec2(mix(x0, x1, t0) + j0, mix(0.55, -0.55, t0));
-      vec2 b = vec2(mix(x0, x1, t1) + j1, mix(0.55, -0.55, t1));
-      vec2 pa = p - a;
-      vec2 ba = b - a;
-      float h = clamp(dot(pa, ba) / (dot(ba, ba) + 1e-6), 0.0, 1.0);
-      float d = length(pa - ba * h);
-      core += exp(-d * d * 14000.0);
-      glow += exp(-d * d * 500.0);
-    }
-    c += (vec3(0.85, 0.92, 1.0) * core + vec3(0.4, 0.55, 1.0) * glow * 0.6) * flick * amount * 0.55;
-    core = 0.0;
-    glow = 0.0;
+  float x0 = (hash11(seed * 3.7) - 0.5) * 0.20 * ratio;
+  float len = grow * 1.06;
+  for (int i = 0; i < 14; i++) {
+    float fi = float(i);
+    float t0 = fi / 14.0;
+    float t1 = (fi + 1.0) / 14.0;
+    float j0 = (hash21(vec2(fi, seed)) * 2.0 - 1.0) * 0.08;
+    float j1 = (hash21(vec2(fi + 1.0, seed)) * 2.0 - 1.0) * 0.08;
+    vec2 ap = vec2(x0 + j0 * (0.3 + t0), mix(0.55, 0.55 - len, t0));
+    vec2 bp = vec2(x0 + j1 * (0.3 + t1), mix(0.55, 0.55 - len, t1));
+    vec2 w = p - ap;
+    vec2 e = bp - ap;
+    float h = clamp(dot(w, e) / (dot(e, e) + 1e-6), 0.0, 1.0);
+    float dd = length(w - e * h);
+    float thick = 1.0 + flash * 2.2;
+    core += exp(-dd * dd * (12000.0 / thick)) * boltWin;
+    glow += exp(-dd * dd * (450.0 / thick)) * boltWin;
   }
+  // Branches fork off during the flash and survive into the strobe.
+  float branchWin = smoothstep(0.40, 0.52, ph) * (1.0 - smoothstep(0.90, 0.99, ph));
+  for (int b = 0; b < 3; b++) {
+    float fb = float(b);
+    float attach = 0.30 + 0.25 * fb;
+    float side = sign(hash11(seed * 5.1 + fb) - 0.5);
+    vec2 base = vec2(x0, mix(0.55, 0.55 - len, attach));
+    vec2 dir = vec2(side * 0.7, -0.7);
+    for (int s = 0; s < 5; s++) {
+      float fs = float(s);
+      vec2 ap = base + dir * (fs / 5.0) * 0.22 * grow + vec2((hash21(vec2(fs + fb * 7.0, seed)) - 0.5) * 0.03, 0.0);
+      vec2 bp = base + dir * ((fs + 1.0) / 5.0) * 0.22 * grow + vec2((hash21(vec2(fs + 1.0 + fb * 7.0, seed)) - 0.5) * 0.03, 0.0);
+      vec2 w = p - ap;
+      vec2 e = bp - ap;
+      float h = clamp(dot(w, e) / (dot(e, e) + 1e-6), 0.0, 1.0);
+      float dd = length(w - e * h);
+      core += exp(-dd * dd * 16000.0) * branchWin * 0.8;
+      glow += exp(-dd * dd * 600.0) * branchWin * 0.8;
+    }
+  }
+  // Hard flash floods blue-violet glow; the strobe keeps the bolt alive after.
+  float strobeAmt = strobeWin * strobe;
+  c += vec3(0.45, 0.4, 1.0) * flash * 0.9 * A;
+  c += vec3(0.85, 0.92, 1.0) * core * (0.5 + 0.5 * flash + 0.6 * strobeAmt) * A * 0.6;
+  c += vec3(0.35, 0.5, 1.0) * glow * (0.4 + 0.6 * flash + 0.7 * strobeAmt) * A * 0.55;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

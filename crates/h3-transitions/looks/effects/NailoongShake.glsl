@@ -9,14 +9,29 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 14.0);
+  // Forty-two shake ticks per package loop so the jitter sequence repeats
+  // seamlessly.
+  float loopT = fract(time / 3.0);
+  float tick = floor(loopT * 42.0);
   vec2 jit = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.05 * amount;
-  vec3 ghost = getColor(fold(uv - jit)).rgb;
-  float rr = getColor(fold(uv + jit * 1.7 + vec2(0.005, 0.0))).r;
-  vec3 mid = getColor(fold(uv + jit * 0.4)).rgb;
-  float bb = getColor(fold(uv - jit * 1.7 - vec2(0.005, 0.0))).b;
-  vec3 c = vec3(rr, mid.g, bb);
+  vec2 jitPrev = (vec2(hash21(vec2(tick - 1.0, 1.0)), hash21(vec2(tick - 1.0, 2.0))) - 0.5) * 0.05 * amount;
+  // Rotate and scale jitter on top of the position jitter.
+  float rotJ = (hash21(vec2(tick, 3.0)) - 0.5) * 0.05 * amount;
+  float sclJ = 1.0 + (hash21(vec2(tick, 4.0)) - 0.5) * 0.06 * amount;
+  vec2 pu = rot2(uv - 0.5, rotJ) * sclJ + 0.5;
+  // Motion-blur smear between the previous and current jitter positions.
+  vec2 travel = jit - jitPrev + vec2(0.0001, 0.0);
+  vec3 c = motionBlur(pu - jit, travel, clamp(length(travel) * 5.0, 0.004, 0.08)).rgb;
+  // Chromatic aberration offsets jitter across the shake samples.
+  float rr = getColor(fold(pu + jit * 1.7 + vec2(0.005, 0.0))).r;
+  float bb = getColor(fold(pu - jit * 1.7 - vec2(0.005, 0.0))).b;
+  float gg = getColor(fold(pu + jit * 0.4)).g;
+  c = vec3(mix(c.r, rr, 0.7), mix(c.g, gg, 0.7), mix(c.b, bb, 0.7));
+  // Ghost blend of the base position (kept).
+  vec3 ghost = getColor(fold(pu - jit)).rgb;
   c = mix(c, ghost, 0.30 * amount);
+  // Exposure flickers across the shake samples.
+  c *= 0.75 + 0.55 * hash21(vec2(tick, 7.0));
   float g = luma(c);
   c = mix(c, vec3(g), 0.16 * amount);
   c = c * vec3(1.07, 0.99, 0.92) + vec3(0.04, 0.026, 0.02);

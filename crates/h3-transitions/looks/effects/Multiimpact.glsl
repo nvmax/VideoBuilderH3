@@ -8,15 +8,31 @@
 // @param How strong the pulses are
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float r = length(centred(uv));
-  for (int i = 0; i < 3; i++) {
-    float fi = float(i);
-    float t2 = fract(time * 2.0 + fi * 0.33);
-    float rr = t2 * 0.6;
-    float ring = smoothstep(0.04, 0.0, abs(r - rr)) * (1.0 - t2);
-    c += vec3(1.0, 0.5, 0.2) * ring * amount;
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 1.6);
+  // Six full-frame white-flash layers fire at staggered times over the 1.6 s
+  // loop, each with its own opacity pulse, smoothed at the boundaries.
+  float f = 0.0;
+  f += 0.50 * smoothstep(0.088, 0.104, lt) * (1.0 - smoothstep(0.104, 0.24, lt));
+  f += 1.00 * smoothstep(0.238, 0.254, lt) * (1.0 - smoothstep(0.254, 0.42, lt));
+  f += smoothstep(0.340, 0.355, lt) * (0.2 + 0.8 * smoothstep(0.355, 0.385, lt)) * (1.0 - smoothstep(0.385, 0.52, lt));
+  f += 0.90 * smoothstep(0.430, 0.460, lt) * (1.0 - smoothstep(0.460, 0.60, lt));
+  f += 0.80 * smoothstep(0.535, 0.560, lt) * (1.0 - smoothstep(0.560, 0.70, lt));
+  f += 0.90 * smoothstep(0.860, 0.885, lt) * (1.0 - smoothstep(0.885, 0.995, lt));
+  // Exposure pulse train: 0 -> 0.3 repeating over 13 segments of the loop.
+  float u = fract(lt * 13.0);
+  float expo = 0.30 * smoothstep(0.0, 0.8, u) * (1.0 - smoothstep(0.9, 1.0, u)) * A;
+  // Gaussian blur ramp that builds, holds, then drops before the loop restarts.
+  float blurAmt = smoothstep(0.0, 0.55, lt) * (1.0 - smoothstep(0.80, 0.95, lt));
+  if (blurAmt > 0.02) {
+    c = mix(c, blurDisc(uv, 0.035 * blurAmt).rgb, clamp(blurAmt * 1.2, 0.0, 1.0) * 0.85 * A);
   }
+  // Successive white impact flashes washing the frame.
+  c = c * (1.0 + expo) + vec3(expo) * 0.25;
+  c = mix(c, vec3(1.0), clamp(f, 0.0, 1.0) * 0.88 * A);
+  c += vec3(1.0) * clamp(f, 0.0, 1.2) * 0.30 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

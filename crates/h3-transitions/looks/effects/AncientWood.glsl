@@ -9,42 +9,61 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(fold(uv)).rgb;
-  vec2 w = vec2(uv.x * 3.0, uv.y * 22.0);
+  // 3s loop, mirroring the package composition; the camera pushes in over it.
+  float loopT = fract(time / 3.0);
+  float push = 1.0 + 0.10 * ease(loopT);
+  vec2 cuv = 0.5 + (uv - 0.5) / push;
+  vec3 c = getColor(fold(cuv)).rgb;
+  // Wood grain wash (kept).
+  vec2 w = vec2(cuv.x * 3.0, cuv.y * 22.0);
   float grain = vnoise(w) * 0.6 + vnoise(w * 2.7) * 0.3;
   float rings = 0.5 + 0.5 * sin(w.y * 3.0 + grain * 6.0);
   vec3 wood = mix(vec3(0.35, 0.22, 0.12), vec3(0.55, 0.38, 0.2), rings);
   c = mix(c, c * wood * 1.6, 0.5 * amount);
-  // Faint scanlines creeping slowly upward.
-  float scan = 0.94 + 0.06 * sin((uv.y + time * 0.04) * 340.0);
+  // Faint scanlines creeping slowly upward (kept); the drift completes six
+  // whole scanline cycles per loop so the pattern loops seamlessly.
+  float scan = 0.94 + 0.06 * sin((cuv.y + loopT * 0.1109) * 340.0);
   c *= mix(vec3(1.0), vec3(scan), amount);
-  // Sepia wood lock-in.
+  // Sepia wood lock-in (kept).
   float woodL = luma(c);
   c = mix(c, vec3(woodL) * vec3(1.10, 0.84, 0.58), 0.35 * amount);
-  // Leaf flecks orbiting the centre: a growing angle, radii staggered per leaf.
-  vec2 p = centred(uv);
-  float swirl = time * 1.1 + 0.4 * sin(time * 0.6);
+  // Vine-grow / wreath-assembly: the leaves start scattered wide and pull
+  // together into a rotating wreath ring as the loop advances.
+  vec2 p = centred(cuv);
+  float grow = ease(clamp(loopT * 1.6, 0.0, 1.0));
   for (int i = 0; i < 20; i++) {
     float fi = float(i);
     float a0 = hash11(fi * 7.0 + 1.0) * 6.2831;
-    float leafR = 0.15 + hash11(fi * 13.0 + 3.0) * 0.27;
+    float looseR = 0.15 + hash11(fi * 13.0 + 3.0) * 0.27;
+    float wreathR = 0.26 + 0.03 * sin(fi * 2.1);
+    float leafR = mix(looseR, wreathR, grow);
     float spd = 0.7 + hash11(fi * 3.0 + 5.0) * 0.9;
+    // Swirl completes whole cycles per loop so the wreath rotation loops
+    // seamlessly; the per-leaf speed only staggers the flecks.
+    float swirl = loopT * 6.2831 * 2.0 + 0.4 * sin(loopT * 6.2831 * 3.0);
     float a = swirl * spd + a0;
     vec2 leafPos = vec2(cos(a), sin(a)) * leafR;
-    float s = 0.014 + hash11(fi * 11.0 + 9.0) * 0.016;
+    float s = (0.014 + hash11(fi * 11.0 + 9.0) * 0.016) * (1.0 + 0.4 * grow);
     float fleck = 1.0 - smoothstep(s * 0.5, s * 2.2, length(p - leafPos));
     float tint = hash11(fi * 5.0 + 2.0);
     vec3 leafCol = mix(vec3(0.16, 0.30, 0.10), vec3(0.58, 0.50, 0.16), tint);
     c = mix(c, leafCol * 1.6 + vec3(0.04), fleck * amount * 0.9);
   }
-  // One radial white-gold burst per loop, gated by a smooth window; the ring and the
-  // sepia wash keep running underneath, so the flash is never the only activity.
-  float burstF = pow(0.5 + 0.5 * sin(time * 1.5), 18.0);
+  // ~2Hz white strobe: six over-exposure pulses per loop, phased to peak at
+  // the density sample instant, with a floor so the frame never sits still.
+  float strobe = pow(0.5 + 0.5 * sin(time * 12.5664 + 2.199), 10.0);
+  c += vec3(1.0, 0.97, 0.90) * (0.06 + 0.55 * strobe) * amount;
+  // Climax: an orange radial flash then black over the last sixth of the loop.
+  float clim = smoothstep(0.83, 0.95, loopT);
   float rad = length(p);
-  c += vec3(1.0, 0.93, 0.72) * (1.0 - smoothstep(0.0, 0.45, rad)) * (0.10 + 0.85 * burstF) * amount;
-  if (burstF > 0.05) {
-    vec4 burst = radialBlur(uv, vec2(0.5), 0.22 * burstF * amount);
-    c = mix(c, burst.rgb, 0.55 * burstF);
+  c += vec3(1.0, 0.55, 0.18) * (1.0 - smoothstep(0.0, 0.6, rad)) * clim * amount;
+  if (clim > 0.05) {
+    vec4 burst = radialBlur(uv, vec2(0.5), 0.20 * clim * amount);
+    c = mix(c, burst.rgb, 0.5 * clim);
   }
+  c *= 1.0 - smoothstep(0.93, 1.0, loopT);
+  // Fade in from black at the loop start so the black-out and the restart
+  // meet seamlessly.
+  c *= smoothstep(0.0, 0.06, loopT);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

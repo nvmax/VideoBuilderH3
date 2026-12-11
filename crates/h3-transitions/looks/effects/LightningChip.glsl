@@ -9,30 +9,73 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float loopT = fract(time / 3.0333);
+  vec2 p = centred(uv);
+  // The view tightens as the loop advances.
+  float z = 1.0 + 0.14 * loopT;
+  vec2 zuv = 0.5 + (uv - 0.5) / z;
+  vec3 c = getColor(fold(zuv)).rgb;
+  // Green PCB background wash with circuit traces and pads.
+  vec2 g = uv * vec2(ratio, 1.0) * 14.0;
+  float trace = smoothstep(0.42, 0.5, abs(fract(g.x) - 0.5)) + smoothstep(0.42, 0.5, abs(fract(g.y) - 0.5));
+  float pad = step(0.8, hash21(floor(g) + 3.0));
+  vec3 pcb = vec3(0.05, 0.16, 0.09) + vec3(0.10, 0.30, 0.14) * trace + vec3(0.5, 0.65, 0.3) * pad * 0.4;
+  c = mix(c, pcb, 0.40 * amount);
+  // The bolt pendant grows from a tiny centre spark: eight bolts radiate
+  // outward from the centre, re-jittering at 2Hz, with beat flashes.
+  float grow = ease(clamp(loopT * 2.6, 0.0, 1.0));
+  float spark = exp(-dot(p, p) * 900.0) * (1.0 - smoothstep(0.3, 0.6, loopT));
+  c += vec3(0.9, 1.0, 1.0) * spark * amount;
   float tick = floor(time * 2.0);
-  float flash = pow(max(0.0, sin(time * 2.0 * 3.0)), 8.0);
+  float flash = pow(max(0.0, sin(time * 6.0)), 8.0);
   for (int b = 0; b < 8; b++) {
     float fb = float(b);
-    float x = (hash11(fb * 3.7 + tick) - 0.5) * ratio;
-    float y = 0.5;
+    float ab = hash11(fb * 5.3 + 1.0) * 6.2831 + loopT * 2.0 * PI;
+    vec2 bd = vec2(cos(ab), sin(ab));
+    vec2 bp = vec2(-bd.y, bd.x);
     float glow = 0.0;
-    vec2 pp = centred(uv);
     for (int s = 0; s < 16; s++) {
       float fs = float(s);
-      float y0 = 0.5 - fs * 0.06;
-      float y1 = 0.5 - (fs + 1.0) * 0.06;
-      float j0 = (hash11(fb * 7.1 + fs + tick) - 0.5) * 0.07;
-      float j1 = (hash11(fb * 7.1 + fs + 1.0 + tick) - 0.5) * 0.07;
-      vec2 a = vec2(x + j0, y0);
-      vec2 e = vec2(x + j1, y1) - a;
-      vec2 w = pp - a;
+      float r0 = fs * 0.055 * grow;
+      float r1 = (fs + 1.0) * 0.055 * grow;
+      float j0 = (hash11(fb * 7.1 + fs + tick) - 0.5) * 0.06;
+      float j1 = (hash11(fb * 7.1 + fs + 1.0 + tick) - 0.5) * 0.06;
+      vec2 a = bd * r0 + bp * j0;
+      vec2 e = bd * (r1 - r0) + bp * (j1 - j0);
+      vec2 w = p - a;
       float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
       float d = length(w - e * h);
       glow += exp(-d * d / 0.0015) * (1.0 - 0.5 * fs / 16.0);
     }
     c += vec3(0.6, 0.8, 1.0) * glow * (flash + 0.45) * amount;
   }
+  // Barbed-wire ring around the bolt.
+  float ra = atan(p.y, p.x);
+  float ringD = abs(length(p) - 0.30);
+  float barbs = pow(max(0.0, cos(ra * 14.0)), 6.0);
+  float ring = smoothstep(0.012, 0.0, ringD) * (0.4 + 0.6 * barbs) * smoothstep(0.35, 0.6, loopT);
+  c += vec3(0.75, 0.85, 0.95) * ring * amount * 0.8;
+  // Star charm and sparkles.
+  float star = pow(max(0.0, cos(ra * 2.5)), 3.0) * exp(-abs(length(p) - 0.42) * 30.0);
+  c += vec3(1.0, 0.95, 0.8) * star * smoothstep(0.5, 0.7, loopT) * amount * 0.6;
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    vec2 sp = vec2((hash11(fi * 3.3 + tick * 0.13) - 0.5) * ratio * 0.8, (hash11(fi * 7.9 + tick * 0.17) - 0.5) * 0.8);
+    float tw = pow(max(0.0, sin(time * (3.0 + hash11(fi) * 4.0) + fi * 2.0)), 6.0);
+    float dd = length(p - sp);
+    c += vec3(1.0, 1.0, 0.9) * exp(-dd * dd * 3000.0) * tw * amount * 0.8;
+  }
+  // Repeated white flash pulses on the bolt plus a frame flash.
   c += vec3(0.8, 1.0, 1.0) * flash * amount * 0.15;
+  // White interstitial frames near the end.
+  float inter = smoothstep(0.78, 0.82, loopT) * (1.0 - smoothstep(0.86, 0.90, loopT));
+  c = mix(c, vec3(1.0), inter * 0.85 * amount);
+  // Radial black star-burst CircleWipe to black at the loop end.
+  float wipe = smoothstep(0.88, 0.99, loopT);
+  float starR = (1.0 - wipe) * (1.30 + 0.25 * cos(ra * 8.0));
+  float wipeMask = smoothstep(starR, starR - 0.06, length(p));
+  c *= wipeMask;
+  // The loop restarts from black.
+  c *= smoothstep(0.0, 0.02, loopT);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

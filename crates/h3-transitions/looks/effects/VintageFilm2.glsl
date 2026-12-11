@@ -8,27 +8,47 @@
 // @param How worn the film is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  float tick = floor(time * 12.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  float tick = floor(ph * 36.0);
   // Gate weave: the picture floats a little, like film in a projector gate.
-  vec2 weave = (vec2(hash21(vec2(tick, 1.0)), hash21(vec2(tick, 2.0))) - 0.5) * 0.005 * amount;
+  vec2 weave = (vec2(hash21(vec2(mod(tick, 36.0), 1.0)), hash21(vec2(mod(tick, 36.0), 2.0))) - 0.5) * 0.005 * A;
   vec3 c = getColor(fold(uv + weave)).rgb;
-  // Two octaves of grain.
-  float g = vnoise(uv * vec2(ratio, 1.0) * 260.0 + tick * 7.0) * 0.6 + vnoise(uv * vec2(ratio, 1.0) * 620.0 + tick * 13.0) * 0.4;
-  c += (g - 0.5) * 0.3 * amount;
-  // Scratches: a few vertical lines that come and go.
+  // Two octaves of grain, density pulsing twice per loop.
+  float grainPulse = 0.6 + 0.4 * sin(time * 4.1887902);
+  float g = vnoise(uv * vec2(ratio, 1.0) * 260.0 + mod(tick, 36.0) * 7.0) * 0.6 + vnoise(uv * vec2(ratio, 1.0) * 620.0 + mod(tick, 36.0) * 13.0) * 0.4;
+  c += (g - 0.5) * 0.3 * grainPulse * A;
+  // Curved hair-like scratches: thin white strokes on lifecycles that wrap the loop.
   for (int s = 0; s < 3; s++) {
     float fs = float(s);
-    float sx = hash11(fs * 7.0 + tick * 3.0);
-    float appear = step(0.72, hash11(fs + tick * 5.0));
-    float d = abs(uv.x - sx);
-    c += vec3(0.92) * smoothstep(0.0022, 0.0, d) * appear * amount * (0.4 + 0.6 * hash11(fs + tick));
-    c -= vec3(0.25) * smoothstep(0.006, 0.0, abs(d - 0.004)) * appear * amount * 0.5;
+    float life = fract(ph * 2.0 + hash11(fs * 9.3));
+    float on = smoothstep(0.0, 0.03, life) * (1.0 - smoothstep(0.22, 0.30, life));
+    float sx = hash11(fs * 7.0) + life * 0.06 * (hash11(fs * 2.2) - 0.5);
+    float curl = 0.006 * hash11(fs * 5.5);
+    float d = abs(uv.x - sx - curl * sin(uv.y * (14.0 + fs * 6.0) + fs * 2.0));
+    float along = smoothstep(0.0, 0.15, fract(uv.y * 3.0 + hash11(fs)));
+    c += vec3(0.95) * smoothstep(0.0016, 0.0, d) * on * A * along * (0.5 + 0.5 * hash11(fs * 4.4));
   }
-  // Projector flicker and a faded, slightly warm print.
-  c *= 1.0 - 0.1 * amount * hash21(vec2(tick, 9.0));
+  // Dust specks popping in and out at random positions, drifting as they live.
+  for (int d2 = 0; d2 < 14; d2++) {
+    float fd = float(d2);
+    float life = fract(ph * 3.0 + hash11(fd * 6.7));
+    float on = step(life, 0.14);
+    vec2 dp = vec2(hash11(fd * 4.3), hash11(fd * 7.9)) + (life - 0.07) * vec2(0.03, -0.02);
+    float dark = step(0.45, hash11(fd * 3.1));
+    float dd = length((uv - dp) * vec2(ratio, 1.0));
+    float speck = smoothstep(0.005, 0.0012, dd) * on * A;
+    c = mix(c, vec3(0.06, 0.05, 0.045), speck * dark);
+    c += vec3(0.92, 0.9, 0.85) * speck * (1.0 - dark) * 0.8;
+  }
+  // Projector flicker and a faded cream/sepia print.
+  c *= 1.0 - 0.1 * A * hash21(vec2(mod(tick, 36.0), 9.0));
   float l = luma(c);
-  c = mix(c, vec3(l), 0.22 * amount);
-  c = c * (1.0 - 0.28 * amount) + vec3(0.09, 0.075, 0.06) * amount;
+  c = mix(c, vec3(l), 0.22 * A);
+  c = c * (1.0 - 0.28 * A) + vec3(0.10, 0.085, 0.065) * A;
+  // Soft vignette.
+  c *= 1.0 - 0.38 * A * smoothstep(0.30, 0.95, length(centred(uv)));
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

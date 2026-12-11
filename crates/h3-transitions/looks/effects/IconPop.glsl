@@ -10,40 +10,45 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float amt = amount;
+  float loopT = fract(time / 3.0);
   vec2 p = centred(uv);
-
-  // The icon breathes: the frame pulses in scale and its halo flares —
-  // clearly alive at t ~ 0.45.
-  float pulse = 0.5 + 0.5 * sin(time * 3.1);
-  float hs = 0.215 * (1.0 + 0.055 * pulse);
-  float rad = 0.075 * (1.0 + 0.055 * pulse);
+  // One-shot pop-in: the squircle window pops from black at about 1/3 frame
+  // width, scales up rapidly with overshoot past the frame edges, then settles
+  // into a stable full-frame clip; the loop restarts the pop from black.
+  float pop = ease(clamp(loopT * 1.7, 0.0, 1.0));
+  float over = sin(clamp(loopT * 1.7, 0.0, 1.0) * PI);
+  float hs = mix(0.28, 0.95, pop) + over * 0.14;
+  float rad = hs * 0.30;
   vec2 d2 = abs(p) - (vec2(hs) - vec2(rad));
   float sd = length(max(d2, vec2(0.0))) + min(max(d2.x, d2.y), 0.0) - rad;
-
-  // Near-black stage with a faint ghost of the picture.
-  vec3 c = mix(getColor(uv).rgb * 0.18, vec3(0.016, 0.016, 0.020), 0.70 * amt);
-
-  // Inside the frame: the picture, soft-focus and bright, like an app icon.
-  vec3 inner = blurDisc(uv, 0.020).rgb;
+  // The halo flares to a blown-out peak during the pop, then fades.
+  float flare = over * (1.0 - smoothstep(0.70, 1.0, pop));
+  float pulse = 0.5 + 0.5 * sin(time * 3.1);
+  // Near-black stage that clears as the window covers the frame.
+  float stage = 1.0 - smoothstep(0.45, 0.90, hs);
+  vec3 base = getColor(uv).rgb;
+  vec3 c = mix(base, mix(base * 0.18, vec3(0.016, 0.016, 0.020), 0.70 * amt), stage);
+  // Inner clip zooms with motion blur during the entrance, then settles sharp.
+  float zoomIn = 1.0 + 0.35 * (1.0 - pop);
+  vec2 iuv = 0.5 + (uv - 0.5) / zoomIn;
+  vec3 inner = motionBlur(iuv, vec2(1.0, 0.5), 0.04 * (1.0 - pop)).rgb;
+  inner = mix(inner, blurDisc(iuv, 0.010).rgb, pop);
   inner = inner * 1.14 + vec3(0.035);
   inner = mix(vec3(luma(inner)), inner, 1.30);
-  float upM = smoothstep(0.0, 0.22, p.y);
-  float dnM = 1.0 - smoothstep(-0.22, 0.0, p.y);
-  inner += vec3(0.09, 0.14, 0.17) * upM * 0.55;
-  inner += vec3(0.15, 0.12, 0.07) * dnM * 0.45;
-
   float inM = 1.0 - smoothstep(-0.003, 0.003, sd);
   c = mix(c, inner, inM);
-
-  // Glowing white border, soft halo, and a glint travelling around the frame.
+  // Glowing border, soft halo and a glint travelling around the window.
   float ring = 1.0 - smoothstep(0.005, 0.019, abs(sd));
   float halo = exp(-max(sd, 0.0) * 9.0) * (1.0 - inM);
   float da = abs(mod(atan(p.y, p.x) - time * 2.2 + PI, 2.0 * PI) - PI);
   float glint = exp(-da * da * 30.0) * ring;
   vec3 glow = vec3(1.0, 0.99, 0.97);
-  c += glow * ring * (0.50 + 0.45 * pulse) * amt;
-  c += glow * halo * (0.26 + 0.24 * pulse) * amt;
+  c += glow * ring * (0.50 + 0.45 * pulse + 1.40 * flare) * amt;
+  c += glow * halo * (0.26 + 0.24 * pulse + 1.20 * flare) * amt;
   c += glow * glint * 0.85 * amt;
-
+  // The loop restarts from black.
+  c *= smoothstep(0.0, 0.03, loopT);
+  // Fade out before the seam so the stable clip does not snap.
+  c *= 1.0 - smoothstep(0.93, 1.0, loopT);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

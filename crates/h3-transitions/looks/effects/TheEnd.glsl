@@ -9,18 +9,29 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float loopT = fract(time / 3.0);
   vec2 p = centred(uv);
   float d = length(p);
-  float pulse = 0.5 + 0.5 * sin(time * 2.1);
-  float R = 0.40 * (1.0 - 0.025 * amount * sin(time * 1.2));
-  float mask = 1.0 - smoothstep(R - 0.030, R + 0.012, d);
+  // The ring fades in at full size, contracts to medium, holds, then shrinks
+  // further and fades to black over the loop.
+  float appear = smoothstep(0.0, 0.06, loopT);
+  float contract = ease(clamp(loopT / 0.45, 0.0, 1.0));
+  float shrink = ease(clamp((loopT - 0.55) / 0.30, 0.0, 1.0));
+  float fade = 1.0 - smoothstep(0.85, 1.0, loopT);
+  float R = mix(0.78, 0.42, contract);
+  R = mix(R, 0.10, shrink);
+  float pulse = 0.55 + 0.45 * sin(loopT * 2.0 * PI);
   float band = (d - R) / (0.040 + 0.025 * amount);
-  float glow = exp(-band * band) * (0.55 + 0.45 * pulse) * amount;
+  float glow = exp(-band * band) * pulse * appear * fade * amount;
+  float mask = 1.0 - smoothstep(R - 0.030, R + 0.012, d);
   float inner = 1.0 - smoothstep(R * 0.45, R, d);
   vec3 ring = vec3(0.58, 0.40, 0.96);
-  c *= mix(0.78, 1.0, inner) * mask;
-  c += ring * glow * (1.0 - 0.75 * mask);
-  c += ring * glow * 0.22 * mask;
+  vec3 c = getColor(uv).rgb;
+  // Picture darkened inside the ring window, black outside; the whole card
+  // fades in at full size and fades out to black so the loop restarts clean.
+  c *= mix(0.78, 1.0, inner) * mask * appear;
+  c *= fade;
+  c += ring * glow * (1.0 - 0.75 * mask) * appear;
+  c += ring * glow * 0.22 * mask * appear;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

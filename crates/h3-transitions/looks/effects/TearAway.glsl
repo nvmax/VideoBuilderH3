@@ -8,15 +8,49 @@
 // @param How strong the tear is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.35);
-  float tear = ease(clamp(t2 * 1.6, 0.0, 1.0));
-  float jag = vnoise(vec2(uv.y * 30.0, 3.0)) * 0.08;
-  float d = uv.x - tear - jag;
-  float torn = step(0.0, d);
-  float rip = smoothstep(0.03, 0.0, abs(d));
-  c = mix(c, vec3(0.93, 0.92, 0.88), torn * amount * 0.85);
-  c = mix(c, vec3(0.5), rip * amount * 0.5);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  vec2 pp = centred(uv);
+  // The page folds/peels away from the top-right corner: the fold front sweeps
+  // along the corner diagonal, holds peeled, then retreats for the loop.
+  float peel = ease(clamp((lt - 0.03) / 0.45, 0.0, 1.0)) * (1.0 - ease(clamp((lt - 0.84) / 0.14, 0.0, 1.0)));
+  float uMax = (0.5 * ratio + 0.5) * 0.7071 * 1.08;
+  float jag = vnoise(vec2(pp.y * 24.0, 3.0)) * 0.05 + vnoise(vec2(pp.x * 24.0, 7.0)) * 0.03;
+  float front = peel * uMax + jag * peel;
+  // Distance from the top-right corner along the fold diagonal; positive on
+  // the peeled-away corner side once the fold front has swept past.
+  float u = ((0.5 * ratio - pp.x) + (0.5 - pp.y)) * 0.7071;
+  float dc = front - u;
+  vec2 dirUv = vec2(0.7071 / ratio, 0.7071);
+  // The remaining page bulges slightly toward the fold while it peels.
+  float bulge = exp(-((dc + 0.05) / 0.06) * ((dc + 0.05) / 0.06)) * 0.02 * peel;
+  float speedAmt = peel * (1.0 - peel) * 4.0;
+  vec2 suv = uv - dirUv * bulge;
+  vec3 frontC = motionBlur(suv, dirUv, 0.02 * speedAmt * A).rgb;
+  // The peeled side shows the page back: paper with fibre noise darkening away
+  // from the fold, and a folded strip of the front texture against the curl.
+  vec3 paper = vec3(0.93, 0.91, 0.86) * (0.94 + 0.06 * vnoise(uv * 40.0 + 2.0));
+  paper *= 0.86 + 0.14 * smoothstep(0.45, 0.0, dc);
+  vec2 muv = uv + dirUv * dc * 1.6;
+  vec3 frontTex = getColor(fold(muv)).rgb;
+  vec3 peeled = mix(paper, frontTex * 0.9 + vec3(0.10), smoothstep(0.085, 0.02, dc) * 0.75);
+  c = mix(frontC, peeled, smoothstep(-0.004, 0.004, dc) * A);
+  // The rolled curl: a bright highlight on the fold and a shadow cast beyond it.
+  float curl = exp(-((dc - 0.014) / 0.024) * ((dc - 0.014) / 0.024));
+  float shadow = exp(-((dc + 0.045) / 0.040) * ((dc + 0.045) / 0.040));
+  c = mix(c, vec3(1.0), curl * 0.55 * peel * A);
+  c = mix(c, c * 0.55, shadow * 0.5 * peel * A);
+  // The rip line along the fold.
+  float rip = smoothstep(0.008, 0.0, abs(dc));
+  c = mix(c, vec3(0.45), rip * A * 0.6);
+  // Tritone grade: cool shadows, warm highlights.
+  float tl = luma(c);
+  vec3 tone = mix(vec3(0.82, 0.88, 1.02), vec3(1.06, 1.00, 0.90), smoothstep(0.15, 0.85, tl));
+  vec3 toned = c * tone * 2.0;
+  toned *= (tl + 0.002) / (luma(toned) + 0.002);
+  c = mix(c, toned, 0.40 * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

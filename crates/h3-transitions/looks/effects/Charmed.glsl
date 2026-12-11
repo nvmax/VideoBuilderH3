@@ -14,30 +14,48 @@ uniform float sway; // = 0.7 (0.0 .. 1.0)
 // @param How big they are
 uniform float size; // = 0.04 (0.015 .. 0.08)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float A = clamp(sway, 0.0, 1.0);
+  int n = int(count);
+  // Whole-field diagonal drift, one slow cycle per loop (seamless), woven by sway.
+  vec2 drift = vec2(0.055, 0.032) * sin(time * 2.0943951) * (0.3 + 0.7 * A);
   for (int i = 0; i < 36; i++) {
-    float alive = step(float(i) + 0.5, float(count));
+    float alive = step(float(i) + 0.5, float(n));
     float fi = float(i);
     float h1 = hash11(fi * 5.7 + 1.3);
     float h2 = hash11(fi * 9.1 + 4.7);
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
+    // Base scatter plus parallaxed diagonal drift and a small periodic bob.
+    float cycles = 1.0 + floor(h3 * 2.99);
+    float bob = sin(time * 2.0943951 * cycles + h2 * 6.2831853) * (0.02 + 0.05 * fall) * (0.3 + 0.7 * A);
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + drift.x * (0.6 + 0.8 * depth);
+    float y = (h2 * 2.0 - 1.0) * 0.54 + drift.y * (0.6 + 0.8 * depth) + bob;
+    // Twinkle/swell/dim pulse, whole cycles per loop.
+    float pcycles = 1.0 + floor(h4 * 2.99);
+    float pulse = 0.45 + 0.55 * (0.5 + 0.5 * sin(time * 2.0943951 * pcycles + h1 * 6.2831853));
+    float sz = size * (0.7 + 1.1 * depth) * (0.75 + 0.45 * pulse);
+    // Soft out-of-focus orb: gaussian body with a gently brighter core.
+    vec2 q = p - vec2(x, y);
     float r = length(q);
-    float cr = smoothstep(sz * 0.06, 0.0, min(abs(q.x), abs(q.y))) * smoothstep(sz * 0.5, 0.0, r);
-    float mask = clamp(cr + exp(-r * r / (sz * sz * 0.25)) * 0.6, 0.0, 1.0);
-    vec3 col = vec3(1.0, 0.3, 0.8);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float body = smoothstep(sz, sz * 0.15, r);
+    float halo = exp(-r * r / (sz * sz * 0.55));
+    float mask = clamp(body * 0.75 + halo * 0.55, 0.0, 1.0) * pulse;
+    // Palette: magenta / pink / red / orange / violet / teal.
+    float pk = floor(h3 * 5.99);
+    vec3 col = vec3(1.0, 0.25, 0.75);
+    col = mix(col, vec3(1.0, 0.45, 0.62), step(0.5, pk));
+    col = mix(col, vec3(0.95, 0.18, 0.28), step(1.5, pk));
+    col = mix(col, vec3(1.0, 0.52, 0.22), step(2.5, pk));
+    col = mix(col, vec3(0.62, 0.32, 0.95), step(3.5, pk));
+    col = mix(col, vec3(0.25, 0.80, 0.78), step(4.5, pk));
+    // Additive stacking reads pink-white where orbs overlap the core.
+    col = mix(col, vec3(1.0, 0.82, 0.92), halo * halo * 0.45);
+    c += col * mask * (0.45 + 0.55 * depth) * alive;
   }
   return vec4(c, 1.0);
 }

@@ -9,12 +9,48 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
+  float loopT = fract(time / 3.0);
   vec2 p = centred(uv);
   float r = length(p);
   float a = atan(p.y, p.x);
-  float rays = pow(max(0.0, cos(a * float(10.0) + time * 0.6)), 3.0);
+  // Soft-glow threshold animates 1.0 -> 0.6 -> 1.0 over the loop.
+  float thresh = 1.0 - 0.4 * sin(loopT * PI);
+  // Overlay opacity ramps 0.38 -> 0.2 -> 1.0.
+  float overlay = 0.38 - 0.18 * sin(loopT * PI) + 0.62 * smoothstep(0.55, 1.0, loopT);
+  // Brightness envelope: builds from a noisy edge to a blown-out peak, then
+  // dissolves and fades to black. The floor ramps in from black at the seam so
+  // the loop restarts cleanly.
+  float build = smoothstep(0.0, 0.45, loopT);
+  float peak = exp(-pow((loopT - 0.5) * 6.0, 2.0));
+  float fade = 1.0 - smoothstep(0.75, 1.0, loopT);
+  float bright = (0.25 + 0.75 * build) * fade * smoothstep(0.0, 0.06, loopT) + 0.9 * peak;
+  // Hue cools through green/amber as the loop advances.
+  float hue = mix(0.08, 0.30, smoothstep(0.35, 0.8, loopT));
+  vec3 warm = hsv2rgb(vec3(hue, 0.55, 1.0));
+  // Rotating ray star (kept), sharpened by the animated threshold; the phase
+  // advances three whole symmetry cycles per loop so the star loops seamlessly.
+  float rays = pow(max(0.0, cos(a * 10.0 + loopT * 1.885)), mix(2.0, 4.0, thresh));
   float fall = smoothstep(0.9, 0.05, r);
-  c += vec3(1.0, 0.85, 0.6) * rays * fall * amount * 0.7;
+  vec3 c = getColor(uv).rgb;
+  c += warm * rays * fall * bright * amount * 0.7;
+  // Dark wedge sweeping across the frame; one whole turn per loop.
+  float wedgeA = a - loopT * 2.0 * PI;
+  float wedge = smoothstep(0.5, 0.0, abs(mod(wedgeA + PI, 2.0 * PI) - PI));
+  c *= 1.0 - 0.35 * wedge * amount * fade;
+  // Bokeh discs drifting and rotating across the upper frame.
+  for (int i = 0; i < 9; i++) {
+    float fi = float(i);
+    float dx = (hash11(fi * 3.1 + 2.0) - 0.5) * ratio * 0.9 + 0.06 * sin(time * (0.4 + hash11(fi * 5.0)) + fi);
+    float dy = 0.18 + hash11(fi * 7.7 + 4.0) * 0.30 + 0.04 * cos(time * (0.5 + hash11(fi * 9.0)) + fi * 2.0);
+    float dr = 0.05 + hash11(fi * 11.3 + 6.0) * 0.09;
+    float d = length(p - vec2(dx, dy));
+    float disc = 1.0 - smoothstep(dr * 0.55, dr, d);
+    float discHue = fract(hue + 0.12 * hash11(fi * 13.0));
+    c += hsv2rgb(vec3(discHue, 0.45, 1.0)) * disc * bright * overlay * amount * 0.5;
+  }
+  // Posterized speckle as the light dissolves near the end.
+  float diss = smoothstep(0.6, 0.9, loopT) * fade;
+  float speck = step(0.5, hash21(floor(uv * vec2(ratio, 1.0) * 90.0) + floor(time * 12.0)));
+  c = mix(c, floor(c * 4.0 + speck * 0.5) * 0.25, diss * 0.6 * amount);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

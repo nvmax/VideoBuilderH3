@@ -8,44 +8,74 @@
 // @param How strong the flames are
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec2 p = centred(uv);
   float A = clamp(amount, 0.0, 1.0);
   float d = length(p);
-
-  // dark dusk city base
+  float ph = fract(time / 3.0);
+  // Dark dusk city base (kept).
   vec3 c = getColor(uv).rgb;
   float L0 = luma(c);
   c = mix(c, vec3(L0 * 0.5, L0 * 0.52, L0 * 0.62), 0.5 * A);
   c *= 1.0 - 0.30 * smoothstep(0.3, 0.9, d) * A;
-
-  // radial fan of DISCRETE burning cards: each anchored at the centre pivot
-  // and radiating outward, like a fanned deck / starburst card-fan
   float rim = 0.0;
   float fill = 0.0;
+  float pips = 0.0;
+  // Burst -> scatter -> converge: card distance follows a phase-shaped curve.
+  float burst = ease(clamp(ph / 0.35, 0.0, 1.0));
+  float scatter = smoothstep(0.35, 0.55, ph);
+  float converge = smoothstep(0.55, 0.80, ph);
+  float dist = burst * (0.30 + 0.30 * scatter) * (1.0 - converge);
   for (int i = 0; i < 10; i++) {
     float fi = float(i);
-    float a = fi * 0.6283 + time * 0.30;
-    float L = 0.36 + 0.06 * hash11(fi * 12.9 + 3.0);
-    float w = 0.082;
-    vec2 lq = rot2(p, -a);
-    vec2 e = abs(vec2(lq.x - L * 0.5, lq.y)) - vec2(L * 0.5, w);
+    float a = fi * 0.6283 + time * 2.0943951 * (1.0 - converge);
+    float L = 0.16 + 0.05 * hash11(fi * 12.9 + 3.0);
+    float w = 0.055;
+    // Cards ride out to the corners while scattering, then stack at the centre.
+    float rr = dist * (1.0 + 0.8 * scatter * hash11(fi * 4.4));
+    vec2 centre = vec2(cos(a), sin(a)) * rr;
+    // Upright rectangle once converged: the last card faces the camera.
+    float cardA = mix(a - 1.5707963, 0.0, converge);
+    vec2 lq = rot2(p - centre, -cardA);
+    // Radial motion blur during the burst: stretch the card along its travel.
+    float stretch = 1.0 + 0.8 * burst * (1.0 - scatter);
+    vec2 e = abs(vec2(lq.x, lq.y / stretch)) - vec2(L, w);
     float sd = length(max(e, vec2(0.0))) + min(max(e.x, e.y), 0.0);
-    float pulse = 0.6 + 0.4 * sin(time * 3.2 + fi * 2.4);
-    fill += 1.0 - smoothstep(-0.006, 0.010, sd);
-    rim += (1.0 - smoothstep(0.0, 0.028, abs(sd))) * pulse;
+    float cardIn = smoothstep(-0.004, 0.008, -sd);
+    float pulse = 0.6 + 0.4 * sin(time * 4.1887902 + fi * 2.4);
+    fill += cardIn * (1.0 - converge * 0.85);
+    rim += (1.0 - smoothstep(0.0, 0.026, abs(sd))) * pulse;
+    // White diamond pips on the card face.
+    vec2 pq = lq;
+    float dia = abs(pq.x) / 0.045 + abs(pq.y) / 0.06;
+    pips += smoothstep(1.0, 0.7, dia) * cardIn * (1.0 - scatter * 0.7);
   }
-  // discrete dark card bodies + red-orange neon edges
+  // Converged single upright rectangle outlined in fire, thickening and brightening.
+  float rectW = 0.20 + 0.05 * converge;
+  float rectH = 0.30 + 0.06 * converge;
+  vec2 rq = abs(p) - vec2(rectW, rectH);
+  float rsd = length(max(rq, vec2(0.0))) + min(max(rq.x, rq.y), 0.0);
+  float fireThick = (0.020 + 0.045 * converge);
+  float rectRim = (1.0 - smoothstep(0.0, fireThick, abs(rsd))) * converge;
+  // Fire edges flicker continuously (oscillating noise sample, seamless).
+  float fireNoise = 0.65 + 0.35 * vnoise(vec2(atan(p.y, p.x) * 4.0, sin(time * 2.0943951) * 2.0) + 3.5);
+  // Dark card bodies + red-orange neon edges.
   c = mix(c, vec3(0.05, 0.03, 0.035), clamp(fill, 0.0, 1.0) * 0.90 * A);
-  c += vec3(1.0, 0.30, 0.05) * clamp(rim, 0.0, 1.6) * 0.72 * A;
+  c += vec3(1.0, 0.30, 0.05) * clamp(rim, 0.0, 1.6) * 0.72 * A * fireNoise;
   c += vec3(1.0, 0.72, 0.32) * pow(clamp(rim, 0.0, 1.6), 3.0) * 0.10 * A;
-
-  // bright white-hot vertical sliver core at the pivot
-  float sliver = exp(-p.x * p.x * 300.0) * exp(-p.y * p.y * 16.0);
+  c += vec3(0.95, 0.95, 0.9) * clamp(pips, 0.0, 1.0) * 0.55 * A;
+  // The converged fire-outlined rectangle.
+  c += vec3(1.0, 0.28, 0.05) * rectRim * 1.25 * A * fireNoise;
+  c += vec3(1.0, 0.7, 0.3) * rectRim * rectRim * 0.5 * A;
+  // Bright white-hot sliver core at the pivot during the burst.
+  float sliver = exp(-p.x * p.x * 300.0) * exp(-p.y * p.y * 16.0) * (1.0 - converge);
   c += vec3(1.0, 0.95, 0.85) * sliver * 0.95 * A;
-
-  // subtle ember haze
+  // Subtle ember haze.
   c += vec3(0.85, 0.22, 0.04) * exp(-d * 2.6) * 0.16 * A;
-
+  // Fade to black at the end of the loop; the burst re-ignites from black.
+  float fadeOut = smoothstep(0.86, 0.98, ph);
+  float fadeIn = smoothstep(0.0, 0.05, ph);
+  c *= (1.0 - fadeOut) * fadeIn;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -8,22 +8,67 @@
 // @param How strong the graffiti is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 3.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // Monotonic growth: sparse speckles to full coverage, dissolving only at the
+  // loop seam so the reveal never resets mid-loop.
+  float grow = smoothstep(0.0, 0.55, lt);
+  float hold = 1.0 - smoothstep(0.88, 0.98, lt);
+  vec2 pp = centred(uv);
+  // Persistent grayscale pencil cross-hatch texture over the whole frame.
+  float hatchA = sin((uv.x * ratio + uv.y) * 150.0);
+  float hatchB = sin((uv.x * ratio - uv.y) * 150.0 + 1.3);
+  float hatch = max(smoothstep(0.72, 0.98, hatchA), smoothstep(0.72, 0.98, hatchB));
+  float hl = luma(c);
+  c = mix(c, vec3(hl) * (0.80 + 0.20 * hatch), 0.34 * A);
+  // Fuzzy speckle field and hair-like fuzz that grow with the ink.
+  float sp = vnoise(uv * vec2(ratio, 1.0) * 26.0);
+  float hair = vnoise(uv * vec2(ratio, 1.0) * 90.0 + 7.0);
+  float speck = smoothstep(grow * 0.62, grow * 0.62 - 0.06, sp);
+  float fuzz = smoothstep(grow * 0.50, grow * 0.50 - 0.05, hair);
+  // Twelve ink strokes that accumulate: each draws itself on once the growth
+  // passes its threshold, with a fuzzy hair-like edge.
+  float ink = 0.0;
   for (int s = 0; s < 12; s++) {
     float fs = float(s);
-    vec2 a = vec2(hash11(fs * 3.1 + tick), hash11(fs * 7.7 + tick));
-    vec2 b = vec2(hash11(fs * 5.3 + tick), hash11(fs * 9.1 + tick));
-    a = a * 0.8 + 0.1; b = b * 0.8 + 0.1;
+    float th = hash11(fs * 3.1 + 0.7) * 0.85;
+    vec2 a = vec2(hash11(fs * 5.3 + 2.1), hash11(fs * 7.7 + 4.3)) * 0.8 + 0.1;
+    vec2 b = vec2(hash11(fs * 9.1 + 6.7), hash11(fs * 3.9 + 8.9)) * 0.8 + 0.1;
     vec2 pa = (a - 0.5) * vec2(ratio, 1.0);
     vec2 pb = (b - 0.5) * vec2(ratio, 1.0);
-    vec2 pp = centred(uv);
-    vec2 ab = pb - pa;
-    float h = clamp(dot(pp - pa, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
-    float d = length(pp - pa - ab * h);
-    float stroke = smoothstep(0.012, 0.0, d);
-    c = mix(c, vec3(0.9, 0.9, 1.0), stroke * amount * 0.85);
+    float f = clamp((grow - th) / 0.12, 0.0, 1.0);
+    vec2 ab = (pb - pa) * f;
+    vec2 w = pp - pa;
+    float h = clamp(dot(w, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
+    float d = length(w - ab * h);
+    float stroke = smoothstep(0.014, 0.0, d) * step(0.001, f);
+    stroke *= 0.60 + 0.40 * vnoise(pp * 60.0 + fs * 3.0);
+    ink = max(ink, stroke);
   }
+  c = mix(c, vec3(0.06, 0.06, 0.08), clamp(ink, 0.0, 1.0) * A * hold);
+  c = mix(c, vec3(0.10, 0.10, 0.12), clamp(speck + fuzz * 0.7, 0.0, 1.0) * A * hold * 0.85);
+  // A growing white silhouette beside the ink.
+  float sil = smoothstep(0.50, 0.90, grow);
+  vec2 hq = (pp - vec2(0.0, -0.02)) / (0.14 + 0.12 * sil);
+  float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
+  float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
+  float heart = smoothstep(0.06, -0.04, hc) * sil;
+  c = mix(c, vec3(0.96, 0.96, 0.94), heart * A * hold);
+  // A hand holding a yellow pencil: it bobs and changes angle beside the drawing.
+  float handVis = smoothstep(0.02, 0.08, lt) * (1.0 - smoothstep(0.80, 0.92, lt)) * A;
+  float hang = lt * 2.0 * PI;
+  vec2 hp = vec2(0.20 * cos(hang) * ratio, 0.08 * sin(hang * 2.0) - 0.04)
+          + vec2(0.0, 0.012 * sin(lt * 6.2831 * 3.0));
+  float pang = 0.6 + 0.5 * sin(lt * 2.0 * PI * 2.0 + 1.0);
+  vec2 pq = rot2(pp - hp, pang);
+  float shaft = (1.0 - smoothstep(0.010, 0.014, abs(pq.y))) * step(abs(pq.x), 0.085) * step(-0.085, pq.x);
+  c = mix(c, vec3(0.93, 0.78, 0.16), shaft * handVis);
+  float tipM = (1.0 - smoothstep(0.0, 0.016, length(pq - vec2(0.095, 0.0)))) * step(0.06, pq.x);
+  c = mix(c, vec3(0.25, 0.20, 0.16), tipM * handVis);
+  float hand = 1.0 - smoothstep(0.030, 0.048, length((pq - vec2(-0.075, -0.020)) / vec2(1.0, 0.8)));
+  c = mix(c, vec3(0.87, 0.66, 0.55), hand * handVis * 0.9);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

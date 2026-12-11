@@ -8,51 +8,68 @@
 // @param How strong the grade is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 base = getColor(uv).rgb;
   float amt = amount;
-
+  float lt = fract(time / 3.0);
   // Dim charcoal workspace; the picture ghosts through behind the panels.
   vec3 c = mix(base, vec3(0.150, 0.150, 0.168), 0.74 * amt);
   c = mix(c, vec3(luma(c)), 0.30 * amt);
-
+  // Brightness/contrast/saturation/exposure/grain passes over the cascade.
+  float act = smoothstep(0.03, 0.12, lt) * (1.0 - smoothstep(0.86, 0.95, lt));
+  float expo = 0.10 * sin(lt * 2.0 * PI * 2.0) * act;
+  float contP = 0.10 * sin(lt * 2.0 * PI * 2.0 + 2.0) * act;
+  float satP = 0.25 * sin(lt * 2.0 * PI * 3.0 + 1.0) * act;
+  c = applyLook(c, uv, expo, contP, satP, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                vec3(0.0), vec3(0.0), 0.0, 0.0, vec3(0.333), 0.0, 0.10 * act);
   vec2 p = centred(uv);
   float sx = ratio * 0.5;
   float px = clamp(sx * 0.60, 0.27, 0.80);
-
-  // Every panel floats on a slow bob.
-  float bobC = 0.009 * sin(time * 1.35 + 0.4);
-  float bobA = 0.010 * sin(time * 1.20 + 2.3);
-  float bobB = 0.010 * sin(time * 1.50 + 4.1);
-  float bobD = 0.010 * sin(time * 1.10 + 5.3);
-
+  // Panel cascade: staggered entries, slow drift toward the corners, collapse.
+  float i0 = smoothstep(0.04, 0.14, lt); float o0 = smoothstep(0.70, 0.80, lt);
+  float i1 = smoothstep(0.10, 0.20, lt); float o1 = smoothstep(0.76, 0.86, lt);
+  float i2 = smoothstep(0.16, 0.26, lt); float o2 = smoothstep(0.82, 0.92, lt);
+  float i3 = smoothstep(0.22, 0.32, lt); float o3 = smoothstep(0.88, 0.98, lt);
+  float e0 = i0 * (1.0 - o0);
+  float e1 = i1 * (1.0 - o1);
+  float e2 = i2 * (1.0 - o2);
+  float e3 = i3 * (1.0 - o3);
+  // Whole-frame collapse back to black at the loop ends.
+  float blackK = clamp(smoothstep(0.88, 0.97, lt) + (1.0 - smoothstep(0.0, 0.05, lt)), 0.0, 1.0);
+  // Every panel floats on a slow whole-cycle bob.
+  float bobC = 0.009 * sin(lt * 2.0 * PI + 0.4);
+  float bobA = 0.010 * sin(lt * 2.0 * PI + 2.3);
+  float bobB = 0.010 * sin(lt * 2.0 * PI * 2.0 + 4.1);
+  float bobD = 0.010 * sin(lt * 2.0 * PI + 5.3);
   vec3 ink = vec3(0.075, 0.075, 0.085);
 
   // ---- Centre card: the picture as a pencil sketch on white paper ----
-  vec2 ac = abs(p - vec2(0.0, bobC)) - vec2(0.147);
+  vec2 cC = vec2(0.0, bobC) + vec2(0.0, -0.22) * (1.0 - i0) + vec2(0.0, -0.18) * o0;
+  vec2 ac = abs(p - cC) - vec2(0.147);
   float sdC = length(max(ac, vec2(0.0))) + min(max(ac.x, ac.y), 0.0) - 0.028;
-  vec2 acs = abs(p - vec2(0.016, -0.018 + bobC)) - vec2(0.147);
+  vec2 acs = abs(p - cC - vec2(0.016, -0.018)) - vec2(0.147);
   float sdCs = length(max(acs, vec2(0.0))) + min(max(acs.x, acs.y), 0.0) - 0.028;
   float shC = (1.0 - smoothstep(-0.004, 0.004, sdCs)) * (1.0 - smoothstep(-0.004, 0.004, sdC));
-  c = mix(c, vec3(0.03), shC * 0.60 * amt);
-  float cardM = 1.0 - smoothstep(-0.004, 0.004, sdC);
+  c = mix(c, vec3(0.03), shC * 0.60 * amt * e0);
+  float cardM = (1.0 - smoothstep(-0.004, 0.004, sdC)) * e0;
   float pl = luma(base);
   float edge = clamp(edgeAt(uv, 0.0035) * 2.1, 0.0, 1.0);
   float tone = 0.90 + 0.09 * pl;
   vec3 sketch = vec3(tone) - vec3(edge * 0.70);
   sketch = mix(sketch, sketch * vec3(1.02, 1.00, 0.96), 0.5);
   c = mix(c, sketch, cardM * amt);
-  c = mix(c, vec3(0.92, 0.90, 0.94), (1.0 - smoothstep(0.004, 0.016, abs(sdC))) * amt * 0.9);
+  c = mix(c, vec3(0.92, 0.90, 0.94), (1.0 - smoothstep(0.004, 0.016, abs(sdC))) * amt * 0.9 * e0);
 
   // ---- Top-left panel: colour-grading swatch grid ----
-  vec2 cA = vec2(-px, 0.270 + bobA);
+  vec2 cA = vec2(-px, 0.270 + bobA) + vec2(-0.24, 0.14) * (1.0 - i1) + vec2(-0.20, 0.12) * o1;
   vec2 aA = abs(p - cA) - vec2(0.125);
   float sdA = length(max(aA, vec2(0.0))) + min(max(aA.x, aA.y), 0.0) - 0.020;
   vec2 aAs = abs(p - cA - vec2(0.014, -0.016)) - vec2(0.125);
   float sdAs = length(max(aAs, vec2(0.0))) + min(max(aAs.x, aAs.y), 0.0) - 0.020;
   float shA = (1.0 - smoothstep(-0.004, 0.004, sdAs)) * (1.0 - smoothstep(-0.004, 0.004, sdA));
-  c = mix(c, vec3(0.03), shA * 0.60 * amt);
-  float pA = 1.0 - smoothstep(-0.004, 0.004, sdA);
+  c = mix(c, vec3(0.03), shA * 0.60 * amt * e1);
+  float pA = (1.0 - smoothstep(-0.004, 0.004, sdA)) * e1;
   vec3 colA = ink;
   for (int r = 0; r < 2; r++) {
     for (int k = 0; k < 4; k++) {
@@ -68,16 +85,16 @@ vec4 effect(vec2 uv) {
   c = mix(c, colA, pA * amt);
 
   // ---- Bottom-left panel: preset thumbnail library ----
-  vec2 cB = vec2(-px, -0.270 + bobB);
+  vec2 cB = vec2(-px, -0.270 + bobB) + vec2(-0.24, -0.14) * (1.0 - i2) + vec2(-0.20, -0.12) * o2;
   vec2 aB = abs(p - cB) - vec2(0.125);
   float sdB = length(max(aB, vec2(0.0))) + min(max(aB.x, aB.y), 0.0) - 0.020;
   vec2 aBs = abs(p - cB - vec2(0.014, -0.016)) - vec2(0.125);
   float sdBs = length(max(aBs, vec2(0.0))) + min(max(aBs.x, aBs.y), 0.0) - 0.020;
   float shB = (1.0 - smoothstep(-0.004, 0.004, sdBs)) * (1.0 - smoothstep(-0.004, 0.004, sdB));
-  c = mix(c, vec3(0.03), shB * 0.60 * amt);
-  float pB = 1.0 - smoothstep(-0.004, 0.004, sdB);
+  c = mix(c, vec3(0.03), shB * 0.60 * amt * e2);
+  float pB = (1.0 - smoothstep(-0.004, 0.004, sdB)) * e2;
   vec3 colB = ink;
-  float actIdx = floor(fract(time * 0.45) * 10.0);
+  float actIdx = floor(fract(lt) * 10.0);
   for (int r = 0; r < 2; r++) {
     for (int k = 0; k < 5; k++) {
       float fi = float(r) * 5.0 + float(k);
@@ -92,14 +109,14 @@ vec4 effect(vec2 uv) {
   c = mix(c, colB, pB * amt);
 
   // ---- Bottom-right panel: adjustment sliders with a red accent ----
-  vec2 cD = vec2(px, -0.270 + bobD);
+  vec2 cD = vec2(px, -0.270 + bobD) + vec2(0.24, -0.14) * (1.0 - i3) + vec2(0.20, -0.12) * o3;
   vec2 aD = abs(p - cD) - vec2(0.125);
   float sdD = length(max(aD, vec2(0.0))) + min(max(aD.x, aD.y), 0.0) - 0.020;
   vec2 aDs = abs(p - cD - vec2(0.014, -0.016)) - vec2(0.125);
   float sdDs = length(max(aDs, vec2(0.0))) + min(max(aDs.x, aDs.y), 0.0) - 0.020;
   float shD = (1.0 - smoothstep(-0.004, 0.004, sdDs)) * (1.0 - smoothstep(-0.004, 0.004, sdD));
-  c = mix(c, vec3(0.03), shD * 0.60 * amt);
-  float pD = 1.0 - smoothstep(-0.004, 0.004, sdD);
+  c = mix(c, vec3(0.03), shD * 0.60 * amt * e3);
+  float pD = (1.0 - smoothstep(-0.004, 0.004, sdD)) * e3;
   vec3 colD = ink;
   for (int i = 0; i < 3; i++) {
     float ty = cD.y + (1.0 - float(i)) * 0.062 - 0.062;
@@ -108,7 +125,7 @@ vec4 effect(vec2 uv) {
     colD = mix(colD, vec3(0.42), m);
   }
   // The red slider: the knob rides its track continuously.
-  float kx = -0.098 + 0.196 * (0.5 + 0.5 * sin(time * 1.5 + 0.6));
+  float kx = -0.098 + 0.196 * (0.5 + 0.5 * sin(lt * 2.0 * PI * 2.0 + 0.6));
   float fillCx = (kx - 0.105) * 0.5;
   float fillHw = (kx + 0.105) * 0.5;
   vec2 dr = abs(p - vec2(cD.x + fillCx, cD.y)) - vec2(fillHw, 0.012);
@@ -122,5 +139,7 @@ vec4 effect(vec2 uv) {
   colD = mix(colD, vec3(0.85), kn2);
   c = mix(c, colD, pD * amt);
 
+  // Collapse back to black at the loop ends.
+  c *= 1.0 - 0.94 * blackK;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

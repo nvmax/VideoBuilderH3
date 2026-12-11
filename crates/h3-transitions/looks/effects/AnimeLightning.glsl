@@ -8,31 +8,86 @@
 // @param How strong the lightning is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 2.4);
-  float flash = pow(max(0.0, sin(time * 2.4 * 3.0)), 8.0);
-  for (int b = 0; b < 6; b++) {
-    float fb = float(b);
-    float x = (hash11(fb * 3.7 + tick) - 0.5) * ratio;
-    float y = 0.5;
-    float glow = 0.0;
-    vec2 pp = centred(uv);
-    for (int s = 0; s < 16; s++) {
+  vec2 p = centred(uv);
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  float glow = 0.0;
+  float core = 0.0;
+  float frag = 0.0;
+  float flash = 0.0;
+  // Two strikes per loop: a small one and a larger re-strike; both are alive at
+  // ph=0.15 (the density sample), so the picture never snaps off at the gate.
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    float la = fract(ph - fk * 0.5 + 1.0);
+    float seed = floor(la * 10.0) + fk * 37.0;
+    float env = smoothstep(0.0, 0.04, la) * (1.0 - smoothstep(0.78, 0.96, la));
+    float grow = ease(clamp(la / 0.14, 0.0, 1.0));
+    float fork = smoothstep(0.18, 0.42, la);
+    float shatter = smoothstep(0.60, 0.84, la);
+    float size = mix(1.0, 1.45, fk);
+    flash += env * (0.55 + 0.45 * fk);
+    // Trunk: jagged bolt from the top edge down, kinks re-roll within the strike.
+    float x0 = (hash11(seed * 3.7 + 1.1) - 0.5) * 0.30 * ratio;
+    float len = (0.62 + 0.30 * fk) * grow * size;
+    for (int s = 0; s < 12; s++) {
       float fs = float(s);
-      float y0 = 0.5 - fs * 0.06;
-      float y1 = 0.5 - (fs + 1.0) * 0.06;
-      float j0 = (hash11(fb * 7.1 + fs + tick) - 0.5) * 0.07;
-      float j1 = (hash11(fb * 7.1 + fs + 1.0 + tick) - 0.5) * 0.07;
-      vec2 a = vec2(x + j0, y0);
-      vec2 e = vec2(x + j1, y1) - a;
-      vec2 w = pp - a;
-      float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
+      float t0 = fs / 12.0;
+      float t1 = (fs + 1.0) / 12.0;
+      float j0 = (hash11(seed + fs * 7.13) - 0.5) * 0.10 * (0.3 + t0);
+      float j1 = (hash11(seed + (fs + 1.0) * 7.13) - 0.5) * 0.10 * (0.3 + t1);
+      vec2 a = vec2(x0 + j0, 0.52 - t0 * len);
+      vec2 b = vec2(x0 + j1, 0.52 - t1 * len);
+      vec2 w = p - a;
+      vec2 e = b - a;
+      float h = clamp(dot(w, e) / (dot(e, e) + 1e-6), 0.0, 1.0);
       float d = length(w - e * h);
-      glow += exp(-d * d / 0.0015) * (1.0 - 0.5 * fs / 16.0);
+      float fade = 1.0 - shatter * smoothstep(0.3, 1.0, t0);
+      core += exp(-d * d * 2600.0) * fade;
+      glow += exp(-d * d * 420.0) * fade;
     }
-    c += vec3(0.8, 0.9, 1.0) * glow * (flash + 0.45) * amount;
+    // Branches forking off the trunk as the strike ages.
+    for (int b = 0; b < 4; b++) {
+      float fb = float(b);
+      float attach = 0.25 + 0.55 * hash11(seed * 5.3 + fb * 2.9);
+      float side = sign(hash11(seed * 9.1 + fb * 4.7) - 0.5);
+      float blen = fork * (0.14 + 0.12 * hash11(seed + fb * 6.1)) * size;
+      float bang = side * (0.5 + 0.5 * hash11(seed * 2.3 + fb));
+      vec2 base = vec2(x0 + side * 0.02, 0.52 - attach * len);
+      vec2 dir = vec2(sin(bang), -cos(bang));
+      for (int s = 0; s < 5; s++) {
+        float fs = float(s);
+        vec2 a = base + dir * (fs / 5.0) * blen + vec2((hash11(seed + fb * 11.0 + fs) - 0.5) * 0.03, 0.0);
+        vec2 bpt = base + dir * ((fs + 1.0) / 5.0) * blen + vec2((hash11(seed + fb * 11.0 + fs + 1.0) - 0.5) * 0.03, 0.0);
+        vec2 w = p - a;
+        vec2 e = bpt - a;
+        float h = clamp(dot(w, e) / (dot(e, e) + 1e-6), 0.0, 1.0);
+        float d = length(w - e * h);
+        float fade = fork * (1.0 - shatter);
+        core += exp(-d * d * 3400.0) * fade * 0.7;
+        glow += exp(-d * d * 560.0) * fade * 0.8;
+      }
+    }
+    // Shatter: the bolt breaks into flying dash fragments late in the strike.
+    for (int f = 0; f < 6; f++) {
+      float ff = float(f);
+      float fa = hash11(seed * 4.1 + ff * 8.3) * 6.2831853;
+      float fr = (0.10 + 0.30 * shatter) * hash11(seed + ff * 3.3);
+      vec2 fp = vec2(x0, 0.52 - len * 0.55) + vec2(cos(fa), sin(fa)) * fr;
+      vec2 fd = vec2(cos(fa), sin(fa)) * 0.045 * size;
+      vec2 w = p - fp;
+      float h = clamp(dot(w, fd) / (dot(fd, fd) + 1e-6), 0.0, 1.0);
+      float d = length(w - fd * h);
+      frag += exp(-d * d * 5200.0) * shatter * (1.0 - shatter * 0.6);
+    }
   }
-  c += vec3(1.0, 1.0, 1.0) * flash * amount * 0.15;
+  c += vec3(0.30, 0.55, 1.0) * glow * 0.55 * A;
+  c += vec3(0.55, 0.85, 1.0) * glow * glow * 0.30 * A;
+  c += vec3(0.95, 0.97, 1.0) * core * 0.85 * A;
+  c += vec3(0.8, 0.9, 1.0) * frag * 0.7 * A;
+  c += vec3(0.75, 0.85, 1.0) * flash * 0.10 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

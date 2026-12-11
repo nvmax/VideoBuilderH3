@@ -14,9 +14,11 @@ uniform float sway; // = 0.9 (0.0 .. 1.0)
 // @param How big they are
 uniform float size; // = 0.08 (0.03 .. 0.12)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
+  float lt = fract(time / 3.0);
   for (int i = 0; i < 20; i++) {
     float alive = step(float(i) + 0.5, float(count));
     float fi = float(i);
@@ -25,20 +27,44 @@ vec4 effect(vec2 uv) {
     float h3 = hash11(fi * 3.3 + 8.2);
     float h4 = hash11(fi * 7.7 + 2.9);
     float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = 0.52 - phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    vec2 hq = q / (sz * 0.32);
-    float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
-    float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
-    float mask = smoothstep(0.08, -0.06, hc);
-    vec3 col = vec3(0.85, 0.1, 0.2);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c = mix(c, col, clamp(alpha, 0.0, 1.0) * alive);
+    // Fixed vertical lane: hearts bob up and down in place, no horizontal drift.
+    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio;
+    // Whole bob cycles per loop (fall sets the rate), per-heart phase and
+    // depth-scaled amplitude; sway widens the whole motion.
+    float cyc = 1.0 + floor(fall * 20.0);
+    float ph = lt * cyc * 2.0 * PI + h2 * 6.2831;
+    float bob = sin(ph) * (0.05 + 0.09 * h3) * (0.6 + 0.8 * depth) * (0.6 + 0.8 * sway);
+    float y = (h3 * 2.0 - 1.0) * 0.30 + bob;
+    // Heartbeat scale pulse: a lub-dub double thump, two per loop.
+    float bu = fract(lt * 2.0 + h4);
+    float d1 = (bu - 0.18) / 0.075;
+    float d2 = (bu - 0.40) / 0.085;
+    float beat = exp(-d1 * d1) + 0.62 * exp(-d2 * d2);
+    float sz = size * (0.55 + 0.9 * depth) * (1.0 + 0.24 * beat);
+    // No spin: the hearts stay upright while they bob.
+    float vel = cos(ph);
+    // White hearts on the left half, red on the right half.
+    vec3 col = mix(vec3(0.97, 0.95, 0.98), vec3(0.85, 0.10, 0.20),
+                   smoothstep(-0.05 * ratio, 0.05 * ratio, x));
+    // Motion-blur ghosting: two faint copies trailing the bob direction.
+    float alpha = 0.0;
+    for (int g = 0; g < 3; g++) {
+      float fg = float(g);
+      vec2 q = p - vec2(x, y) + vec2(0.0, vel * fg * 0.035 * (0.5 + sway));
+      vec2 hq = q / (sz * 0.32);
+      float hx = hq.x * hq.x + hq.y * hq.y - 1.0;
+      float hc = hx * hx * hx - hq.x * hq.x * hq.y * hq.y * hq.y;
+      float m = smoothstep(0.08, -0.06, hc);
+      float w = fg == 0.0 ? 1.0 : (fg == 1.0 ? 0.4 : 0.22);
+      alpha += m * w;
+      if (g == 0) {
+        // Glossy highlight on the lead copy.
+        vec2 gl = hq - vec2(-0.5, 0.6);
+        col = mix(col, vec3(1.0), clamp(exp(-dot(gl, gl) / 0.30), 0.0, 1.0) * 0.55 * m);
+      }
+    }
+    alpha = clamp(alpha, 0.0, 1.0) * (0.55 + 0.45 * depth) * alive;
+    c = mix(c, col, alpha);
   }
   return vec4(c, 1.0);
 }

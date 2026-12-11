@@ -8,14 +8,49 @@
 // @param How thick the mist is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 p = uv * 2.5 + vec2(time * 0.1, time * 0.06);
-  float fog = vnoise(p) * 0.55 + vnoise(p * 2.2) * 0.3 + vnoise(p * 4.9) * 0.15;
-  fog = smoothstep(0.28, 0.78, fog);
-  float drift = 0.75 + 0.25 * sin(time * 0.7 + uv.x * 2.5);
-  float m = fog * drift * 0.72 * amount;
-  c = mix(c, vec3(0.6, 0.3, 0.85), m);
-  c += vec3(0.34, 0.14, 0.5) * fog * 0.28 * amount;
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  vec2 p = centred(uv);
+  // Billow pulse cycle: rise -> swell/thicken -> peak -> break up/thin -> re-form.
+  // Every envelope returns to its ph=0 value at ph=1 so the loop is seamless.
+  float rise = smoothstep(0.0, 0.25, ph) * (1.0 - smoothstep(0.80, 0.95, ph));
+  float swell = smoothstep(0.22, 0.48, ph) * (1.0 - smoothstep(0.80, 0.95, ph));
+  float peak = smoothstep(0.46, 0.60, ph) * (1.0 - smoothstep(0.62, 0.72, ph));
+  float breakup = smoothstep(0.62, 0.78, ph) * (1.0 - smoothstep(0.84, 0.96, ph));
+  float height = 0.42 + 0.30 * rise * (1.0 - 0.35 * breakup) + 0.10 * peak;
+  float density = 0.75 + 0.35 * swell - 0.40 * breakup + 0.15 * peak;
+  // Plume dome anchored to the bottom edge, widening with the swell.
+  float width = 0.34 + 0.16 * swell - 0.06 * breakup;
+  float dome = height * exp(-pow(abs(p.x) / width, 2.2));
+  // Billowing: the top edge rolls with noise scrolling upward (whole cycles).
+  float sm = 0.8 * sin(time * 2.0943951);
+  vec2 np = vec2(p.x * 2.6, p.y * 2.0 - sm) + 3.5;
+  float billow = vnoise(np) * 0.6 + vnoise(np * 2.3 + vec2(0.0, sm)) * 0.4;
+  // Curling tendrils: domain-warped noise near the plume top.
+  vec2 warp = vec2(vnoise(np * 1.7 + vec2(sm, 0.0)), vnoise(np * 1.7 - vec2(0.0, sm))) - 0.5;
+  vec2 wp = np + warp * (1.2 + 1.6 * breakup);
+  float tendril = vnoise(wp * 1.4) * 0.55 + vnoise(wp * 3.1) * 0.3 + vnoise(wp * 6.0) * 0.15;
+  float top = -0.5 + dome + (billow - 0.5) * 0.22 * (0.6 + 0.8 * breakup);
+  float body = smoothstep(top + 0.06, top - 0.10, p.y);
+  // Lateral drift and swirl of the whole plume.
+  float driftX = sin(time * 2.0943951) * 0.06;
+  vec2 swirl = rot2(p - vec2(driftX, -0.5), 0.10 * sin(time * 2.0943951 + 1.0) * (p.y + 0.5));
+  float bodySwirl = smoothstep(top + 0.06, top - 0.10, swirl.y);
+  float mist = mix(body, bodySwirl, 0.4) * density;
+  mist *= smoothstep(1.25, 0.35, length(p - vec2(0.0, -0.28)));
+  mist = clamp(mist * (0.55 + 0.75 * tendril), 0.0, 1.0);
+  // Deep indigo/violet body, lavender edges, near-white highlights.
+  float edgeBand = smoothstep(0.25, 0.0, abs(mist - 0.45));
+  vec3 bodyCol = vec3(0.30, 0.13, 0.58);
+  vec3 edgeCol = vec3(0.72, 0.58, 0.95);
+  vec3 hiCol = vec3(0.94, 0.90, 1.0);
+  vec3 mistCol = mix(bodyCol, edgeCol, edgeBand * 0.8);
+  mistCol = mix(mistCol, hiCol, peak * smoothstep(0.55, 0.9, tendril) * 0.8);
+  c = mix(c, mistCol, mist * 0.80 * A);
+  c += vec3(0.34, 0.14, 0.5) * mist * mist * 0.30 * A;
+  c += vec3(0.8, 0.7, 1.0) * peak * mist * tendril * 0.25 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

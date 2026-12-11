@@ -8,19 +8,43 @@
 // @param How strong the join is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float t2 = fract(time * 0.4);
-  float close = ease(clamp(t2 * 2.0, 0.0, 1.0));
+  float A = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
+  // Split/join cycle: strips slide together, lock, flash, resolve, re-split.
+  float close = ease(clamp(lt / 0.32, 0.0, 1.0)) * (1.0 - ease(clamp((lt - 0.52) / 0.34, 0.0, 1.0)));
+  float move = close * (1.0 - close) * 4.0; // fastest mid-travel
+  // Handheld shake over the whole frame, wrapping over the loop.
+  float st = mod(floor(time * 11.0), 33.0);
+  vec2 shake = (vec2(hash11(st * 1.3 + 2.0), hash11(st * 2.7 + 6.0)) - 0.5) * 0.010 * A;
+  vec2 suv = uv + shake;
+  vec3 c = getColor(fold(suv)).rgb;
   for (int i = 0; i < 3; i++) {
     float fi = float(i);
     float cx = 0.2 + fi * 0.3;
     float off = (1.0 - close) * (fi - 1.0) * 0.3;
-    vec2 q = vec2(uv.x - cx - off, uv.y - 0.5);
+    vec2 q = vec2(suv.x - cx - off, suv.y - 0.5);
     float card = step(abs(q.x), 0.13) * step(abs(q.y), 0.3);
+    // Each strip carries its content with vertical motion blur while travelling.
+    vec2 cuv = vec2(suv.x - off, suv.y);
+    vec3 cc = motionBlur(cuv, vec2(0.0, 1.0), 0.05 * move * A).rgb;
+    // One side darkens, cools and desaturates as the strips meet.
+    float side = step(fi, 0.5);
+    float lc = luma(cc);
+    vec3 cool = mix(vec3(lc), cc, 0.45) * vec3(0.80, 0.90, 1.04) * 0.78;
+    cc = mix(cc, cool, side * 0.85);
+    cc = mix(cc, cc * 1.1, (1.0 - side) * 0.5);
+    c = mix(c, cc, card * A);
+    // Wipe edge: a hard leading line where the strips meet.
+    float lead = smoothstep(0.012, 0.0, abs(abs(q.x) - 0.13));
+    c = mix(c, vec3(0.06), lead * card * move * 0.5 * A);
     float edge = smoothstep(0.02, 0.0, abs(abs(q.x) - 0.13)) + smoothstep(0.02, 0.0, abs(abs(q.y) - 0.3));
-    c = mix(c, c * 1.1, card * amount * 0.4);
-    c = mix(c, vec3(0.8, 0.85, 0.95), edge * amount * 0.7);
+    c = mix(c, vec3(0.8, 0.85, 0.95), edge * A * 0.7);
   }
+  // Exposure white-out flash as the strips lock together.
+  float flash = smoothstep(0.34, 0.40, lt) * (1.0 - smoothstep(0.44, 0.52, lt));
+  c = mix(c, vec3(1.0), flash * 0.9 * A);
+  c += vec3(1.0) * flash * 0.25 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

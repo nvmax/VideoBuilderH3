@@ -8,25 +8,43 @@
 // @param How strong the echoes are
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  float A = amount;
-  vec3 c = getColor(uv).rgb;
-  // Two enlarged, mirrored (flipped), rising echo copies
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  // Mirror flips: scale_x alternates +1/-1, eleven transitions per loop.
+  float flip = sign(sin(time * 20.9439510));
+  float flipSpeed = abs(cos(time * 20.9439510));
+  // Base layer settles from 138% toward 100% and back, one cycle per loop.
+  float baseScale = 1.19 + 0.19 * cos(time * 2.0943951);
+  vec3 c = getColor(fold((uv - 0.5) / baseScale + 0.5)).rgb;
+  // Exposure flicker through hashed keyframes (-0.2 -> 2.1 stops, scaled down).
+  float tick = floor(ph * 38.0);
+  float expo = mix(-0.2, 2.1, hash11(mod(tick, 38.0) * 7.31 + 0.5));
+  c *= exp2(expo * 0.22 * A);
+  // Two mirrored echo copies: one ramps deep into the picture, one oscillates.
   for (int e = 1; e <= 2; e++) {
     float fe = float(e);
-    float scale = 1.30 + 0.30 * fe;
-    float sway = sin(time * 1.5 + fe * 2.1) * 0.05 * A;
-    float rise = (0.05 + 0.04 * fe) + sin(time * 1.1 + fe * 1.3) * 0.03 * A;
-    vec2 euv = vec2(0.5 - (uv.x - 0.5) / scale + sway,
-                    0.5 + (uv.y - 0.5) / scale - rise);
-    // Mirror-wrap so out-of-frame echoes fold back instead of smearing
+    float scale;
+    if (e == 1) {
+      float ramp = 0.5 - 0.5 * cos(time * 2.0943951);   // 0 -> 1 -> 0 per loop
+      scale = 1.30 + 3.2 * ramp;
+    } else {
+      scale = 1.50 + 0.45 * sin(time * 4.1887902 + 1.3);  // oscillating layer
+    }
+    // Opacity saws down a fade train: each loop cycle runs 1 -> 0 then jumps back.
+    float saw = fract(time * 1.3333333 + fe * 0.37);
+    float op = (e == 1 ? 0.60 : 0.34) * A * (1.0 - saw) * (0.35 + 0.65 * smoothstep(0.0, 0.08, saw));
+    float sway = sin(time * 2.0943951 + fe * 2.1) * 0.05 * A;
+    vec2 euv = vec2(0.5 - (uv.x - 0.5) / scale * flip + sway,
+                    0.5 + (uv.y - 0.5) / scale - (0.05 + 0.04 * fe));
     euv = abs(mod(euv + 1.0, 2.0) - 1.0);
-    vec3 ec = getColor(euv).rgb;
+    // Motion blur spikes on the flip transitions.
+    vec3 ec = motionBlur(euv, vec2(1.0, 0.0), 0.05 * A * flipSpeed).rgb;
     float el = luma(ec);
-    ec = mix(ec, vec3(el), 0.45);                    // desaturate
-    ec = mix(ec, vec3(0.97, 0.52, 0.62), 0.38);      // pinkish tint
-    float w = ((e == 1) ? 0.72 : 0.36) * A;
-    c = mix(c, ec, w);
+    ec = mix(ec, vec3(el), 0.45);
+    ec = mix(ec, vec3(0.97, 0.52, 0.62), 0.38);
+    c = mix(c, ec, clamp(op, 0.0, 1.0));
   }
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

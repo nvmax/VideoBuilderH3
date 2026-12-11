@@ -9,12 +9,30 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float loopT = fract(time / 1.4);
+  vec2 p = centred(uv);
+  vec2 dirC = vec2(0.7071, 0.7071);
+  vec2 perpC = vec2(-0.7071, 0.7071);
+  // The slash travels from the upper-right down to the lower-left.
+  vec2 ctr = dirC * mix(0.55, -0.55, loopT);
+  // Grow-then-shrink length envelope: spans nearly the full diagonal at peak.
+  float L = 0.10 + 0.60 * pow(sin(loopT * PI), 1.5);
+  vec2 rel = p - ctr;
+  float u = dot(rel, dirC);
+  float v = dot(rel, perpC);
+  // Lens/leaf taper: the streak is widest at its middle.
+  float taper = sqrt(max(0.0, 1.0 - (u / L) * (u / L)));
+  float w = 0.014 + 0.022 * taper;
+  float streak = smoothstep(w, w * 0.25, abs(v)) * smoothstep(L, L * 0.82, abs(u));
+  // Feathered motion-blur trail smeared along the travel direction.
+  float trail = smoothstep(w * 4.0, 0.0, abs(v)) * smoothstep(L * 1.2, L * 0.5, abs(u));
+  // Seam window: the slash fades out before the loop point and fades back in
+  // at the start so the corner-to-corner restart does not cut.
+  float wSeam = smoothstep(0.0, 0.05, loopT) * (1.0 - smoothstep(0.95, 1.0, loopT));
   vec3 c = getColor(uv).rgb;
-  float pos = fract(time * 0.6);
-  float d = abs((uv.x - uv.y) - (pos * 2.0 - 1.0));
-  float slash = smoothstep(0.04, 0.0, d);
-  c = mix(c, vec3(1.0, 0.95, 0.9), slash * amount);
-  float trail = smoothstep(0.12, 0.0, d) * 0.3;
-  c += vec3(0.8, 0.9, 1.0) * trail * amount;
+  vec4 sm = motionBlur(uv, dirC, 0.05);
+  c = mix(c, sm.rgb, trail * 0.55 * amount * wSeam);
+  c = mix(c, vec3(1.0, 0.97, 0.92), streak * amount * wSeam);
+  c += vec3(0.85, 0.92, 1.0) * trail * 0.22 * amount * wSeam;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

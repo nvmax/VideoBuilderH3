@@ -10,24 +10,32 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  float seam = 0.62;
-  float half_mask = step(seam, uv.x);
-
-  // the swayed half rides on the seam: vertical bob + horizontal swing +
-  // rotational shear, as if the right half of the picture is swung about it
-  float ph = time * 1.8;
-  float sway  = (0.7 * sin(ph) + 0.3 * sin(time * 0.53 + 1.0)) * 0.10 * A;
-  float swing = sin(ph + 0.6) * 0.05 * A;
-  float shear = sin(ph + 1.2) * 0.03 * A;
+  float loopT = fract(time / 3.0);
+  // One loop phase drives every oscillator so the sway loops seamlessly.
+  float ph = loopT * 2.0 * PI;
+  // The diagonal seam migrates from the right side of the frame to the left
+  // over the loop and back.
+  float seamX = 0.5 + 0.26 * cos(ph);
+  float slope = 0.38;
+  // Seam line: x = seamX + slope * (uv.y - 0.5).
+  float seam = seamX + slope * (uv.y - 0.5);
+  float side = step(seam, uv.x);
+  // Wedge width pulses frame-to-frame (9 pulses per loop).
+  float wedge = 0.5 + 0.5 * sin(ph * 9.0);
+  // The whole split leans right then left: a back-and-forth lateral sway.
+  float lean = sin(ph) * 0.10 * A;
+  float bob = (0.7 * sin(ph * 2.0) + 0.3 * sin(ph + 1.0)) * 0.08 * A;
+  float swing = sin(ph * 2.0 + 0.6) * 0.05 * A * (0.6 + 0.4 * wedge);
+  float shear = sin(ph * 2.0 + 1.2) * 0.035 * A;
   vec2 duv = uv;
-  duv.y -= sway * half_mask;
-  duv.x += swing * half_mask;
-  duv.x += shear * half_mask * (uv.y - 0.5) * 2.0;
-
+  duv.x -= lean * side;
+  duv.y -= bob * side;
+  duv.x += swing * side;
+  duv.x += shear * side * (uv.y - 0.5) * 2.0;
   vec3 c = getColor(fold(duv)).rgb;
-
-  // a readable seam groove so the two halves read as separately moved
-  float seamLine = 1.0 - smoothstep(0.0, 0.012, abs(uv.x - seam));
-  c *= 1.0 - 0.20 * seamLine * A;
+  // Seam groove along the diagonal, widened by the wedge pulse.
+  float sd = abs(uv.x - seam);
+  float groove = 1.0 - smoothstep(0.0, 0.010 + 0.012 * wedge, sd);
+  c *= 1.0 - 0.22 * groove * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

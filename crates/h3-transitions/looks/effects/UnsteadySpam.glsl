@@ -8,13 +8,15 @@
 // @param How shaky the camera is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   float amt = clamp(amount, 0.0, 1.0);
+  float lt = fract(time / 3.0);
   // Unsteady camera: stepped random jitter (spam) + smooth hand-held wobble.
-  float step13 = floor(time * 13.0);
+  float step13 = mod(floor(time * 13.0), 39.0);
   vec2 jit = vec2(hash21(vec2(step13, 1.0)), hash21(vec2(step13, 2.0))) - 0.5;
-  float wobX = sin(time * 7.3) * 0.6 + sin(time * 11.7 + 1.3) * 0.4;
-  float wobY = sin(time * 5.1 + 2.0);
+  float wobX = sin(lt * 2.0 * PI * 3.0) * 0.6 + sin(lt * 2.0 * PI * 5.0 + 1.3) * 0.4;
+  float wobY = sin(lt * 2.0 * PI * 2.0 + 2.0);
   vec2 off = jit * 0.06 * amt + vec2(wobX * 0.011, wobY * 0.008) * amt;
   // Motion smear: average samples along the shake direction (unstable-frame blur).
   vec2 dir = normalize(jit + vec2(0.0001, 0.00013));
@@ -31,8 +33,38 @@ vec4 effect(vec2 uv) {
   float L = luma(c);
   c = mix(c, vec3(L), 0.18 * amt);
   c = mix(c, vec3(0.62, 0.66, 0.70), 0.06 * amt);
-  // Fine animated grain.
-  float g = vnoise((uv * vec2(ratio, 1.0) + 3.5 + vec2(time * 37.0, time * 61.0)) * 220.0) - 0.5;
+  // Fine animated grain, ticks wrapping over the loop.
+  float g = vnoise((uv * vec2(ratio, 1.0) + 3.5) * 220.0
+                 + vec2(mod(floor(time * 24.0), 72.0) * 0.61, mod(floor(time * 31.0), 93.0) * 0.47)) - 0.5;
   c += vec3(g) * 0.035 * amt;
+  // Dust particle spam: twinkling white specks drifting in place, whole cycles.
+  for (int i = 0; i < 40; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 4.7 + 1.1);
+    float h2 = hash11(fi * 8.3 + 3.7);
+    float h3 = hash11(fi * 6.1 + 9.3);
+    vec2 pos = vec2(h1, h2)
+             + vec2(0.02 * sin(lt * 2.0 * PI * 2.0 + h3 * 20.0),
+                    0.03 * cos(lt * 2.0 * PI + h1 * 20.0));
+    float tw = pow(max(0.0, sin(lt * 2.0 * PI * (3.0 + floor(h2 * 4.0)) + h3 * 40.0)), 6.0);
+    float sz = 0.0016 + 0.0022 * h3;
+    float d = length((uv - pos) * vec2(ratio, 1.0));
+    float speck = 1.0 - smoothstep(sz * 0.4, sz, d);
+    c += vec3(0.95, 0.96, 1.0) * speck * tw * 0.7 * amt;
+  }
+  // Faint smoke wisps: two large soft noise blobs on a circular drift path.
+  vec2 drift = vec2(cos(lt * 2.0 * PI), sin(lt * 2.0 * PI)) * 0.5;
+  float sm1 = vnoise(uv * vec2(ratio, 1.0) * 3.0 + drift + 5.0);
+  float sm2 = vnoise(uv * vec2(ratio, 1.0) * 5.0 - drift * 1.3 + 11.0);
+  float smoke = smoothstep(0.55, 0.85, sm1) * 0.5 + smoothstep(0.60, 0.90, sm2) * 0.35;
+  c = mix(c, vec3(0.75, 0.77, 0.80), smoke * 0.10 * amt);
+  // Exposure pulse over the loop.
+  float expo = 0.16 * pow(max(0.0, sin(lt * 2.0 * PI * 3.0 + 0.7)), 6.0)
+             + 0.10 * pow(max(0.0, sin(lt * 2.0 * PI * 5.0)), 8.0);
+  c *= 1.0 + expo * amt;
+  // Brief blue light burst at the start of the loop.
+  float blue = smoothstep(0.005, 0.03, lt) * (1.0 - smoothstep(0.05, 0.11, lt));
+  c += vec3(0.35, 0.55, 1.0) * blue * 0.5 * amt;
+  c = mix(c, c * vec3(0.85, 0.92, 1.10), blue * 0.5 * amt);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

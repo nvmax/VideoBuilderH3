@@ -551,13 +551,19 @@ def spec_faulty_cassette() -> String:
     uniforms += param_line("vignette", "float", "0.55", "0.0", "1.0", "How dark the tape corners are")
     var body = """vec4 effect(vec2 uv) {
   float t = mod(time * speed, 3.0);
+  float cTime = t / 3.0;
   float tick = floor(t * 9.0);
-  // The picture punches in for the last beat of every loop, like a tape jump.
-  float zoom = mix(1.0, 1.4, step(2.25, t));
+  // Frame-hold stutter window between cTime 0.3125 and 0.75: the damage
+  // clock steps in held frames and leaves a ghost trail of grabbed frames.
+  float stutter = smoothstep(0.30, 0.32, cTime) * (1.0 - smoothstep(0.74, 0.76, cTime));
+  float holdTick = mix(tick, floor(t * 3.0), stutter);
+  // Swell -> peak -> decay-to-near-black brightness arc over the loop.
+  float arc = smoothstep(0.0, 0.45, cTime) * (1.0 - smoothstep(0.55, 0.95, cTime));
+  // The picture punches in to 1.5x for the last beat of every loop.
+  float zoom = mix(1.0, 1.5, step(2.25, t));
   vec2 p = (uv - 0.5) / zoom + 0.5;
   // A loose head weaves the picture up and down a little.
-  p.y += (hash21(vec2(tick, 5.0)) - 0.5) * 0.008 * glitch;
-
+  p.y += (hash21(vec2(holdTick, 5.0)) - 0.5) * 0.008 * glitch;
   // Radial colour split: red and blue slide apart towards the edges.
   vec2 dir = p - 0.5;
   vec2 off = dir / (length(dir) + 1e-4) * length(dir) * aberration * 0.028;
@@ -565,28 +571,34 @@ def spec_faulty_cassette() -> String:
   c.r = getColor(fold(p + off)).r;
   c.g = getColor(p).g;
   c.b = getColor(fold(p - off)).b;
-
-  // Tape damage: bands tear sideways and wash out with soft clumpy noise,
-  // re-rolling every few frames like the corrupted frames of a worn cassette.
+  // Tape damage bands, re-rolled on the held clock during the stutter window.
   float band = floor(uv.y * 18.0);
-  float pick = hash21(vec2(band, tick + 3.0));
-  float hit = step(1.0 - 0.3 * glitch, pick) * smoothstep(0.1, 0.5, vnoise(vec2(uv.y * 22.0, tick * 3.0) + 11.0));
-  float shift = (hash21(vec2(band + 7.0, tick)) - 0.5) * 0.09 * hit * glitch;
+  float pick = hash21(vec2(band, holdTick + 3.0));
+  float hit = step(1.0 - 0.3 * glitch * (1.0 + 0.5 * arc), pick) * smoothstep(0.1, 0.5, vnoise(vec2(uv.y * 22.0, holdTick * 3.0) + 11.0));
+  float shift = (hash21(vec2(band + 7.0, holdTick)) - 0.5) * 0.09 * hit * glitch;
   vec3 torn = getColor(fold(p + vec2(shift, 0.0))).rgb;
-  float grain = vnoise(uv * vec2(150.0, 55.0) + tick * 13.0) * 0.65 + vnoise(uv * vec2(340.0, 130.0) + tick * 29.0) * 0.35;
+  float grain = vnoise(uv * vec2(150.0, 55.0) + holdTick * 13.0) * 0.65 + vnoise(uv * vec2(340.0, 130.0) + holdTick * 29.0) * 0.35;
   vec3 washed = 1.0 - (1.0 - torn) * (1.0 - vec3(grain) * 0.6);
-  c = mix(c, washed, hit * 0.85);
-
+  // Screen-blend compositing of the tear layer.
+  c = 1.0 - (1.0 - c) * (1.0 - washed * hit * 0.85);
+  // Ghost trail of the held frames inside the stutter window.
+  vec2 gOff = vec2((hash21(vec2(holdTick, 21.0)) - 0.5) * 0.02, 0.0);
+  vec3 ghost = getColor(fold(p + gOff)).rgb;
+  c = mix(c, mix(c, ghost, 0.5), stutter * 0.6);
   // Worn-tape softness, a flickering brightness and faint tape lines.
   vec3 soft = (getColor(fold(p + vec2(0.0, 2.0 / ratio))).rgb + c + getColor(fold(p - vec2(0.0, 2.0 / ratio))).rgb) / 3.0;
   c = mix(c, soft, 0.3 * glitch);
-  c *= 0.94 + 0.06 * hash21(vec2(tick, 11.0));
+  c *= 0.94 + 0.06 * hash21(vec2(holdTick, 11.0));
   c *= 1.0 - 0.04 * glitch * (0.5 + 0.5 * sin(uv.y * 420.0));
-
+  // Brightness arc: swells to the peak frame then decays to near-black.
+  c *= 1.0 + 0.35 * arc;
+  c *= 1.0 - 0.90 * smoothstep(0.75, 1.0, cTime);
+  // Restart from the same near-black level the decay ends at, then ramp up,
+  // so the loop seam is continuous instead of snapping to full brightness.
+  c *= mix(0.10, 1.0, smoothstep(0.0, 0.04, cTime));
   // Dark tape corners.
   float vig = smoothstep(1.05, 0.35, length(centred(uv)));
   c *= mix(1.0, vig, vignette);
-
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }"""
     return assemble_effect(

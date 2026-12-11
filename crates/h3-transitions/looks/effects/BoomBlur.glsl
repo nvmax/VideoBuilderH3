@@ -8,14 +8,31 @@
 // @param How hard the impact hits
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
-  // An impact: the picture radially smears on a punchy loop.
-  float pulse = pow(max(sin(time * 2.0), 0.0), 2.0);
-  vec3 blurred = radialBlur(uv, vec2(0.5), pulse * 0.28 * amount).rgb;
-  vec3 c = mix(getColor(uv).rgb, blurred, pulse * amount);
-  // A bright ring rides the impact out.
-  float r = length(centred(uv));
-  float ring = smoothstep(0.055, 0.0, abs(r - pulse * 0.45)) * pulse;
-  c += vec3(1.0, 0.95, 0.85) * ring * 0.6 * amount;
+  float A = clamp(amount, 0.0, 1.0);
+  // Six booms per 3 s loop; each spikes the directional blur 0->100->27->0.
+  float boomPh = fract(time / 0.5);
+  float boomIdx = floor(time / 0.5);
+  float spike = smoothstep(0.0, 0.07, boomPh) * (1.0 - smoothstep(0.26, 0.46, boomPh));
+  float tail = 0.27 * smoothstep(0.07, 0.15, boomPh) * (1.0 - smoothstep(0.30, 0.50, boomPh));
+  float blurAmt = (spike + tail) * A;
+  float ang = mod(boomIdx, 2.0) * 1.0471976;  // angle steps 0 / 60 deg per boom
+  // Rapid position bounce: 67 oscillation turns on y per loop, 42 on x.
+  float bounce = sin(time * 140.3244719);
+  float bounceX = sin(time * 87.9645943 + 1.7);
+  // Scale punch: four full 100<->72<->129 turns per loop.
+  float punch = sin(time * 8.3775804);
+  float scale = 1.0 + 0.29 * A * punch;
+  vec2 d = centred(uv);
+  d.y -= 0.055 * A * bounce * (0.35 + 0.65 * spike);
+  d.x += 0.030 * A * bounceX * (0.35 + 0.65 * spike);
+  vec2 suv = uncentred(d / scale);
+  vec3 c = motionBlur(suv, vec2(cos(ang), sin(ang)), blurAmt * 0.16).rgb;
+  // Glow pulse riding each boom (0 -> 1.54 intensity, with a floor so the
+  // picture always carries the glow family).
+  float glow = (0.30 + 0.70 * spike) * A;
+  c += c * glow * 0.55;
+  c += vec3(1.0, 0.92, 0.78) * glow * 0.16;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

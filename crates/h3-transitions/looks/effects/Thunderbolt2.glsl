@@ -8,31 +8,67 @@
 // @param How strong the lightning is
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
+
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float tick = floor(time * 2.6);
-  float flash = pow(max(0.0, sin(time * 2.6 * 3.0)), 8.0);
-  for (int b = 0; b < 6; b++) {
-    float fb = float(b);
-    float x = (hash11(fb * 3.7 + tick) - 0.5) * ratio;
-    float y = 0.5;
-    float glow = 0.0;
-    vec2 pp = centred(uv);
-    for (int s = 0; s < 16; s++) {
+  float A = clamp(amount, 0.0, 1.0);
+  float ph = fract(time / 3.0);
+  vec2 p = centred(uv);
+  float r = length(p) + 0.0001;
+  // One central burst cycle per loop: spark -> filament ball -> ring -> disk ->
+  // white flash -> fade to black.
+  float ignite = smoothstep(0.0, 0.10, ph);
+  float ballGrow = smoothstep(0.06, 0.30, ph);
+  float ringGrow = smoothstep(0.34, 0.60, ph);
+  float disk = smoothstep(0.58, 0.70, ph);
+  float flash = smoothstep(0.70, 0.76, ph) * (1.0 - smoothstep(0.78, 0.86, ph));
+  float fade = smoothstep(0.82, 0.98, ph);
+  float live = ignite * (1.0 - fade);
+  // Tangled ball of white filaments near the centre, then a filament ring that
+  // expands toward the corners.
+  float ballR = 0.05 + 0.22 * ballGrow;
+  float ringR = 0.10 + 0.95 * ringGrow;
+  float fil = 0.0;
+  float sm = sin(time * 2.0943951);
+  for (int i = 0; i < 18; i++) {
+    float fi = float(i);
+    float fa = fi * 0.3490659 + hash11(fi * 7.7) * 0.25;
+    // Filament path: radial line with angular noise displacement, tangled.
+    float r0 = mix(0.01, ballR * 0.4, ballGrow);
+    float r1 = mix(ballR, ringR, ringGrow);
+    for (int s = 0; s < 5; s++) {
       float fs = float(s);
-      float y0 = 0.5 - fs * 0.06;
-      float y1 = 0.5 - (fs + 1.0) * 0.06;
-      float j0 = (hash11(fb * 7.1 + fs + tick) - 0.5) * 0.07;
-      float j1 = (hash11(fb * 7.1 + fs + 1.0 + tick) - 0.5) * 0.07;
-      vec2 a = vec2(x + j0, y0);
-      vec2 e = vec2(x + j1, y1) - a;
-      vec2 w = pp - a;
-      float h = clamp(dot(w, e) / dot(e, e), 0.0, 1.0);
-      float d = length(w - e * h);
-      glow += exp(-d * d / 0.0015) * (1.0 - 0.5 * fs / 16.0);
+      float t0 = fs / 5.0;
+      float t1 = (fs + 1.0) / 5.0;
+      float rr0 = mix(r0, r1, t0);
+      float rr1 = mix(r0, r1, t1);
+      float ang0 = fa + 0.22 * (vnoise(vec2(rr0 * 7.0, fi * 3.1 + sm)) - 0.5);
+      float ang1 = fa + 0.22 * (vnoise(vec2(rr1 * 7.0, fi * 3.1 + sm)) - 0.5);
+      vec2 ap = vec2(cos(ang0), sin(ang0)) * rr0;
+      vec2 bp = vec2(cos(ang1), sin(ang1)) * rr1;
+      vec2 w = p - ap;
+      vec2 e = bp - ap;
+      float h = clamp(dot(w, e) / (dot(e, e) + 1e-6), 0.0, 1.0);
+      float dd = length(w - e * h);
+      float wgt = live * (1.0 - ringGrow * 0.4 * t0);
+      fil += exp(-dd * dd * 9000.0) * wgt;
     }
-    c += vec3(0.7, 0.85, 1.0) * glow * (flash + 0.45) * amount;
   }
-  c += vec3(0.9, 1.0, 1.0) * flash * amount * 0.15;
+  // Solid disk core brightening at the centre.
+  float diskMask = smoothstep(0.30 * disk + 0.02, 0.30 * disk, r) * live;
+  // Soft central plasma halo so the burst always carries the frame at the gate.
+  float halo = exp(-r * r * 18.0) * live;
+  // Monochrome white plasma.
+  c += vec3(0.95, 0.96, 1.0) * fil * 0.85 * A;
+  c += vec3(0.8, 0.85, 1.0) * fil * fil * 0.35 * A;
+  c += vec3(0.75, 0.8, 1.0) * halo * 0.5 * A;
+  c += vec3(1.0) * diskMask * 0.9 * A;
+  // Ignition spark.
+  float spark = exp(-r * r * 12000.0) * smoothstep(0.0, 0.04, ph) * (1.0 - smoothstep(0.08, 0.16, ph));
+  c += vec3(1.0) * spark * 1.3 * A;
+  // Whole-frame white flash.
+  c += vec3(1.0) * flash * 1.4 * A;
+  // Fade back to black at the end of the cycle; re-ignite from black at the start.
+  c *= (1.0 - fade) * smoothstep(0.0, 0.04, ph);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
