@@ -8,19 +8,75 @@
 // @param How strong the fire is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
-float h_fire_noise(vec2 uv) {
-  return vnoise(vec2(uv.x * 7.0, uv.y * 4.0 - time * 1.6)) * 0.6 + vnoise(vec2(uv.x * 15.0, uv.y * 8.0 - time * 2.4)) * 0.4;
-}
-vec3 h_fire_col(float n) {
-  return mix(vec3(1.0, 0.22, 0.04), vec3(1.0, 0.78, 0.22), smoothstep(0.55, 0.95, n));
-}
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float n = h_fire_noise(uv * vec2(ratio, 1.0));
-  float height = smoothstep(0.4, 0.0, uv.y);
-  float flame = smoothstep(0.52, 0.85, n) * height * amount;
-  vec3 fc = h_fire_col(n);
-  c = mix(c, fc, flame * 0.9);
-  c += fc * flame * 0.5;
+  float am = clamp(amount, 0.0, 1.0);
+  float t = fract(time / 3.0);
+  vec2 p = centred(uv);
+  vec2 hb = vec2(ratio, 1.0) * 0.5;
+  float d = length(p);
+  float ang = atan(p.y, p.x);
+  // the layer scale settles 120 -> 100 as the blast starts
+  float settle = ease(clamp(t / 0.28, 0.0, 1.0));
+  float zoom = 1.2 - 0.2 * settle;
+  vec3 c = getColor(fold((uv - 0.5) / zoom + 0.5)).rgb;
+  // the picture darkens while the fire owns the frame, fades to black, resets
+  float dark = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.82, 0.98, t));
+  c *= 1.0 - 0.55 * dark * am;
+  // circular wipe reveal: the fire layer opens from the centre, progress 1 -> 0
+  float reveal = smoothstep(0.0, 0.18, t) * 1.35;
+  float wipeM = 1.0 - smoothstep(reveal - 0.18, reveal, d);
+  float wipeEdge = (1.0 - smoothstep(0.0, 0.05, abs(d - reveal))) * step(reveal, 1.25);
+  // fire palette helper inline: deep orange to yellow with a white-hot core
+  float fireN = 0.5 + 0.5 * sin(ang * 3.0 + time * 2.0);
+  vec3 fireCol = mix(vec3(1.0, 0.25, 0.05), vec3(1.0, 0.80, 0.25), fireN);
+  vec3 coreCol = vec3(1.0, 0.95, 0.80);
+  float fire = 0.0;
+  // corner embers creep in during the first beat, then hand off
+  float creep = smoothstep(0.0, 0.30, t);
+  float emberFade = 1.0 - smoothstep(0.26, 0.36, t);
+  for (int i = 0; i < 10; i++) {
+    float fi = float(i);
+    float hx = hash11(fi * 12.9898 + 1.7);
+    float hy = hash11(fi * 78.233 + 9.2);
+    float hs = hash11(fi * 37.719 + 4.4);
+    float sx = mod(fi, 2.0) * 2.0 - 1.0;
+    float sy = floor(mod(fi, 4.0) / 2.0) * 2.0 - 1.0;
+    vec2 cp = vec2(sx, sy) * hb * 0.80;
+    vec2 dirv = normalize(-cp + vec2(0.001));
+    vec2 pos = cp + dirv * creep * (0.15 + 0.30 * hs);
+    float size = 0.012 + 0.022 * hy;
+    float g = 1.0 - smoothstep(0.0, size, length(p - pos));
+    fire += g * creep * emberFade * (0.5 + 0.5 * hx);
+  }
+  // the figure appears rim-lit around the centre while the embers seed
+  float rim = (1.0 - smoothstep(0.0, 0.35, abs(d - 0.30))) * smoothstep(0.05, 0.15, t) * (1.0 - smoothstep(0.30, 0.45, t));
+  fire += rim * 0.7;
+  // radial speed-lines and an ember ring burst outward from the centre
+  float ringT = ease(clamp((t - 0.22) / 0.38, 0.0, 1.0));
+  float ringR = 0.12 + 0.85 * ringT;
+  float ringAmp = smoothstep(0.22, 0.30, t) * (1.0 - smoothstep(0.55, 0.70, t));
+  float ringM = (1.0 - smoothstep(0.0, 0.09, abs(d - ringR))) * ringAmp;
+  fire += ringM * 0.9;
+  float lines = pow(abs(sin(ang * 11.0 + t * 2.0)), 10.0) * (1.0 - smoothstep(0.05, 0.5, abs(d - ringR - 0.10))) * ringAmp;
+  fire += lines * 0.6;
+  // full-frame orange starburst explodes at the climax
+  float burstAmp = smoothstep(0.48, 0.60, t) * (1.0 - smoothstep(0.76, 0.90, t));
+  float spikes = pow(abs(sin(ang * 7.0 + t * 3.0)), 5.0);
+  fire += spikes * exp(-d * 3.0) * burstAmp * 1.2;
+  fire += exp(-d * 10.0) * burstAmp * 1.4;
+  // a vertical flame column erupts from the bottom at the climax
+  float colH = 1.05 * smoothstep(0.55, 0.75, t) * (1.0 - smoothstep(0.80, 0.92, t));
+  float colN = vnoise(vec2(p.x * 9.0, p.y * 6.0 - time * 3.5));
+  float colM = (1.0 - smoothstep(0.02, 0.10, abs(p.x))) * (1.0 - smoothstep(colH - 0.15, colH, p.y + 0.5));
+  colM *= smoothstep(0.25, 0.65, colN + 0.30 * (1.0 - (p.y + 0.5) / max(colH, 0.001)));
+  fire += colM * 1.1;
+  // compose the fire over the picture, gated by the circular wipe
+  fire *= wipeM * am;
+  c = mix(c, fireCol, clamp(fire, 0.0, 1.0) * 0.85);
+  c += coreCol * clamp(fire - 0.7, 0.0, 1.0) * 0.8;
+  c += fireCol * wipeEdge * am * 0.5;
+  // fade to black before the loop resets
+  float fade = smoothstep(0.82, 0.97, t);
+  c *= 1.0 - 0.92 * fade;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

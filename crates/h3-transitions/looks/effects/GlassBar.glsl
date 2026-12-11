@@ -9,32 +9,44 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float am = amount;
-
-  // frosted top bar: blur the source, lighten + cool it
-  vec4 bl = blurDisc(uv, 0.035 * am);
+  float am = clamp(amount, 0.0, 1.0);
+  float t = fract(time / 3.0);
+  // two wipe instances suggest the in-and-out pass: the first bar crosses the
+  // frame left to right over the loop, the second crosses right to left, and
+  // the linear-wipe coordinate runs in mapProgress style (x * 2 - 0.5)
+  float xc1 = -0.25 + 1.5 * t;
+  float xc2 = 1.25 - 1.5 * t;
+  // a slight tilt, as the package's rotation setting allows
+  vec2 rp = rot2(uv - 0.5, 0.035) + 0.5;
+  float wipeX = rp.x * 2.0 - 0.5;
+  float halfW1 = 0.13;
+  float halfW2 = 0.09;
+  float feather = 0.045;
+  float edgeL1 = (xc1 - halfW1) * 2.0 - 0.5;
+  float edgeR1 = (xc1 + halfW1) * 2.0 - 0.5;
+  float edgeL2 = (xc2 - halfW2) * 2.0 - 0.5;
+  float edgeR2 = (xc2 + halfW2) * 2.0 - 0.5;
+  float bar1 = smoothstep(edgeL1 - feather, edgeL1 + feather, wipeX) * (1.0 - smoothstep(edgeR1 - feather, edgeR1 + feather, wipeX));
+  float bar2 = smoothstep(edgeL2 - feather, edgeL2 + feather, wipeX) * (1.0 - smoothstep(edgeR2 - feather, edgeR2 + feather, wipeX));
+  float bar = max(bar1, bar2 * 0.8);
+  // frosted glass body: gaussian-style blur cooled toward white
+  vec4 bl = blurDisc(uv, 0.035 * am + 0.012);
   vec3 frosted = mix(bl.rgb, vec3(0.92, 0.95, 1.0), 0.35 + 0.25 * am);
-
-  // bar mask across the top of the frame
-  float barH = 0.16;
-  float bar = 1.0 - smoothstep(barH - 0.012, barH, uv.y);
-
-  // frosted glass body
+  vec3 c = getColor(uv).rgb;
   c = mix(c, frosted, bar * am * 0.85);
-
-  // crisp bright lip along the bar's bottom edge (glass highlight)
-  float lip = 1.0 - smoothstep(0.0, 0.014, abs(uv.y - barH));
+  // crisp bright lips along the edges of both panes
+  float lip1 = max(1.0 - smoothstep(0.0, 0.014, abs(rp.x - (xc1 - halfW1))),
+                   1.0 - smoothstep(0.0, 0.014, abs(rp.x - (xc1 + halfW1))));
+  float lip2 = max(1.0 - smoothstep(0.0, 0.014, abs(rp.x - (xc2 - halfW2))),
+                   1.0 - smoothstep(0.0, 0.014, abs(rp.x - (xc2 + halfW2))));
+  float lip = max(lip1, lip2 * 0.8);
   c = mix(c, vec3(0.97, 0.99, 1.0), lip * am * 0.9);
-
-  // faint sheen sliding across the pane (always visible mid-cycle)
-  float sheen = 0.5 + 0.5 * sin((uv.x * 2.2 - time * 0.8) * 6.2831);
+  // faint sheen sliding across the panes, always visible mid-cycle
+  float sheen = 0.5 + 0.5 * sin((rp.x * 2.2 - time * 0.8) * 6.2831);
   sheen = pow(sheen, 3.0);
   c += vec3(0.10, 0.11, 0.13) * sheen * bar * am * 0.6;
-
-  // subtle vertical frost gradient inside the bar
-  float grad = smoothstep(0.0, barH, uv.y);
+  // vertical frost gradient inside the bars
+  float grad = smoothstep(0.0, 0.30, abs(rp.y - 0.5));
   c += vec3(0.03, 0.035, 0.05) * grad * bar * am;
-
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

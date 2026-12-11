@@ -10,7 +10,79 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float g = (0.5 + 0.5 * sin(time * 1.0)) * 0.6;
-  c += vec3(0.9, 0.7, 1.0) * clamp(g * amount, 0.0, 1.0);
+  float A = amount;
+  // 3-second loop: the 90-frame streak sequence plays back at 30 fps.
+  float phase = fract(time / 3.0);
+  vec2 p = centred(uv);
+
+  // Card silhouette: rounded-rectangle matte the whole aura keys to.
+  vec2 cardHalf = vec2(0.30 * ratio, 0.40);
+  vec2 cq = abs(p) - (cardHalf - vec2(0.06));
+  float dCard = length(max(cq, vec2(0.0))) + min(max(cq.x, cq.y), 0.0) - 0.06;
+  float cardMatte = 1.0 - smoothstep(-0.008, 0.008, dCard);
+  float edgeBand = exp(-pow(dCard / 0.085, 2.0));
+
+  // Aura layer 1 pulses scale 0.9 -> 0.62 -> 1.3 -> 1.0 over the loop.
+  float s1;
+  if (phase < 0.33) { s1 = mix(0.90, 0.62, phase / 0.33); }
+  else if (phase < 0.66) { s1 = mix(0.62, 1.30, (phase - 0.33) / 0.33); }
+  else { s1 = mix(1.30, 1.00, (phase - 0.66) / 0.34); }
+  // Aura layer 2 grows 1 -> 2.4 while its position slides.
+  float s2 = mix(1.0, 2.4, smoothstep(0.15, 0.85, phase));
+  vec2 slide = vec2(0.10 * ratio * sin(phase * 6.2831), 0.05 * sin(phase * 12.566));
+
+  vec2 p1 = p / s1;
+  vec2 q1 = abs(p1) - (cardHalf - vec2(0.06));
+  float d1 = length(max(q1, vec2(0.0))) + min(max(q1.x, q1.y), 0.0) - 0.06;
+  vec2 p2 = (p - slide) / s2;
+  vec2 q2 = abs(p2) - (cardHalf - vec2(0.06));
+  float d2 = length(max(q2, vec2(0.0))) + min(max(q2.x, q2.y), 0.0) - 0.06;
+
+  float band1 = exp(-pow(d1 / 0.06, 2.0));
+  float band2 = exp(-pow(d2 / 0.11, 2.0));
+  float pulse = 0.5 + 0.5 * sin(time * 2.2);
+  // Baseline aura floor so the card always reads, even at the pulse minima.
+  c += vec3(0.55, 0.40, 0.85) * (edgeBand * 0.20 + band1 * 0.30 * pulse) * A;
+  c += vec3(0.45, 0.32, 0.80) * band2 * 0.30 * A;
+
+  // Monochrome snow/bokeh field drifting, swirling and twinkling over the card.
+  for (int i = 0; i < 26; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    float fall = fract(h2 + time * (0.05 + 0.09 * h4));
+    float py = 0.55 - fall * 1.10;
+    float sway = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.03 + 0.06 * h2);
+    float px = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway;
+    float tw = 0.5 + 0.5 * sin(time * (2.0 + 5.0 * h3) + h1 * 30.0);
+    float bokeh = step(0.72, h3);
+    float sz = mix(0.005 + 0.007 * h4, 0.028 + 0.030 * h4, bokeh);
+    float dd = length(p - vec2(px, py));
+    float flake = exp(-dd * dd / (sz * sz)) * (0.35 + 0.65 * tw);
+    flake *= cardMatte * 0.85 + edgeBand * 0.5;
+    c += vec3(0.92, 0.92, 1.0) * flake * A;
+  }
+
+  // White light streak draws on along a figure-8, completes, then retracts.
+  float head = smoothstep(0.0, 0.55, phase);
+  float tail = smoothstep(0.60, 0.98, phase);
+  float streak = 0.0;
+  for (int k = 0; k < 24; k++) {
+    float tk = float(k) / 23.0;
+    float inSeg = step(tail, tk) * step(tk, head);
+    float ang = tk * 6.2831;
+    vec2 sp = vec2(0.36 * ratio * cos(ang), 0.34 * sin(ang) * cos(ang));
+    float ds = length(p - sp);
+    streak += inSeg * exp(-ds * ds / 0.0018);
+  }
+  c += vec3(1.0, 0.98, 0.92) * clamp(streak, 0.0, 1.2) * A;
+
+  // Final ~0.3 s of the loop: deep-glow exposure and gaussian blur pulse.
+  float endP = smoothstep(0.90, 0.95, phase) * (1.0 - smoothstep(0.955, 1.0, phase));
+  c *= 1.0 + 1.5 * endP * A;
+  c = mix(c, blurDisc(uv, 0.030 * endP * A).rgb, clamp(endP * 0.85, 0.0, 1.0));
+
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

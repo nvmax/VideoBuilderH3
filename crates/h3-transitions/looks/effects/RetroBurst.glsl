@@ -10,30 +10,58 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
+  float A = amount;
+  // Retro grade base: cream tint, mild desaturation, halftone dots.
   float g = luma(c);
-  c = mix(c, vec3(g), 0.30 * amount);
+  c = mix(c, vec3(g), 0.30 * A);
   c = c * vec3(0.96, 1.0, 1.02) + vec3(0.015, 0.03, 0.04);
   c = 0.5 + (c - 0.5) * 1.05;
   vec2 p = centred(uv);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float rays = 0.5 + 0.5 * sin(a * 16.0 - time * 1.3);
-  rays = smoothstep(0.45, 0.85, rays);
-  float rayBand = smoothstep(0.10, 0.28, r) * (1.0 - smoothstep(0.52, 0.85, r));
-  c = mix(c, vec3(0.92, 0.86, 0.70), rays * rayBand * 0.45 * amount);
-  float g2 = luma(c);
   vec2 hc = fract(uv * vec2(ratio, 1.0) * 52.0) - 0.5;
   float dotm = 1.0 - smoothstep(0.16, 0.30, length(hc));
-  c *= 1.0 - 0.10 * amount * dotm * (1.0 - g2);
-  c *= 1.0 - 0.28 * amount * smoothstep(0.20, 0.60, r);
-  float ex = ratio * 0.5 - abs(p.x);
+  c *= 1.0 - 0.10 * A * dotm * (1.0 - luma(c));
+  // Frame-synced beat: torn shapes snap over every beat like the sequence.
+  float beat = floor(time * 6.0);
+  float bh = hash11(beat * 3.71 + 0.5);
+  float state = floor(bh * 5.0);
+  // Torn-paper geometry: noise-jittered distance to the frame edge.
+  float ex = 0.5 * ratio - abs(p.x);
   float ey = 0.5 - abs(p.y);
   float dist = min(ex, ey);
-  float n = vnoise((uv + 3.5) * 26.0);
-  float bw = (0.085 + (n - 0.5) * 0.05) * (0.45 + 0.55 * amount);
-  float border = 1.0 - smoothstep(bw - 0.010, bw + 0.010, dist);
-  c = mix(c, vec3(0.035), border);
+  float tear = vnoise(vec2((p.x + p.y) * 30.0, beat * 0.618)) - 0.5;
+  float bw = 0.075 + tear * 0.05;
+  float ring = 1.0 - smoothstep(bw - 0.012, bw + 0.012, dist);
+  // Which edges survive: full ring, thick single edge, or slivers.
+  float edgeH = step(ex, ey);
+  float edgeV = 1.0 - edgeH;
+  float edges = mix(1.0, mix(edgeH, edgeV, step(0.5, fract(bh * 3.0))), step(0.6, bh));
+  float border = ring * edges;
+  // Strobe states: solid white, hollow torn border, edge slivers, black gap.
+  float solidW = step(state, 0.5);
+  float gapW = step(3.5, state);
+  c = mix(c, vec3(0.94, 0.92, 0.86), solidW * 0.9 * A);
+  c = mix(c, vec3(0.94, 0.92, 0.86), border * (1.0 - solidW) * (1.0 - gapW) * 0.95 * A);
+  c = mix(c, vec3(0.03), gapW * 0.85 * A);
+  // Black speck field bursting outward, denser as the loop advances.
+  float lp = fract(time / 5.6);
+  float dens = 0.25 + 0.75 * lp;
+  vec2 cell = floor(uv * vec2(ratio, 1.0) * 80.0);
+  float ch = hash21(cell + 11.0);
+  vec2 cdir = normalize((cell + 0.5) / vec2(ratio, 1.0) - 0.5 + vec2(0.0001, 0.0));
+  vec2 cpos = (cell + 0.5) / vec2(ratio, 1.0) + cdir * lp * 0.12;
+  float csz = 0.004 + 0.006 * hash21(cell + 23.0);
+  float sd = length(uv - cpos);
+  float speck = step(ch, dens) * (1.0 - smoothstep(csz * 0.5, csz, sd));
+  c = mix(c, vec3(0.02), speck * 0.9 * A);
+  // Rough black border with white specks, as in the held retro frame.
+  float exB = 0.5 * ratio - abs(p.x);
+  float eyB = 0.5 - abs(p.y);
+  float distB = min(exB, eyB);
+  float nB = vnoise((uv + 3.5) * 26.0);
+  float bwB = (0.085 + (nB - 0.5) * 0.05) * (0.45 + 0.55 * A);
+  float borderB = 1.0 - smoothstep(bwB - 0.010, bwB + 0.010, distB);
+  c = mix(c, vec3(0.035), borderB * 0.8);
   float spk = step(0.88, hash21(floor(uv * vec2(ratio, 1.0) * 170.0) + 7.0));
-  c = mix(c, vec3(0.88), spk * border * 0.8);
+  c = mix(c, vec3(0.88), spk * borderB * 0.8);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

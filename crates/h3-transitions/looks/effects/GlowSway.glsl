@@ -10,7 +10,41 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float k = (0.5 + 0.5 * sin(time * 0.8));
-  c = mix(c, c * vec3(0.6, 0.9, 1.0) * 1.3, k * amount * 0.6);
+  float A = amount;
+  // 2.4-second loop for the whole sway cycle.
+  float phase = fract(time / 2.4);
+  // MotionBlur2D rotate swings 0 -> 14 -> -10 -> 10 -> -15 -> 0 degrees.
+  float deg;
+  if (phase < 0.2) { deg = mix(0.0, 14.0, phase / 0.2); }
+  else if (phase < 0.4) { deg = mix(14.0, -10.0, (phase - 0.2) / 0.2); }
+  else if (phase < 0.6) { deg = mix(-10.0, 10.0, (phase - 0.4) / 0.2); }
+  else if (phase < 0.8) { deg = mix(10.0, -15.0, (phase - 0.6) / 0.2); }
+  else { deg = mix(-15.0, 0.0, (phase - 0.8) / 0.2); }
+  float ang = deg * 0.0174533;
+  // scale_x pulses 1 -> 1.5 -> 1.2 -> 1.5 -> 1 over the loop.
+  float scx;
+  if (phase < 0.25) { scx = mix(1.0, 1.5, phase / 0.25); }
+  else if (phase < 0.5) { scx = mix(1.5, 1.2, (phase - 0.25) / 0.25); }
+  else if (phase < 0.75) { scx = mix(1.2, 1.5, (phase - 0.5) / 0.25); }
+  else { scx = mix(1.5, 1.0, (phase - 0.75) / 0.25); }
+  // Position drifts across the frame; opacity fades 0 -> 60 -> 0 with a floor.
+  vec2 drift = vec2(0.08 * ratio * sin(phase * 6.2831), 0.03 * sin(phase * 12.566));
+  float op = 0.60 * sin(phase * PI) + 0.06;
+  // The glow layer lives on a rotated, stretched, drifting copy of the picture.
+  vec2 p = centred(uv) - drift;
+  vec2 gp = rot2(p, -ang);
+  gp.x /= scx;
+  vec2 guv = uncentred(gp);
+  // Motion blur along the sway tangent, strongest mid-swing.
+  vec2 tang = normalize(vec2(-p.y, p.x) + vec2(0.0001, 0.0));
+  float blurLen = 0.030 * abs(cos(phase * 12.566)) + 0.008;
+  vec3 g = motionBlur(guv, tang, blurLen).rgb;
+  // Cyan glow from the bright parts of the swayed picture.
+  float gl = smoothstep(0.22, 0.80, luma(g));
+  vec3 glowCol = vec3(0.45, 0.85, 1.0) * gl + vec3(0.10, 0.22, 0.30) * gl * gl;
+  c += glowCol * op * A;
+  // Exposure flicker over the whole frame, frame-synced like the package.
+  float fl = hash11(floor(time * 24.0) * 1.73 + 0.5);
+  c *= 1.0 + (fl - 0.5) * 0.16 * A + 0.04 * sin(time * 43.0) * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

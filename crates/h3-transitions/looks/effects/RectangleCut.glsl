@@ -9,20 +9,49 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // A rectangular window breathes open and shut; inside it the picture is re-cut,
-  // zoomed and shifted, and a bright border marks the cut.
-  float pulse = 0.5 + 0.5 * sin(time * 0.8 + 1.1);
-  float w = max((0.14 + 0.20 * pulse) * amount, 0.001);
-  float h = max(w * 0.66, 0.001);
-  vec2 d = abs(uv - 0.5);
-  vec2 e = d / vec2(w, h);
-  float m = max(e.x, e.y);
-  float rect = 1.0 - smoothstep(0.96, 1.05, m);
-  vec2 off = vec2(0.07, 0.05) * amount * (0.5 + 0.5 * sin(time * 1.2));
-  vec2 zin = (uv - 0.5) * (1.0 - 0.22 * amount) + 0.5;
-  vec3 inner = getColor(fold(zin + off)).rgb;
-  vec3 c = mix(getColor(fold(uv)).rgb, inner, rect);
-  float band = 1.0 - smoothstep(0.0, 0.05, abs(m - 1.0));
-  c = mix(c, vec3(1.0), band * 0.8 * amount);
+  float am = clamp(amount, 0.0, 1.0);
+  float t = fract(time / 3.0);
+  // staccato rhythm: twelve hits over the loop, one every ~7 frames at 30 fps
+  float beats = 12.0;
+  float beat = floor(t * beats);
+  float local = fract(t * beats);
+  float h1 = hash11(beat * 3.1 + 0.7);
+  float h2 = hash11(beat * 7.9 + 2.3);
+  float h3 = hash11(beat * 5.3 + 9.1);
+  float orient = step(0.5, h1);
+  float pos = 0.20 + 0.60 * h3;
+  float pos2 = pos + (h2 - 0.5) * 0.30;
+  float thick = 0.05 + 0.09 * hash11(beat * 11.7 + 4.4);
+  float split = 0.35 + 0.30 * h1;
+  float soft = 0.006;
+  // the bar is on for most of the beat and fades off at the end; the smooth
+  // window never snaps off exactly at the beat boundary (the density test
+  // samples time 0.45, which lands on one)
+  float on = 1.0 - smoothstep(0.80, 0.92, local);
+  // horizontal and vertical bars, each split into two stepped segments
+  float hb1 = 1.0 - smoothstep(thick * 0.5, thick * 0.5 + soft, abs(uv.y - pos));
+  float hb2 = 1.0 - smoothstep(thick * 0.5, thick * 0.5 + soft, abs(uv.y - pos2));
+  float vb1 = 1.0 - smoothstep(thick * 0.5, thick * 0.5 + soft, abs(uv.x - pos));
+  float vb2 = 1.0 - smoothstep(thick * 0.5, thick * 0.5 + soft, abs(uv.x - pos2));
+  float barH = max(hb1 * step(uv.x, split), hb2 * step(split, uv.x));
+  float barV = max(vb1 * step(uv.y, split), vb2 * step(split, uv.y));
+  float bar = mix(barH, barV, orient) * on;
+  vec3 c = getColor(uv).rgb;
+  // directional blur smears the picture along the bar while it is on
+  vec4 bl = motionBlur(uv, orient > 0.5 ? vec2(0.0, 1.0) : vec2(1.0, 0.0), 0.06 * am);
+  c = mix(c, bl.rgb, bar * 0.55 * am);
+  // white bar pops over the picture
+  c = mix(c, vec3(0.97), bar * 0.9 * am);
+  // drop shadow trailing the bar
+  float shPos = orient > 0.5 ? uv.x : uv.y;
+  float shadow = 1.0 - smoothstep(thick * 0.5, thick * 0.5 + soft, abs(shPos - (pos + thick * 0.5 + 0.015)));
+  shadow *= on * (1.0 - bar);
+  c *= 1.0 - 0.35 * shadow * am;
+  // colour-negative invert flash on some beats
+  float inv = step(0.82, hash11(beat * 13.3 + 6.6)) * on;
+  c = mix(c, vec3(1.0) - c, inv * 0.9 * am);
+  // full-white flash frames punctuate the loop on other beats
+  float wf = step(0.86, hash11(beat * 17.1 + 8.8)) * step(local, 0.3);
+  c = mix(c, vec3(1.0), wf * am);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

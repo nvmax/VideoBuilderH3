@@ -10,11 +10,33 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  vec2 o = vec2(0.012 * amount / ratio, 0.012 * amount);
-    vec4 sum = vec4(0.0);
-    for (int bx = -2; bx <= 2; bx++) { for (int by = -2; by <= 2; by++) {
-      sum += getColor(fold(uv + vec2(float(bx) * o.x, float(by) * o.y)));
-    } }
-    c = (sum / 25.0).rgb;
-  return vec4(c, 1.0);
+  float A = amount;
+  // 2-second loop: the kernel shrinks to zero, then snaps back to max blur.
+  float phase = fract(time * 0.5);
+  float kernel = 0.085 * A * (1.0 - phase);
+  // One-directional reveal front: patches dissolve left to right.
+  float front = phase * 1.35 - 0.15;
+  float ahead = smoothstep(front - 0.25, front + 0.05, uv.x);
+  float k = kernel * (0.30 + 0.70 * ahead);
+  // Square-patch sampling: solid cells whose size is the live kernel.
+  float cellSz = max(k, 0.0015);
+  vec2 grid = vec2(ratio, 1.0) / cellSz;
+  vec2 cellId = floor(uv * grid);
+  vec2 cellC = (cellId + 0.5) / grid;
+  vec3 blk = getColor(fold(cellC)).rgb;
+  // Box blur inside each patch, radius shrinking with the kernel.
+  vec2 o = vec2(k * 0.35 / ratio, k * 0.35);
+  vec4 sum = vec4(0.0);
+  for (int bx = -2; bx <= 2; bx++) { for (int by = -2; by <= 2; by++) {
+    sum += getColor(fold(uv + vec2(float(bx) * o.x, float(by) * o.y)));
+  } }
+  vec3 boxc = (sum / 25.0).rgb;
+  // Blend cell solidness with the box blur; both vanish as the kernel closes.
+  float blkMix = smoothstep(0.0, 0.02, k);
+  c = mix(boxc, blk, blkMix * 0.75);
+  // Faint square grid seams while the patches are still big.
+  vec2 gf = fract(uv * grid);
+  float seam = smoothstep(0.06, 0.0, min(min(gf.x, 1.0 - gf.x), min(gf.y, 1.0 - gf.y)));
+  c = mix(c, c * 0.82, seam * blkMix * 0.5);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -9,7 +9,52 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  c = radialBlur(uv, vec2(0.5), 0.16 * amount).rgb;
-  return vec4(c, 1.0);
+  vec2 p = centred(uv);
+  float loopT = fract(time * 0.5);
+  // the blur direction runs a full circle with the package's keyframed stops
+  // (0->75->200->300->360 degrees), approximated by a wobbling full turn
+  float dirA = 6.2831853 * (loopT + 0.10 * sin(loopT * 12.5663706)
+                            + 0.05 * sin(loopT * 25.1327412));
+  vec2 dir = vec2(cos(dirA), sin(dirA));
+  // radial amounts pulse 0->35->0 and 63->0->23->0, each with a floor
+  float pulse1 = 0.25 + 0.75 * pow(max(0.0, sin(loopT * 3.14159265)), 2.0);
+  float pulse2 = 0.25 + 0.75 * max(exp(-pow((loopT - 0.18) / 0.16, 2.0)),
+                                   0.4 * exp(-pow((loopT - 0.72) / 0.14, 2.0)));
+  // MotionBlur3D scale pulses 0.3->1.1->1.0 across the loop
+  float sc = 0.3 + 0.8 * smoothstep(0.0, 0.35, loopT) - 0.1 * smoothstep(0.55, 0.85, loopT);
+  // layer rotations: -59->0 settle and 0->360 full spin
+  float rotA = -1.0297 * (1.0 - loopT);
+  float rotB = loopT * 6.2831853;
+  // position jitter stepping like the 348-sample jitter, opacity flicker
+  float jt = floor(time * 14.0);
+  vec2 jit = vec2(hash11(jt * 1.7 + 3.1) - 0.5, hash11(jt * 2.9 + 7.7) - 0.5) * 0.02 * A;
+  float fl = 0.7 + 0.3 * step(0.35, hash11(jt * 0.9 + 5.3));
+  // layer 1: radial smear that throbs, settled rotation, jittered position
+  vec3 sum1 = vec3(0.0);
+  for (int i = 0; i < 12; i++) {
+    float f = float(i) / 11.0;
+    vec2 sp = p * (1.0 - 0.11 * A * pulse1 * f * mix(1.0, sc, 0.3));
+    sp = sp + dir * (0.045 * A * pulse1 * f);
+    sp = rot2(sp, rotA) + jit;
+    sum1 += getColor(fold(uncentred(sp))).rgb * fl;
+  }
+  sum1 /= 12.0;
+  // layer 2: directional smear whose direction sweeps a full circle, spinning
+  vec3 sum2 = vec3(0.0);
+  for (int i = 0; i < 12; i++) {
+    float f = float(i) / 11.0;
+    vec2 sp = p + dir * (0.07 * A * pulse2 * (f - 0.5));
+    sp = rot2(sp, rotB);
+    sum2 += getColor(fold(uncentred(sp))).rgb;
+  }
+  sum2 /= 12.0;
+  vec3 c2 = mix(sum1, sum2, 0.5 * pulse2);
+  // glow threshold pulses around the bright areas
+  float th = 0.30 + 0.25 * sin(loopT * 12.5663706);
+  float gl = smoothstep(th, th + 0.35, luma(c2)) * A;
+  c2 += vec3(0.55, 0.75, 1.0) * gl * 0.5;
+  c = mix(c, c2, A);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

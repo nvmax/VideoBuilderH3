@@ -9,23 +9,49 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Coarse puzzle cells slide on their own rhythm while a slow liquid wobble runs
-  // underneath; each tile keeps a faint warm or cool tint and a seam, so the grid reads.
-  vec2 g = vec2(5.0, 4.0);
-  vec2 cell = floor(uv * g);
-  vec2 f = fract(uv * g);
-  float h1 = hash21(cell + 0.37);
-  float h2 = hash21(cell * 1.73 + 9.1);
-  float ph = time * 1.4;
-  vec2 sh = vec2(sin(ph + h1 * 6.2831), cos(ph * 0.83 + h2 * 6.2831)) * 0.045 * amount;
-  vec2 wob = vec2(vnoise((uv + 3.5 + vec2(time * 0.22, 0.0)) * 6.0),
-                  vnoise((uv + 7.3 + vec2(0.0, -time * 0.18)) * 6.0)) - 0.5;
-  vec2 suv = uv + sh + wob * 0.025 * amount;
+  float am = clamp(amount, 0.0, 1.0);
+  float t = fract(time / 3.0);
+  // stepped block sequence: twelve discrete steps over the three second loop
+  float steps = 12.0;
+  float s = floor(t * steps);
+  float local = fract(t * steps);
+  vec2 g = vec2(8.0, 6.0);
+  // growth priority: the top and left edges go first, checkerboard jitter per cell
+  vec2 cid = floor(uv * g);
+  float pri = (cid.x / (g.x - 1.0) + (1.0 - cid.y / (g.y - 1.0))) * 0.5;
+  float jitter = hash21(cid * 1.37 + 4.1);
+  float birth = floor(pri * (steps - 2.0) + jitter * 2.0);
+  float grown = step(birth, s);
+  float pop = ease(clamp(local * 3.0, 0.0, 1.0));
+  float m = grown * pop;
+  // deep glow: the block mask sampled on a ring gives a soft halo
+  float glow = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float a = float(i) * 0.7853982;
+    vec2 o = vec2(cos(a), sin(a)) * 0.035;
+    vec2 cid2 = floor((uv + o) * g);
+    float pri2 = (cid2.x / (g.x - 1.0) + (1.0 - cid2.y / (g.y - 1.0))) * 0.5;
+    float jitter2 = hash21(cid2 * 1.37 + 4.1);
+    float birth2 = floor(pri2 * (steps - 2.0) + jitter2 * 2.0);
+    glow += step(birth2, s) * pop;
+  }
+  glow /= 8.0;
+  // blown-out white flash near the end of the fill, then the loop wraps and
+  // snap-clears back to clean video
+  float flash = smoothstep(0.80, 0.94, t) * (1.0 - smoothstep(0.95, 1.0, t));
+  // the picture keeps a faint liquid wobble underneath the blocks
+  vec2 wob = vec2(vnoise(uv * 6.0 + vec2(time * 0.22, 0.0)), vnoise(uv * 6.0 + vec2(0.0, -time * 0.18))) - 0.5;
+  vec2 suv = uv + wob * 0.012 * am;
   vec3 c = getColor(fold(suv)).rgb;
-  vec3 tint = mix(vec3(1.05, 1.0, 0.94), vec3(0.94, 1.0, 1.06), h2);
-  c *= mix(vec3(1.0), tint, clamp(amount, 0.0, 1.0));
-  vec2 fe = min(f, 1.0 - f);
-  float seam = smoothstep(0.0, 0.06, min(fe.x, fe.y));
-  c *= mix(1.0, mix(0.85, 1.0, seam), clamp(amount, 0.0, 1.0));
+  // chroma distortion driven by the block mask and its glow
+  float off = (m + glow * 0.6) * 0.010 * am;
+  c.r = getColor(fold(suv + vec2(off, 0.0))).r;
+  c.b = getColor(fold(suv - vec2(off, 0.0))).b;
+  // checkerboard tint on the white fill: alternating cells read cool
+  float checker = mod(cid.x + cid.y, 2.0);
+  vec3 fillCol = mix(vec3(1.0), vec3(0.90, 0.96, 1.06), checker * 0.35);
+  c = mix(c, fillCol, clamp(m, 0.0, 1.0) * 0.92 * am);
+  c += fillCol * glow * 0.40 * am;
+  c = mix(c, vec3(1.0), flash * am);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

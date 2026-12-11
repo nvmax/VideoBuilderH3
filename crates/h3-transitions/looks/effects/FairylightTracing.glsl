@@ -17,26 +17,49 @@ uniform float size; // = 0.035 (0.012 .. 0.07)
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
   vec2 p = centred(uv);
-  for (int i = 0; i < 34; i++) {
-    float alive = step(float(i) + 0.5, float(count));
+  // The package spins two edge-traced layers around the picture: 0->1080 and
+  // 0->3240 degrees over the 3s comp, FindEdge outlines streaked into light
+  // traces by DirectionalBlurs, chalk texture over the top. The lights trace
+  // and spin instead of falling.
+  float lp = fract(time * (0.15 + fall * 2.0));
+  float ang1 = lp * 6.2831853 * 3.0 + sway * 0.35 * sin(lp * 6.2831853 * 7.0);
+  float ang2 = lp * 6.2831853 * 9.0 - sway * 0.25 * sin(lp * 6.2831853 * 5.0);
+  float taps = clamp(float(count) * 0.25, 3.0, 6.0);
+  vec3 trace = vec3(0.0);
+  // layer 1: three turns per loop, wide soft traces
+  for (int i = 0; i < 6; i++) {
     float fi = float(i);
-    float h1 = hash11(fi * 5.7 + 1.3);
-    float h2 = hash11(fi * 9.1 + 4.7);
-    float h3 = hash11(fi * 3.3 + 8.2);
-    float h4 = hash11(fi * 7.7 + 2.9);
-    float depth = h4;
-    float phase = fract(h2 + time * fall * (0.5 + depth));
-    float sway_x = sin(time * (0.6 + h3 * 1.4) + h4 * 20.0) * (0.04 + 0.1 * h2) * sway;
-    float x = (h1 * 2.0 - 1.0) * 0.52 * ratio + sway_x;
-    float y = -0.52 + phase * 1.04;
-    float sz = size * (0.55 + 0.9 * depth);
-    float spin = time * (2.0 * (0.5 + h3)) + h4 * 6.28;
-    vec2 q = rot2(p - vec2(x, y), spin);
-    float r = length(q);
-    float mask = exp(-r * r / (sz * sz * 0.45));
-    vec3 col = vec3(1.0, 0.9, 0.62);
-    float alpha = clamp(mask, 0.0, 1.0) * (0.55 + 0.45 * depth);
-    c += col * clamp(alpha, 0.0, 1.0) * alive;
+    float alive = step(fi + 0.5, taps);
+    float f = fi / 5.0 - 0.5;
+    vec2 pr = rot2(p, ang1);
+    float rl = max(length(pr), 0.0001);
+    vec2 dr = pr / rl;
+    vec2 tang = vec2(-dr.y, dr.x);
+    vec2 sp = pr + tang * (f * size * 3.2) + dr * (f * f * size * 0.9);
+    vec2 suv = sp / vec2(ratio, 1.0) + 0.5;
+    float e = edgeAt(suv, 0.0045);
+    float chalk = 0.6 + 0.4 * vnoise(sp * 42.0 + vec2(lp * 9.0, 0.0));
+    trace += vec3(1.0, 0.92, 0.72) * e * chalk * alive * max(0.0, 1.0 - abs(f) * 1.3);
   }
-  return vec4(c, 1.0);
+  trace /= 6.0;
+  // layer 2: nine turns per loop, tighter and whiter traces
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float alive = step(fi + 0.5, taps);
+    float f = fi / 5.0 - 0.5;
+    vec2 pr = rot2(p, ang2);
+    float rl = max(length(pr), 0.0001);
+    vec2 dr = pr / rl;
+    vec2 tang = vec2(-dr.y, dr.x);
+    vec2 sp = pr + tang * (f * size * 1.6) + dr * (f * f * size * 0.4);
+    vec2 suv = sp / vec2(ratio, 1.0) + 0.5;
+    float e = edgeAt(suv, 0.003);
+    float chalk = 0.6 + 0.4 * vnoise(sp * 60.0 - vec2(lp * 13.0, 0.0));
+    trace += vec3(1.0, 0.97, 0.88) * e * chalk * alive * max(0.0, 1.0 - abs(f) * 1.3);
+  }
+  trace /= 6.0;
+  // the traced vortex over the picture, plus a faint chalk grain over all
+  c += trace * 1.6;
+  c += vec3(0.9, 0.9, 0.85) * (vnoise(uv * 130.0 + lp * 4.0) - 0.5) * 0.06 * sway;
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

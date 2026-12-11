@@ -9,9 +9,86 @@
 uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float A = clamp(amount, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
-  float d = length(centred(uv));
-  float g = exp(-d * d / (0.5 * 0.5)) * (0.6 + 0.4 * sin(time * 0.6));
-  c += vec3(0.6, 0.5, 1.0) * clamp(g * amount, 0.0, 1.0);
+  vec2 p = centred(uv);
+  float r = length(p);
+  float at = atan(p.y, p.x);
+  // One-directional sequence over a fixed blue starfield with corner
+  // galaxies, hard-resetting each loop: ignite -> hold -> bloom into an
+  // edge-on disk with a horizontal flare -> expand -> diffuse into a cloud.
+  float loopT = fract(time * 0.3333);
+  // the static plate: tiny stars on a lattice plus orange-tan corner smudges
+  vec2 cell = floor(uv * vec2(ratio, 1.0) * 140.0);
+  float star = step(0.994, hash21(cell)) * (0.4 + 0.6 * hash21(cell + 7.0));
+  vec3 field = vec3(0.75, 0.85, 1.0) * star * 0.5;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float hx = hash11(fi * 4.3 + 0.7);
+    float hy = hash11(fi * 6.1 + 2.9);
+    vec2 gc = vec2(hx, hy) * 0.9 + 0.05;
+    vec2 gd = (uv - gc) * vec2(ratio, 1.0);
+    gd = rot2(gd, hx * 3.0);
+    float gsm = exp(-(gd.x * gd.x * 22.0 + gd.y * gd.y * 90.0));
+    field += vec3(0.85, 0.62, 0.42) * gsm * 0.35;
+  }
+  c += field * A;
+  // phase envelopes of the one-shot sequence
+  float ignite = smoothstep(0.0, 0.10, loopT);
+  float hold = smoothstep(0.10, 0.14, loopT) * (1.0 - smoothstep(0.24, 0.30, loopT));
+  float bloom = smoothstep(0.26, 0.42, loopT);
+  float expand = smoothstep(0.44, 0.68, loopT);
+  float diffuse = smoothstep(0.66, 0.92, loopT);
+  float vis = 1.0 - smoothstep(0.94, 1.0, loopT);
+  // CircleWipe progress 0->1 reveals from the centre outward
+  float wipeR = 0.15 + 1.1 * smoothstep(0.05, 0.55, loopT);
+  float wipe = smoothstep(wipeR, wipeR - 0.12, r);
+  // CCLens radius zoom 500->150 tightens the lens; convergence winds the arms
+  float lensZ = mix(1.5, 1.0, smoothstep(0.15, 0.6, loopT));
+  float wind = mix(3.2, 0.6, smoothstep(0.3, 0.9, loopT));
+  // turbulence size/quantity ramp displaces the cloud late in the loop
+  float turb = smoothstep(0.5, 0.95, loopT);
+  vec2 pt = p * lensZ + vec2(vnoise(p * 6.0 + loopT * 2.0) - 0.5,
+                             vnoise(p * 6.0 + 9.7 - loopT * 2.0) - 0.5) * 0.10 * turb;
+  float rt = length(pt);
+  float aq = atan(pt.y, pt.x);
+  // the igniting core point, charged during the hold
+  float coreR = 0.012 + 0.02 * ignite + 0.05 * bloom;
+  float core = exp(-rt * rt / (coreR * coreR + 0.0001)) * (1.0 + 0.5 * hold);
+  // edge-on spiral disk, tilted on a diagonal, arms winding as it converges
+  vec2 g = rot2(pt, 0.5);
+  g.y *= 3.2;
+  float diskR = 0.10 + 0.5 * bloom * (1.0 - 0.3 * diffuse);
+  float thin = 0.018 + 0.10 * expand;
+  float disk = exp(-(g.x * g.x) / (diskR * diskR + 0.0001))
+             * exp(-(g.y * g.y) / (thin * thin + 0.0001));
+  float arms = 0.55 + 0.45 * sin(aq * 2.0 - wind * log(rt + 0.02) * 6.0);
+  disk *= mix(1.0, arms, bloom * (1.0 - diffuse * 0.7));
+  // horizontal flare across the frame while the disk is fresh
+  float flare = exp(-abs(g.y) * 55.0) * exp(-abs(pt.x) * 1.2) * bloom * (1.0 - diffuse);
+  // radiating star streaks in the expand/diffuse phase
+  float streaks = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float fi = float(i);
+    float sa = hash11(fi * 5.3 + 1.7) * 6.2831853;
+    float sl = 0.25 + 0.75 * hash11(fi * 8.9 + 4.1);
+    float sw = 0.02 + 0.03 * hash11(fi * 3.7 + 6.3);
+    float da = abs(mod(aq - sa + 3.14159265, 6.2831853) - 3.14159265);
+    float wedge = exp(-da * da / (sw * sw + 0.00001));
+    float reach = smoothstep(sl, sl * 0.3, rt);
+    streaks += wedge * reach * (0.4 + 0.6 * hash11(fi * 7.1 + 2.2));
+  }
+  streaks *= expand * (0.5 + 0.5 * diffuse);
+  // the broad soft cloud the whole thing diffuses into
+  float cloudR = 0.12 + 0.75 * diffuse;
+  float cloud = exp(-rt * rt / (cloudR * cloudR + 0.0001));
+  // prism unwinds 181->0: the colour fringe relaxes as the loop runs
+  float prism = (1.0 - smoothstep(0.2, 0.85, loopT)) * 3.158;
+  vec3 gcol = vec3(0.0);
+  gcol += vec3(0.65, 0.85, 1.0) * (core * 1.4 + disk * 0.9 + cloud * 0.55);
+  gcol += vec3(1.0, 0.95, 0.85) * flare * 1.2;
+  gcol += vec3(0.9, 0.95, 1.0) * streaks * 0.5;
+  gcol += vec3(sin(prism), 0.0, cos(prism)) * (disk + cloud) * 0.15;
+  c += gcol * wipe * vis * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

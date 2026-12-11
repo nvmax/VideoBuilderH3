@@ -7,11 +7,64 @@
 
 // @param How strong the grade is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param How large the mold texture is
+uniform float size; // = 0.5 (0.0 .. 1.0)
+// @param How strong the texture overlay is
+uniform float strength; // = 1.0 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
+  float amt = clamp(amount, 0.0, 1.0);
+  float inten = clamp(strength, 0.0, 1.0);
+  float sz = clamp(size, 0.0, 1.0);
   vec3 c = getColor(uv).rgb;
+  // the purple/mold grade underneath, as before
   vec3 graded = applyLook(c, uv, 0.0, 0.0, -0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                         vec3(0.45, 0.1, 0.6), vec3(1.0, 1.0, 1.0), 0.55, 0.0, vec3(0.33, 0.33, 0.33), 0.0, 0.4);
-  c = mix(c, graded, amount);
+                         vec3(0.45, 0.1, 0.6), vec3(1.0, 1.0, 1.0), 0.55, 0.0,
+                         vec3(0.33, 0.33, 0.33), 0.0, 0.4);
+  c = mix(c, graded, amt);
+  // the animated overlay: a looping organic mold/CRT texture that repeats
+  // every ~1.5s like the package's clip, drifting and blurring while the
+  // frame strobes through colour phases with hard flicker cuts
+  float loopT = fract(time * 0.6667);
+  float fr = 3.0 + 6.0 * sz;
+  vec2 drift = vec2(loopT * 0.9, -loopT * 0.55);
+  float n1 = vnoise(uv * fr + drift * 2.0);
+  float n2 = vnoise(uv * fr * 2.7 - drift * 3.1 + 5.0);
+  float bloom = smoothstep(0.45, 0.75, n1 * 0.65 + n2 * 0.35);
+  // strobe through the phases: blue, green, sage, magenta, teal, with black
+  // beats between them, cut hard like the CRT clip
+  float beat = floor(loopT * 8.0);
+  float strobe = 0.55 + 0.45 * step(0.30, hash11(beat * 3.7 + 1.1));
+  float mBlue = 1.0 - step(0.5, beat);
+  float mGreen = step(0.5, beat) * (1.0 - step(2.5, beat));
+  float mSage = step(3.5, beat) * (1.0 - step(4.5, beat));
+  float mMag = step(5.5, beat) * (1.0 - step(6.5, beat));
+  float mTeal = step(6.5, beat);
+  vec3 phaseCol = vec3(0.0);
+  phaseCol += vec3(0.10, 0.22, 0.75) * mBlue;
+  phaseCol += vec3(0.10, 0.85, 0.30) * mGreen;
+  phaseCol += vec3(0.75, 0.85, 0.70) * mSage;
+  phaseCol += vec3(0.90, 0.30, 0.65) * mMag;
+  phaseCol += vec3(0.25, 0.80, 0.70) * mTeal;
+  vec3 col = phaseCol * bloom * strobe * inten;
+  // diagonal CRT-style light streak sweeping across the frame
+  float streakPos = fract(loopT * 2.0) * 1.2 - 0.6;
+  float streak = smoothstep(0.10, 0.0,
+      abs(dot(uv - 0.5, vec2(0.7071, -0.7071)) - streakPos * 0.5));
+  col += vec3(0.5, 0.9, 0.7) * streak * (mGreen + mBlue * 0.5 + 0.2)
+       * strobe * inten * (0.4 + 0.6 * sz);
+  // bokeh blobs: a green capsule with a white-hot core and a cool blue disc
+  vec2 b1 = (uv - vec2(0.72 + 0.05 * sin(loopT * 6.2831853), 0.30)) * vec2(ratio, 1.0);
+  float cap = exp(-(b1.x * b1.x) / (0.012 * 0.012) - (b1.y * b1.y) / (0.05 * 0.05));
+  col += vec3(0.4, 1.0, 0.55) * cap * (mGreen + 0.4) * strobe * inten;
+  col += vec3(1.0) * pow(cap, 3.0) * 0.6 * (mGreen + 0.2) * inten;
+  vec2 b2 = (uv - vec2(0.25, 0.75 + 0.04 * cos(loopT * 6.2831853))) * vec2(ratio, 1.0);
+  float blob = exp(-dot(b2, b2) / (0.03 * 0.03 * (0.5 + sz)));
+  col += vec3(0.5, 0.7, 1.0) * blob * mBlue * strobe * inten * 0.8;
+  // blend: the texture stains and lights the graded frame
+  c += col * 0.55;
+  c = mix(c, c * (0.35 + col), clamp(bloom * inten * 0.5, 0.0, 0.7));
+  // permanent faint mold so the grade never reads clean
+  c += vec3(0.35, 0.15, 0.5) * (n1 - 0.5) * 0.10 * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

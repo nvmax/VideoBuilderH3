@@ -7,9 +7,44 @@
 
 // @param How strong the blur is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param How fast the dizzy prism spin sweeps (loop length scales inversely)
+uniform float speed; // = 1.0 (0.2 .. 2.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  c = radialBlur(uv, vec2(0.5), 0.24 * amount).rgb;
-  return vec4(c, 1.0);
+  float am = clamp(amount, 0.0, 1.0);
+  float sp = clamp(speed, 0.2, 2.0);
+  // the dizzy sweep: 0 -> 164 deg -> hold -> 0 over a loop whose length
+  // follows the speed slider, exactly like the package's globalTransform
+  float t = fract(time * sp / 3.0);
+  float rise = smoothstep(0.0, 0.42, t);
+  float fall = smoothstep(0.62, 1.0, t);
+  float sweep = rise * (1.0 - fall);
+  float ang = sweep * 2.86234;
+  // defocus under the prism; the spin drags extra radial smear while it sweeps
+  float rad = 0.16 * am + 0.10 * am * sweep;
+  vec3 base = radialBlur(uv, vec2(0.5), rad).rgb;
+  // prism refraction: the picture rotated about the centre and split into
+  // three coloured copies that slide past each other as the angle sweeps
+  vec2 cen = vec2(0.5);
+  vec2 rp = uv - cen;
+  vec3 pris = vec3(0.0);
+  for (int ch = 0; ch < 3; ch++) {
+    float fc = float(ch);
+    float ca = ang * (1.0 + (fc - 1.0) * 0.10);
+    vec2 rr = rot2(rp, ca);
+    vec2 suv = cen + rr + vec2((fc - 1.0) * 0.014 * sweep, 0.0);
+    vec3 s = getColor(fold(suv)).rgb;
+    pris += s * (fc < 0.5 ? vec3(1.0, 0.0, 0.0) : (fc < 1.5 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0)));
+  }
+  // warm refracted flare streaks riding the rotation, with a floor so the
+  // prism reads even mid-sweep
+  vec2 rpR = rot2(rp, ang);
+  float streak = vnoise(rpR * 9.0 + vec2(0.0, time * 0.4));
+  pris += vec3(1.0, 0.62, 0.25) * smoothstep(0.70, 0.95, streak) * (0.15 + 0.85 * sweep) * 0.6;
+  // LumiMatting style soft matte: feathered radial threshold keeping the centre
+  float d0 = length(rp * vec2(ratio, 1.0));
+  float matte = 1.0 - smoothstep(0.20, 0.62, d0);
+  matte = matte * matte * (3.0 - 2.0 * matte);
+  vec3 c = mix(base, pris, clamp(matte, 0.0, 1.0) * am);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

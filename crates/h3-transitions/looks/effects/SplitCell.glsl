@@ -9,10 +9,67 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(4.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(3.0)) - 0.5);
-  float line = smoothstep(0.02, 0.02 * 0.4, min(gx, gy));
-  c = mix(c, vec3(1.0, 1.0, 1.0), line * amount);
+  float am = clamp(amount, 0.0, 1.0);
+  float t = fract(time / 3.0);
+  // phase weights: strips tear, snap into the quad tiling, then recombine
+  float wStrip = 1.0 - smoothstep(0.26, 0.36, t);
+  float wQuad = smoothstep(0.26, 0.36, t) * (1.0 - smoothstep(0.80, 0.90, t));
+  float wBack = smoothstep(0.80, 0.92, t);
+  // phase A: the picture tears into horizontal strips that slide sideways
+  float strips = 6.0;
+  float sid = floor(uv.y * strips);
+  float sh1 = hash11(sid * 3.7 + 1.1);
+  float sh2 = hash11(sid * 9.1 + 5.3);
+  float dir = sh1 > 0.5 ? 1.0 : -1.0;
+  float slide = dir * (0.05 + 0.10 * sh2) * ease(clamp(t / 0.30, 0.0, 1.0)) * am;
+  vec3 cA = getColor(fold(uv + vec2(slide, 0.0))).rgb;
+  float seamA = smoothstep(0.0, 0.02, fract(uv.y * strips));
+  cA *= mix(1.0, mix(0.55, 1.0, seamA), clamp(abs(slide) * 8.0, 0.0, 1.0));
+  // phase B/C: a 2x2 grid of four full duplicate copies, hard edges, each
+  // panel scaled, rotated and translated in pseudo-3D
+  vec2 lid = floor(uv * 2.0);
+  vec2 lp = fract(uv * 2.0);
+  float pid = lid.x + lid.y * 2.0;
+  float ph1 = hash11(pid * 4.3 + 0.9);
+  float ph2 = hash11(pid * 8.7 + 3.1);
+  float ph3 = hash11(pid * 6.1 + 7.7);
+  float qT = smoothstep(0.30, 0.75, t);
+  float back = ease(clamp((t - 0.80) / 0.16, 0.0, 1.0));
+  float act = qT * (1.0 - back);
+  vec2 pc = vec2(lid) * 0.5 + 0.25;
+  vec2 outward = normalize(pc - 0.5 + vec2(0.001));
+  float pang = (ph1 - 0.5) * 0.50 * act;
+  float pscl = 1.0 + (0.25 + 0.35 * ph2) * act;
+  vec2 tv = outward * (0.10 + 0.25 * ph3) * act;
+  vec2 lp2 = rot2(lp - 0.5, pang) * pscl + 0.5 + tv * 2.0;
+  vec3 cB = getColor(fold(lp2)).rgb;
+  // hard seams between the four panels, with a bright lip
+  float qd = min(abs(uv.x - 0.5), abs(uv.y - 0.5));
+  float seamB = (1.0 - smoothstep(0.002, 0.010, qd)) * wQuad;
+  float lipB = (1.0 - smoothstep(0.010, 0.022, qd)) * (1.0 - seamB) * wQuad;
+  vec3 c = mix(cA, cB, wQuad);
+  c = mix(c, vec3(0.02), seamB * 0.85 * am);
+  c = mix(c, vec3(0.95), lipB * 0.5 * am);
+  // fragments thrown off the edges during the throw
+  float fragT = smoothstep(0.55, 0.95, t);
+  for (int k = 0; k < 6; k++) {
+    float fk = float(k);
+    float fh1 = hash11(fk * 13.7 + 2.2);
+    float fh2 = hash11(fk * 5.1 + 8.8);
+    float side = step(0.5, fract(fh1 * 4.0));
+    vec2 fdir = side > 0.5 ? vec2(fh1 > 0.75 ? 1.0 : -1.0, 0.0) : vec2(0.0, fh1 > 0.75 ? 1.0 : -1.0);
+    vec2 fStart = fdir.x != 0.0 ? vec2(fdir.x > 0.0 ? 1.02 : -0.02, 0.15 + 0.70 * fh2) : vec2(0.15 + 0.70 * fh2, fdir.y > 0.0 ? 1.02 : -0.02);
+    vec2 fPos = fStart + fdir * fragT * 0.35;
+    vec2 fq = abs(uv - fPos) - vec2(0.045, 0.030);
+    float fd = length(max(fq, vec2(0.0))) + min(max(fq.x, fq.y), 0.0);
+    float fm = 1.0 - smoothstep(0.0, 0.006, fd);
+    vec3 fCol = getColor(fold(uv + fdir * fragT * 0.35)).rgb;
+    c = mix(c, fCol, fm * fragT * (1.0 - wBack) * am);
+  }
+  // white fade wash at the midpoint of the split
+  float wash = smoothstep(0.44, 0.52, t) * (1.0 - smoothstep(0.56, 0.66, t));
+  c = mix(c, vec3(1.0), wash * 0.75 * am);
+  // recombine back into the single original picture
+  c = mix(c, getColor(uv).rgb, wBack);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

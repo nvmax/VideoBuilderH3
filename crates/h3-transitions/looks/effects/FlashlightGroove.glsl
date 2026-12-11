@@ -10,7 +10,32 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float g = (0.5 + 0.5 * sin(time * 1.2)) * 0.6;
-  c += vec3(1.0, 0.95, 0.8) * clamp(g * amount, 0.0, 1.0);
+  float A = amount;
+  // 2.5-second loop, matching the 75-frame alpha-mask sequence at 30 fps.
+  float phase = fract(time / 2.5);
+  // The spot enters from the left edge and slides rightward along the midline.
+  float sweep = smoothstep(0.08, 0.62, phase);
+  vec2 spot = vec2(mix(-0.12, 0.86, sweep), 0.5 + 0.05 * sin(phase * 12.566));
+  vec2 d = (uv - spot) * vec2(ratio, 1.0);
+  float dist = length(d);
+  // Radius pulses, dips off and snaps back on near the middle of the loop.
+  float pulse = exp(-pow((phase - 0.60) / 0.055, 2.0));
+  float offDip = exp(-pow((phase - 0.585) / 0.03, 2.0));
+  float rad = 0.17 * (1.0 - 0.55 * pulse);
+  // Rapid expansion to a full-frame reveal at the loop point.
+  float expand = smoothstep(0.82, 0.985, phase);
+  rad = mix(rad, 1.35, expand);
+  // Feathered flashlight disc: soft halo plus a hotter core.
+  float halo = exp(-dist * dist / (rad * rad * 0.55));
+  float core = exp(-dist * dist / (rad * rad * 0.12));
+  float spotAmt = clamp(halo * 0.75 + core * 0.9, 0.0, 1.0) * (1.0 - 0.9 * offDip);
+  // The pulse blows the spot to full white and back on.
+  vec3 lightCol = mix(vec3(1.0, 0.93, 0.78), vec3(1.0), pulse);
+  c = mix(c, c * 1.45 + lightCol * 0.35, spotAmt * A);
+  c += lightCol * (halo * 0.30 + core * 0.25) * A * (0.6 + 0.4 * pulse);
+  // Full reveal: the whole frame flips bright as the disc swallows it.
+  c = mix(c, vec3(1.0), expand * expand * 0.85 * A);
+  // Baseline floor so a faint groove glow is always present.
+  c += vec3(0.10, 0.085, 0.06) * (0.5 + 0.5 * sin(time * 1.2)) * A * 0.35;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

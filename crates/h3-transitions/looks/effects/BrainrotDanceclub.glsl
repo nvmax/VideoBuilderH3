@@ -10,36 +10,54 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   float A = clamp(amount, 0.0, 1.0);
-  float t = time;
-  // clean high-res base - the calm "cover" look carries no pixel grid
   vec3 c = getColor(uv).rgb;
-
-  // "brainrot" beat envelope: minimum at t~0.45 so the sampled frame is calm,
-  // surging on the beat to drive the pixelation + danceclub colour accents
-  float beatEnv = 0.5 + 0.5 * sin(t * 2.4 + 3.63);
-  beatEnv = beatEnv * beatEnv;
-  float rot = A * beatEnv;
-
-  // coarse pixel flatten + pink/cyan pops, mixed in by the beat only
-  vec2 K = vec2(ratio, 1.0) * 10.0;
-  vec2 cell = floor(uv * K);
-  vec3 pc = getColor((cell + 0.5) / K).rgb;
-  float beat = floor(t * 2.4);
-  float pop = step(0.86, hash21(cell * 1.3 + beat * 3.7 + 11.0));
-  vec3 accent = mix(vec3(1.0, 0.35, 0.72), vec3(0.3, 0.85, 1.0),
-                    step(0.5, hash21(cell * 2.1 + beat * 1.9 + 5.0)));
-  pc = mix(pc, accent, pop * 0.9);
-  c = mix(c, pc, rot);
-
-  // one delicate twinkling star glint - the constant signature, present on
-  // the calm frame too (matches CapCut's single soft glint)
-  vec2 sc = vec2(0.62, 0.40);
-  vec2 sq = (uv - sc) * vec2(ratio, 1.0);
-  float tw = 0.55 + 0.45 * sin(t * 2.0 + 1.0);
-  float rays = pow(max(0.0, 1.0 - abs(sq.x) * 16.0), 3.0)
-             + pow(max(0.0, 1.0 - abs(sq.y) * 16.0), 3.0);
-  float glint = (rays * 0.35 + exp(-dot(sq, sq) * 700.0)) * tw;
-  c += vec3(1.0, 0.98, 0.94) * glint * 0.30 * A;
-
+  vec2 p = centred(uv);
+  // The package is a 90-frame looping comp: blue four-point diamond stars and
+  // white dots hold fixed anchors around the centre, twinkle in place and are
+  // composited over the footage through distort blur, radial blur and glow.
+  // No pixelation and no beat envelope - the field simply shimmers.
+  float loopT = fract(time * 0.3333);
+  vec3 spark = vec3(0.0);
+  // three slightly different zooms of the same field average into the
+  // radial/distort blur the package runs over the sparkle layer
+  for (int pass = 0; pass < 3; pass++) {
+    float z = 1.0 + (float(pass) - 1.0) * 0.045 * A;
+    vec2 q = p * z;
+    for (int i = 0; i < 24; i++) {
+      float fi = float(i);
+      float h1 = hash11(fi * 5.7 + 1.3);
+      float h2 = hash11(fi * 9.1 + 4.7);
+      float h3 = hash11(fi * 3.3 + 8.2);
+      float h4 = hash11(fi * 7.7 + 2.9);
+      // fixed anchor on a ring, drifting slowly around the centre
+      float dir = sign(h4 - 0.5);
+      float ang = h1 * 6.2831853 + loopT * 6.2831853 * dir * (0.4 + 0.6 * h2);
+      float rad = 0.16 + 0.34 * h2;
+      vec2 anch = vec2(cos(ang), sin(ang)) * rad;
+      // twinkle: each anchor flashes in place on its own beat of the loop,
+      // with a floor so the field never fully goes dark
+      float ph = fract(h3 + loopT * (1.5 + 2.5 * h2));
+      float tw = pow(max(0.0, sin(3.14159265 * ph)), 3.0);
+      tw = max(tw, 0.22);
+      vec2 d = q - anch;
+      float r = length(d);
+      float sz = (0.018 + 0.05 * h3) * (0.65 + 0.7 * tw);
+      float isDot = step(0.74, h1);
+      // four-point diamond star with white core and cross flare
+      float dia = max(0.0, 1.0 - (abs(d.x) + abs(d.y)) / sz);
+      float rays = pow(max(0.0, 1.0 - abs(d.x) / (sz * 2.4)), 3.0)
+                 + pow(max(0.0, 1.0 - abs(d.y) / (sz * 2.4)), 3.0);
+      float core = exp(-r * r / (sz * sz * 0.10 + 0.0001));
+      float halo = exp(-r * r / (sz * sz * 3.0 + 0.0001));
+      float star = dia * dia * 0.9 + rays * 0.30 + core;
+      float dotm = core * 1.5 + halo * 0.35;
+      vec3 col = mix(vec3(0.16, 0.28, 1.0), vec3(0.95, 0.97, 1.0), isDot);
+      spark += col * mix(star, dotm, isDot) * tw * (0.45 + 0.55 * h2);
+    }
+  }
+  spark /= 3.0;
+  // glow pass: the sparkle layer lifts the whole frame where it burns
+  c += spark * A;
+  c += vec3(0.5, 0.6, 1.0) * luma(spark) * 0.35 * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

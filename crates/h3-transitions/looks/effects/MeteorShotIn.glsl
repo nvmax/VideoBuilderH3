@@ -9,41 +9,59 @@
 uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  // Warm near-black stage + vignette.
-  float d0 = length(uv - 0.5);
   vec3 c = getColor(uv).rgb;
-  c = mix(c, vec3(0.06, 0.025, 0.012), 0.6 * amount);
-  c *= 1.0 - 0.45 * smoothstep(0.24, 0.75, d0) * amount;
-
-  // Meteor head slightly above centre, bobbing as it streaks.
-  float headY = 0.58 + 0.05 * sin(time * 1.4);
+  float A = amount;
+  // 1.8-second loop: the 54-frame meteor sequence at 30 fps.
+  float phase = fract(time / 1.8);
+  // Warm near-black stage + vignette.
+  float d0 = length(centred(uv));
+  c = mix(c, vec3(0.06, 0.025, 0.012), 0.6 * A);
+  c *= 1.0 - 0.45 * smoothstep(0.24, 0.75, d0) * A;
+  // The meteor descends toward the camera and grows larger along the loop.
+  float desc = phase * phase * (3.0 - 2.0 * phase);
+  float headY = mix(0.20, 0.56, desc);
+  float r = mix(0.045, 0.40, pow(phase, 1.4));
   vec2 p = centred(uv) - vec2(0.0, headY - 0.5);
   float d = length(p);
-  float r = 0.15;
-
-  // Turbulent fire surface.
-  float n1 = vnoise((p + 3.5) * 13.0 + vec2(0.0, time * 1.6));
-  float n2 = vnoise((p + 3.5) * 29.0 - vec2(time * 2.1, 0.0));
+  // Turbulent fire surface, white-hot core, orange corona.
+  vec2 np = p / max(r, 0.02);
+  float n1 = vnoise((np + 3.5) * 6.0 + vec2(0.0, time * 1.6));
+  float n2 = vnoise((np + 3.5) * 14.0 - vec2(time * 2.1, 0.0));
   float fire = n1 * 0.65 + n2 * 0.35;
-
-  float core = 1.0 - smoothstep(r * 0.55, r, d + (fire - 0.5) * 0.05);
+  float core = 1.0 - smoothstep(r * 0.55, r, d + (fire - 0.5) * r * 0.35);
   vec3 ballC = mix(vec3(0.5, 0.07, 0.0), vec3(1.0, 0.45, 0.05), fire);
-  ballC = mix(ballC, vec3(1.0, 0.94, 0.78), 1.0 - smoothstep(0.0, 0.085, d));
-  c += ballC * core * (0.75 + 0.25 * fire) * amount;
-
-  // Soft orange halo bleeding into the dark.
-  c += vec3(1.0, 0.42, 0.09) * (1.0 - smoothstep(0.0, 0.45, d)) * 0.4 * amount
+  ballC = mix(ballC, vec3(1.0, 0.94, 0.78), 1.0 - smoothstep(0.0, r * 0.55, d));
+  c += ballC * core * (0.75 + 0.25 * fire) * A;
+  // Soft orange corona halo bleeding into the dark.
+  c += vec3(1.0, 0.42, 0.09) * (1.0 - smoothstep(0.0, r * 3.0, d)) * 0.4 * A
      * (0.7 + 0.3 * sin(time * 3.1));
-
-  // Vertical trail above the head (implied downward motion), flickering.
+  // Tail always points up, shortening as the head dominates.
   float along = p.y;
   float perp = abs(p.x);
-  float flick = 0.55 + 0.45 * vnoise(vec2(along * 9.0, time * 3.5));
-  float trail = (1.0 - smoothstep(0.0, 0.09, perp)) * (1.0 - smoothstep(0.02, 0.6, along)) * step(0.0, along);
-  c += vec3(1.0, 0.6, 0.2) * trail * flick * 0.7 * amount;
-
-  // Ambient warm flare from the fireball.
-  c += vec3(0.55, 0.2, 0.05) * (1.0 - smoothstep(0.15, 0.95, d0)) * 0.25 * amount;
-
+  float flick = 0.55 + 0.45 * vnoise(vec2(along * 9.0 / max(r, 0.05), time * 3.5));
+  float trailLen = r * mix(4.0, 1.6, desc);
+  float trail = (1.0 - smoothstep(0.0, r * 0.6, perp))
+              * (1.0 - smoothstep(0.0, trailLen, along)) * step(0.0, along);
+  c += vec3(1.0, 0.6, 0.2) * trail * flick * 0.7 * A;
+  // Horizontal prism lens flare develops through the middle of the loop.
+  float flareOn = smoothstep(0.40, 0.72, phase) * (1.0 - smoothstep(0.90, 1.0, phase));
+  float fy = uv.y - headY;
+  float streak = exp(-fy * fy / 0.0009) * smoothstep(0.9, 0.2, abs(uv.x - 0.5));
+  vec3 prism;
+  prism.r = exp(-pow((fy + 0.004) / 0.0016, 2.0));
+  prism.g = exp(-pow(fy / 0.0016, 2.0));
+  prism.b = exp(-pow((fy - 0.004) / 0.0016, 2.0));
+  prism *= smoothstep(0.85, 0.15, abs(uv.x - 0.5));
+  c += (vec3(1.0, 0.95, 0.85) * streak * 0.5 + prism * 0.35) * flareOn * A;
+  // Impact radial burst at frame 43 of 54 (phase ~0.80).
+  float burst = exp(-pow((phase - 0.80) / 0.05, 2.0));
+  float ba = atan(p.y, p.x);
+  float rays = 0.5 + 0.5 * sin(ba * 12.0 + phase * 40.0);
+  float ringR = r * (1.0 + 3.0 * burst);
+  float ring = exp(-pow((d - ringR) / (r * 0.5 + 0.02), 2.0));
+  c += vec3(1.0, 0.8, 0.5) * (rays * ring * 0.8 + ring * 0.4) * burst * A;
+  // Exposure whiteout over frames 48-53, cutting back to the tiny meteor.
+  float whiteOut = smoothstep(0.885, 0.945, phase) * (1.0 - smoothstep(0.985, 1.0, phase));
+  c = mix(c, vec3(1.0), whiteOut * A);
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

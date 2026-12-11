@@ -14,18 +14,8 @@ vec4 effect(vec2 uv) {
   // Somber Hip-hop: a cold, faded, matte wash - desaturated blue-teal, lifted
   // blacks, milky highlights and grain, like the CapCut frame.
   vec3 graded = applyLook(c, uv,
-      0.0,      // exposure
-      0.12,     // contrast: a gentle wash, not punchy
-     -0.55,     // saturation: nearly monochrome
-     -0.45,     // temperature: cool
-      0.10,     // tint: a touch of magenta into the cool
-      0.0,      // highlights
-      0.18,     // shadows: lifted into matte grey
-      0.30,     // fade: milky blacks
-      1.0,      // gamma
-      vec3(0.0), vec3(1.0), 0.0, 0.0, vec3(0.33),
-      0.35,     // vignette
-      0.45);    // grain
+      0.0, 0.12, -0.55, -0.45, 0.10, 0.0, 0.18, 0.30, 1.0,
+      vec3(0.0), vec3(1.0), 0.0, 0.0, vec3(0.33), 0.35, 0.45);
   c = mix(c, graded, amt);
   // Soft haze: blend a blurred copy so the whole frame reads smoky.
   vec3 haze = blurDisc(uv, 0.02 * amt).rgb;
@@ -34,5 +24,51 @@ vec4 effect(vec2 uv) {
   c = mix(c, c * vec3(0.86, 0.94, 1.02), 0.5 * amt);
   float g = hash21(floor(uv * vec2(ratio, 1.0) * 300.0) + floor(time * 18.0) * 53.0);
   c += (g - 0.5) * 0.09 * amt;
+  // strict-monochrome dust field: fine white specks drift and twinkle
+  for (int i = 0; i < 36; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 5.7 + 1.3);
+    float h2 = hash11(fi * 9.1 + 4.7);
+    float h3 = hash11(fi * 3.3 + 8.2);
+    float h4 = hash11(fi * 7.7 + 2.9);
+    vec2 pos = vec2(h1, h2) + vec2(time * (0.010 + 0.020 * h3), -time * (0.008 + 0.016 * h4));
+    pos = fold(pos);
+    vec2 d = (uv - pos) * vec2(ratio, 1.0);
+    float tw = 0.35 + 0.65 * pow(max(0.0, sin(time * (1.5 + 3.0 * h3) + h4 * 20.0)), 2.0);
+    float speck = exp(-dot(d, d) / (0.0035 * 0.0035 * (0.5 + h2)));
+    c += vec3(0.9) * speck * tw * amt;
+  }
+  // short diagonal light streaks / scratches sweeping across
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 4.1 + 2.3);
+    float h2 = hash11(fi * 6.7 + 5.9);
+    float sweep = fract(time * (0.25 + 0.20 * h1) + h2);
+    float win = smoothstep(0.0, 0.10, sweep) * (1.0 - smoothstep(0.45, 0.60, sweep));
+    vec2 sp = vec2(sweep, 0.5 + (h1 - 0.5) * 0.6);
+    vec2 d = uv - sp;
+    float along = dot(d, vec2(0.82, 0.57));
+    float perp = dot(d, vec2(-0.57, 0.82));
+    float seg = smoothstep(0.16, 0.0, abs(along)) * smoothstep(0.004, 0.0, abs(perp));
+    c += vec3(0.85) * seg * win * amt;
+  }
+  // on the beat a hard white flash fires...
+  float bt = fract(time * 0.9);
+  float flash = exp(-bt * 9.0);
+  float bt2 = fract(bt + 0.5);
+  flash += 0.55 * exp(-bt2 * 11.0) * step(0.5, bt);
+  c = mix(c, vec3(1.0), clamp(flash, 0.0, 1.0) * 0.92 * amt);
+  // ...followed by a smoky light-leak/flare from the top-right corner that
+  // decays back to the dark field
+  float leak = smoothstep(0.05, 0.18, bt) * exp(-max(bt - 0.18, 0.0) * 2.6);
+  vec2 lc = (uv - vec2(0.94, 0.88)) * vec2(ratio, 1.0);
+  float lr = length(lc);
+  float smoke = 0.55 + 0.45 * vnoise(uv * 7.0 + vec2(time * 0.5, time * 0.3));
+  float leakF = exp(-lr * lr / (0.02 + 0.10 * leak)) * smoke;
+  c += vec3(1.0, 0.98, 0.94) * leakF * leak * 1.1 * amt;
+  // horizontal streak lines riding the leak across the frame
+  float bars = smoothstep(0.02, 0.0, abs(uv.y - 0.72))
+             + smoothstep(0.015, 0.0, abs(uv.y - 0.60));
+  c += vec3(1.0) * bars * leak * 0.35 * (1.0 - uv.x) * amt;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

@@ -10,11 +10,35 @@ uniform float amount; // = 0.9 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  float gx = abs(fract(uv.x * float(3.0)) - 0.5);
-  float gy = abs(fract(uv.y * float(2.0)) - 0.5);
-  float border = smoothstep(0.02, 0.02 * 0.35, min(gx, gy));
-  float cell = hash21(vec2(floor(uv.x * float(3.0)), floor(uv.y * float(2.0))));
-  c = mix(c, vec3(0.03), border * amount);
-  c = mix(c, c * vec3(1.0, 1.0, 1.0) * (0.85 + 0.3 * cell), (1.0 - border) * amount * 0.4);
+  float A = amount;
+  // 1.2-second loop: the panels build over the first ~0.9 s, then hold clean.
+  float phase = fract(time / 1.2);
+  // Five vertical strips; each wipes in left to right on a stagger.
+  float strips = 5.0;
+  float sx = uv.x * strips;
+  float strip = floor(sx);
+  float localX = fract(sx);
+  float start = strip * 0.10;
+  float reveal = smoothstep(start, start + 0.38, phase);
+  // The strip wipes in from its left edge; the exposure ramps from black.
+  float wipe = mix(1.0 - smoothstep(reveal - 0.08, reveal + 0.08, localX), 1.0, step(0.96, reveal));
+  float ramp = smoothstep(0.0, 0.5, reveal) * wipe;
+  // Directional blur streak riding the reveal edge of the strip.
+  float edgeD = localX - reveal;
+  float streak = exp(-edgeD * edgeD / 0.0036) * step(0.001, reveal)
+               * (1.0 - smoothstep(0.98, 1.0, reveal));
+  // The strip also slides slightly into place while it reveals.
+  float slideY = (1.0 - reveal) * 0.04 * (mod(strip, 2.0) * 2.0 - 1.0);
+  vec2 suv = uv + vec2(streak * 0.045 / ratio, slideY);
+  vec3 sc = motionBlur(suv, vec2(1.0, 0.0), streak * 0.06).rgb;
+  c = mix(c, sc, streak * 0.8);
+  c *= ramp;
+  // Black gaps between panels while the build is live, dissolving after.
+  float seam = smoothstep(0.035, 0.0, min(localX, 1.0 - localX));
+  float seamFade = 1.0 - smoothstep(0.72, 0.92, phase);
+  c = mix(c, vec3(0.02), seam * seamFade * A);
+  // Per-panel brightness flicker during the build, settling on the hold.
+  float cell = hash21(vec2(strip, 3.7));
+  c *= 1.0 + (cell - 0.5) * 0.5 * reveal * seamFade * A;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

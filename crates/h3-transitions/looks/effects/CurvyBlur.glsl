@@ -7,9 +7,59 @@
 
 // @param How strong the blur is
 uniform float amount; // = 0.8 (0.0 .. 1.0)
+// @param How curvy the spiral blur winds
+uniform float rotate; // = 1.0 (0.0 .. 2.0)
+// @param Horizontal shift of the blur centre
+uniform float shiftX; // = 0.37 (0.0 .. 1.0)
+// @param Vertical shift of the blur centre
+uniform float shiftY; // = 0.42 (0.0 .. 1.0)
+// @param How fast the blur decays across the loop
+uniform float speed; // = 0.33 (0.05 .. 1.0)
 
 vec4 effect(vec2 uv) {
-  vec3 c = getColor(uv).rgb;
-  c = radialBlur(uv, vec2(0.5), 0.16 * amount).rgb;
-  return vec4(c, 1.0);
+  float A = clamp(amount, 0.0, 1.0);
+  float loopT = fract(time * speed);
+  // Keyframed decay across the loop: the two spiral blur layers fade out
+  // (BCC3Spiral_Blur 29->0 and 76->0) while the transform settles
+  // (scale 1.3->1, rotation 19->0 degrees), each with a floor so the blur
+  // never sits perfectly still like the old constant radial blur did.
+  float d1 = 0.30 + 0.70 * exp(-loopT * 3.5);
+  float d2 = 0.22 + 0.78 * (1.0 - loopT) * (1.0 - loopT);
+  float zoomSettle = 1.0 + 0.30 * exp(-loopT * 4.0);
+  float rotSettle = 0.3316 * exp(-loopT * 3.0);
+  vec2 centre = vec2(0.5) + vec2((shiftX - 0.5) * 0.16, (shiftY - 0.5) * 0.16);
+  vec2 p0 = (uv - centre) * vec2(ratio, 1.0);
+  float r0 = length(p0);
+  float a0 = atan(p0.y, p0.x);
+  // layer 1: the main spiral - samples sweep around the centre as the radius
+  // grows, the way the package's curvy motion path does
+  float amt1 = 0.16 * A * d1;
+  float tw1 = rotate * (2.0 + 6.0 * A) * d1;
+  vec3 sum1 = vec3(0.0);
+  for (int i = 0; i < 14; i++) {
+    float f = float(i) / 13.0;
+    float ang = a0 + tw1 * f;
+    float rr = r0 * zoomSettle * (1.0 - 1.8 * amt1 * f);
+    vec2 sp = vec2(cos(ang), sin(ang)) * rr;
+    vec2 suv = centre + rot2(sp, rotSettle) / vec2(ratio, 1.0);
+    sum1 += getColor(fold(suv)).rgb;
+  }
+  sum1 /= 14.0;
+  // layer 2: a second, tighter spiral winding the other way, decaying faster
+  float amt2 = 0.10 * A * d2;
+  float tw2 = -rotate * (3.0 + 5.0 * A) * d2;
+  vec3 sum2 = vec3(0.0);
+  for (int i = 0; i < 14; i++) {
+    float f = float(i) / 13.0;
+    float ang = a0 + tw2 * f;
+    float rr = r0 * (1.0 - 2.2 * amt2 * f);
+    vec2 sp = vec2(cos(ang), sin(ang)) * rr;
+    vec2 suv = centre + sp / vec2(ratio, 1.0);
+    sum2 += getColor(fold(suv)).rgb;
+  }
+  sum2 /= 14.0;
+  vec3 c = mix(sum1, sum2, 0.45 * d2);
+  // luminance-style lift so the blurred frame keeps its body
+  c = mix(c, c * 1.12, 0.35 * A * d1);
+  return vec4(clamp(c, 0.0, 1.0), 1.0);
 }

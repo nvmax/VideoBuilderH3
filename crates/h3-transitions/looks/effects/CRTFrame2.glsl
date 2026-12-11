@@ -10,28 +10,24 @@ uniform float amount; // = 0.8 (0.0 .. 1.0)
 
 vec4 effect(vec2 uv) {
   vec3 c = getColor(uv).rgb;
-  // phosphor bloom on highlights
-  vec4 bloom = blurDisc(uv, 0.022);
-  c += max(bloom.rgb - vec3(0.55), vec3(0.0)) * 0.55 * amount;
-  // CRT scanlines
-  float sl = 0.5 + 0.5 * sin(uv.y * 690.0);
-  c *= 1.0 - 0.09 * amount * sl;
-  // rolling scan bar (always moving)
-  float roll = fract(uv.y * 0.6 - time * 0.35);
-  c += vec3(0.045, 0.055, 0.055) * (1.0 - smoothstep(0.0, 0.18, abs(roll - 0.5))) * amount;
-  // overlay graphics in centred space
+  float am = clamp(amount, 0.0, 1.0);
+  // CRT tube texture stays: faint scanlines and a vignette, no rolling bar
+  float sl = 0.5 + 0.5 * sin(uv.y * 620.0);
+  c *= 1.0 - 0.07 * am * sl;
   vec2 p = centred(uv);
   vec2 hb = vec2(ratio, 1.0) * 0.5;
-  float inset = 0.055;
+  float inset = 0.06;
   float w = 0.011;
   float bx = hb.x - inset;
   float by = hb.y - inset;
-  // thin rounded inset border
-  vec2 q = abs(p) - (hb - vec2(inset));
-  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 0.03;
-  float bord = 1.0 - smoothstep(0.004, 0.011, abs(sd));
-  // four white L-shaped corner brackets
+  // the viewfinder HUD pulses hue and brightness cyan -> green -> blue -> teal
+  // on a three second loop, with a baseline floor so it never goes dark
+  float pulse = time * 2.0943951;
+  float hue = 0.47 + 0.16 * sin(pulse) + 0.05 * sin(pulse * 2.0 + 1.3);
+  float bri = 0.72 + 0.28 * sin(pulse * 1.5 + 0.7);
+  vec3 hudCol = hsv2rgb(vec3(fract(hue), 0.75, bri));
   float ov = 0.0;
+  // four corner brackets, frozen geometry
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
     float sx = step(0.5, mod(fi, 2.0)) * 2.0 - 1.0;
@@ -41,36 +37,67 @@ vec4 effect(vec2 uv) {
     vec2 ba = vec2(-sx * 0.10, 0.0);
     float h1 = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
     float s1 = length(pa - ba * h1);
-    vec2 pb = p - corner;
     vec2 bb = vec2(0.0, -sy * 0.09);
-    float h2 = clamp(dot(pb, bb) / dot(bb, bb), 0.0, 1.0);
-    float s2 = length(pb - bb * h2);
+    float h2 = clamp(dot(pa, bb) / dot(bb, bb), 0.0, 1.0);
+    float s2 = length(pa - bb * h2);
     ov = max(ov, 1.0 - smoothstep(w * 0.55, w, min(s1, s2)));
   }
-  // side tabs at mid-left and mid-right
-  for (int k = 0; k < 2; k++) {
-    float sx = float(k) * 2.0 - 1.0;
-    vec2 a = vec2(sx * (bx - 0.018), -0.07);
-    vec2 b2 = vec2(sx * (bx - 0.018), 0.07);
-    vec2 pa = p - a;
-    vec2 ba = b2 - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    ov = max(ov, 1.0 - smoothstep(w * 0.55, w, length(pa - ba * h)));
-  }
-  // small readout dashes at bottom-centre
-  for (int k = 0; k < 2; k++) {
+  // battery icon near the top: outline, terminal nub, charging bars that blink
+  vec2 bpos = vec2(-0.16, by - 0.055);
+  vec2 bq = abs(p - bpos) - vec2(0.052, 0.026);
+  float bsd = length(max(bq, vec2(0.0))) + min(max(bq.x, bq.y), 0.0);
+  float bbody = 1.0 - smoothstep(0.0, 0.008, abs(bsd));
+  vec2 nq = abs(p - (bpos + vec2(0.060, 0.0))) - vec2(0.008, 0.012);
+  float nd = length(max(nq, vec2(0.0))) + min(max(nq.x, nq.y), 0.0);
+  float nub = 1.0 - smoothstep(0.0, 0.008, abs(nd));
+  float charge = fract(time * 0.9);
+  float bars = 0.0;
+  for (int k = 0; k < 3; k++) {
     float fk = float(k);
-    vec2 a = vec2(-0.062 + fk * 0.072, -by + 0.030);
-    vec2 b2 = a + vec2(0.050, 0.0);
-    vec2 pa = p - a;
-    vec2 ba = b2 - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-    ov = max(ov, 1.0 - smoothstep(w * 0.5, w, length(pa - ba * h)));
+    vec2 a = bpos + vec2(-0.036 + fk * 0.030, 0.0);
+    vec2 q = abs(p - a) - vec2(0.010, 0.016);
+    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+    float cell = 1.0 - smoothstep(0.0, 0.006, abs(d));
+    bars = max(bars, cell * step(fk + 0.5, charge * 3.0));
   }
-  float white = clamp(max(ov, bord), 0.0, 1.0);
-  c = mix(c, vec3(0.96, 0.97, 0.97), white * amount);
+  ov = max(ov, max(bbody, max(nub, bars)));
+  // central autofocus square, dashed, with a blinking centre dot
+  vec2 aq = abs(p) - vec2(0.085, 0.065);
+  float dash = step(0.5, fract((p.x + p.y) * 26.0));
+  float afEdge = 1.0 - smoothstep(0.0, 0.007, abs(length(max(aq, vec2(0.0))) + min(max(aq.x, aq.y), 0.0)));
+  ov = max(ov, afEdge * (0.35 + 0.65 * dash));
+  float dotBlink = 0.4 + 0.6 * step(0.5, fract(time * 1.6 + 0.25));
+  float cd = length(p);
+  ov = max(ov, (1.0 - smoothstep(0.006, 0.012, cd)) * dotBlink);
+  // bottom text strip: an exposure tick scale plus blocky glyph groups
+  // standing in for AUTO WB / 250 / 2.8 / AUTO ISO
+  float ty = -by + 0.045;
+  float ticks = 0.0;
+  for (int k = 0; k < 9; k++) {
+    float fk = float(k);
+    vec2 a = vec2(-0.075 + fk * 0.019, ty + 0.028);
+    vec2 q = abs(p - a) - vec2(0.0022, 0.010);
+    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+    ticks = max(ticks, 1.0 - smoothstep(0.0, 0.004, abs(d)));
+  }
+  ov = max(ov, ticks);
+  float glyphs = 0.0;
+  for (int k = 0; k < 14; k++) {
+    float fk = float(k);
+    float gx = -0.30 + fk * 0.046;
+    float row = step(0.5, mod(fk, 2.0));
+    vec2 a = vec2(gx, ty + row * 0.020);
+    vec2 q = abs(p - a) - vec2(0.014, 0.006);
+    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+    glyphs = max(glyphs, 1.0 - smoothstep(0.0, 0.004, abs(d)));
+  }
+  ov = max(ov, glyphs);
+  float white = clamp(ov, 0.0, 1.0);
+  c = mix(c, hudCol, white * am);
+  // phosphor glow so the HUD reads as lit line art over the picture
+  c += hudCol * white * 0.25 * am;
   // subtle vignette
   float d = length(p);
-  c *= 1.0 - smoothstep(0.35, 0.95, d) * 0.30 * amount;
+  c *= 1.0 - smoothstep(0.35, 0.95, d) * 0.30 * am;
   return vec4(clamp(c, 0.0, 1.0), 1.0);
 }
